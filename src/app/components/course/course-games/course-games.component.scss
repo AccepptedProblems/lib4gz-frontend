@@ -1,0 +1,11 @@
+:host { display: block }
+
+.games { padding: var(--spacing-lg) var(--spacing-xl) }
+.games__title { margin: 0 0 var(--spacing-xs) }
+.games__lead { margin: 0 0 var(--spacing-lg) }
+.games__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--spacing-md) }
+
+.game-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-sm) }
+.game-card__icon { font-size: 40px; color: var(--primary-color-600) }
+.game-card__name, .game-card__blurb { margin: 0 }
+.game-card__blurb { flex: 1 }

@@ -40,7 +40,16 @@ const DOMES: Record<Kind, Dome> = {
   cap: { hw: 1.17, top: -1.16, bottom: -0.38, square: 2.6 },
   crest: { hw: 1.24, top: -1.38, bottom: -0.32, square: 3 },
   swim: { hw: 1.22, top: -1.3, bottom: -0.3, square: 3.2 },
+  aviator: { hw: 1.22, top: -1.3, bottom: -0.4, square: 2.4 },
+  cat: { hw: 1.22, top: -1.28, bottom: -0.42, square: 2.2 },
+  space: { hw: 1.5, top: -1.6, bottom: -0.45, square: 2.1 },
+  skull: { hw: 1.14, top: -1.18, bottom: -0.5, square: 2.6 },
 };
+
+/** The headgears that leave the ears bare, behind the face: Splash's hair, the buns and the cap. The others cover them (a shell, flaps), or the head has none (the skull). */
+const EARS: Kind[] = ['buns', 'cap', 'swim'];
+/** The headgears whose back view draws no ear: flaps, a shell, or no ear at all (the others' ears peek out, or hide under a shell). */
+const NO_EARS: Kind[] = ['aviator', 'cat', 'space', 'skull'];
 
 /** The dome of `character`'s headgear on the head centred at `cx`, `cy` of half width `r`: the upper half of a superellipse standing on its brim, one outline for the fill and the stroke. */
 export function domeOutline(cx: number, cy: number, r: number, character: Character): Pt[] {
@@ -55,7 +64,7 @@ export function domeOutline(cx: number, cy: number, r: number, character: Charac
 }
 
 /** How far above the head's centre each headgear reaches, in head half-widths, outline included: the antenna's ball, the buns, the crest's tallest bristle, the cap, Splash's hair. */
-const REACH: Record<Kind, number> = { racing: 2.06, buns: 1.79, cap: 1.23, crest: 2.42, swim: 1.37 };
+const REACH: Record<Kind, number> = { racing: 2.06, buns: 1.79, cap: 1.23, crest: 2.42, swim: 1.37, aviator: 1.37, cat: 2.02, space: 2.01, skull: 1.25 };
 
 /** How far the head of `character` reaches above its centre, in head half-widths. */
 export function headTop(character: Character): number {
@@ -87,6 +96,12 @@ const MOODS: Record<Character['lid'], Mood> = {
   cheeky: { lids: [{ slope: 0.03, arch: 0.02, lift: -0.02 }, { slope: 0, arch: 0.1, lift: 0.06 }], glance: 0.07, w: 1.08, h: 1.2, pupil: 1.2, tuck: 0.3 },
   angry: { lids: [{ slope: 0.55, arch: 0, lift: 0 }, { slope: 0.55, arch: 0, lift: 0 }], glance: 0, w: 1, h: 1, pupil: 1, tuck: 1 },
 };
+
+/** The strip of hair at a backwards cap's nape: lighter than the hair, and for near-black hair lifted toward grey so it never reads as a hole. */
+function napeHair(hair: number): number {
+  const luma = 0.299 * ((hair >> 16) & 0xff) + 0.587 * ((hair >> 8) & 0xff) + 0.114 * (hair & 0xff);
+  return luma < C.ui.kart.darkSuitLuma ? tint(hair, 0.3) : shade(hair, 1.35);
+}
 
 /** `colour` mixed `t` of the way to white: the headgear's speckle highlights. */
 function tint(colour: number, t: number): number {
@@ -135,22 +150,53 @@ export function drawHead(g: Graphics, cx: number, cy: number, r: number, charact
     g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.52 * r, cy - 0.5 * r, 3.04 * r, 0.24 * r, 0.12 * r);
   } else if (c.headgear === 'crest') {
     crestAndHorns(g, cx, cy, r, c, lw);
+  } else if (c.headgear === 'aviator') {
+    // the scarf's end flying out behind the head, to the right
+    const tail = [P(0.9, 0.3), P(1.5, 0.1), P(1.6, 0.4), P(1.4, 0.46), P(1.5, 0.76), P(1.0, 0.72)];
+    g.fillStyle(c.visor, 1).fillPoints(tail, true);
+    g.lineStyle(lw, INK, 1).strokePoints(tail, true);
+  } else if (c.headgear === 'cat') {
+    catEars(g, cx, cy, r, c, lw);
+    // the helmet's sides, down to the jaw; the face sits in its opening
+    g.fillStyle(c.helmet, 1).fillRoundedRect(cx - 1.22 * r, cy - 0.7 * r, 2.44 * r, 1.32 * r, { tl: 0, tr: 0, bl: 0.5 * r, br: 0.5 * r });
+    g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.22 * r, cy - 0.7 * r, 2.44 * r, 1.32 * r, { tl: 0, tr: 0, bl: 0.5 * r, br: 0.5 * r });
+  } else if (c.headgear === 'space') {
+    // the bowl round the face: wide, its lower edge under the collar
+    const bowl = [P(-1.5, -0.7), P(1.5, -0.7), ...SPACE_BOWL.map(([fx, fy]) => P(fx, fy)), ...SPACE_BOWL.map(([fx, fy]) => P(-fx, fy)).reverse()];
+    g.fillStyle(c.helmet, 1).fillPoints(bowl, true);
+    g.lineStyle(lw, INK, 1).strokePoints(bowl, true);
+  } else if (c.headgear === 'skull') {
+    // the bandana's two tails, knotted behind and hanging out past the cheeks
+    for (const sx of [-1, 1]) {
+      const tail = [P(sx * 0.9, -0.3), P(sx * 1.3, -0.2), P(sx * 1.44, 0.5), P(sx * 1.3, 0.98), P(sx * 1.12, 0.6), P(sx * 0.96, 0.2)];
+      g.fillStyle(c.helmet, 1).fillPoints(tail, true);
+      g.lineStyle(lw, INK, 1).strokePoints(tail, true);
+    }
   }
 
-  // the ears, one bar behind the face; the racing shell and the cheek guards cover them
-  if (c.headgear !== 'racing' && c.headgear !== 'crest') {
+  // the ears, one bar behind the face; a shell, the cheek guards or the flaps cover them
+  if (EARS.includes(c.headgear)) {
     g.fillStyle(c.skin, 1).fillRoundedRect(cx - 1.32 * r, cy + 0.02 * r, 2.64 * r, 0.44 * r, 0.22 * r);
     g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.32 * r, cy + 0.02 * r, 2.64 * r, 0.44 * r, 0.22 * r);
   }
 
   // the face in its shadow shade, the lit skin over all of it but the chin
-  g.fillStyle(shade(c.skin, 0.78), 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 2 * r, 0.6 * r);
-  g.fillStyle(c.skin, 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.79 * r, 0.6 * r);
-  g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 2 * r, 0.6 * r);
+  if (c.headgear === 'skull') {
+    // a round cranium narrowing to a jaw: the outline is a polygon, as the dome is, since a rounded rectangle cannot be this round
+    g.fillStyle(shade(c.skin, 0.78), 1).fillPoints(skullOutline(cx, cy, r, 1.05), true);
+    g.fillStyle(c.skin, 1).fillPoints(skullOutline(cx, cy, r, 0.84), true);
+    g.lineStyle(lw, INK, 1).strokePoints(skullOutline(cx, cy, r, 1.05), true);
+    // the eye sockets: big dark rounds set wide, a bone gap of 0.34 r between them, the eyes sit in them
+    g.fillStyle(INK, 1).fillCircle(cx - SKULL_EYE_X * r, cy + 0.3 * r, 0.33 * r).fillCircle(cx + SKULL_EYE_X * r, cy + 0.3 * r, 0.33 * r);
+  } else {
+    g.fillStyle(shade(c.skin, 0.78), 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 2 * r, 0.6 * r);
+    g.fillStyle(c.skin, 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.79 * r, 0.6 * r);
+    g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 2 * r, 0.6 * r);
+  }
 
   const small = smallEyes || 2 * EYE.hw * r * (g.scene?.cameras?.main?.zoom ?? 1) < C.ui.kart.smallEyePx;
   const mood = MOODS[c.lid];
-  for (const sx of [-1, 1]) eye(g, cx, cy, r, sx, mood, mood.lids[sx < 0 ? 0 : 1], small, lw, look, c.mark === 'lashes');
+  for (const sx of [-1, 1]) eye(g, cx, cy, r, sx, mood, mood.lids[sx < 0 ? 0 : 1], small, lw, look, c.mark === 'lashes', c.headgear === 'skull' ? SKULL_EYE_X : EYE.x);
   if (c.mark === 'freckles') {
     g.fillStyle(shade(c.skin, 0.7), 1);
     for (const sx of [-1, 1]) {
@@ -161,8 +207,19 @@ export function drawHead(g: Graphics, cx: number, cy: number, r: number, charact
     g.lineStyle(0.1 * r, tint(c.skin, 0.62), 1).lineBetween(cx - 0.68 * r, cy - 0.24 * r, cx - 0.4 * r, cy + 0.24 * r);
   }
 
-  g.fillStyle(INK, 1).fillCircle(cx, cy + 0.64 * r, 0.05 * r);
+  if (c.headgear === 'skull') {
+    // the nose hole, a small upside-down heart's point, and the crack across the right of the brow
+    g.fillStyle(INK, 1).fillPoints([P(-0.08, 0.5), P(0.08, 0.5), P(0, 0.66)], true);
+    g.lineStyle(0.08 * r, INK, 1).strokePoints([P(0.62, -0.6), P(0.46, -0.4), P(0.64, -0.26), P(0.5, -0.06)], false);
+  } else {
+    g.fillStyle(INK, 1).fillCircle(cx, cy + 0.64 * r, 0.05 * r);
+  }
   mouth(g, P, c.mouth, lw);
+  if (c.headgear === 'space') {
+    // the collar ring over the chin
+    g.fillStyle(c.visor, 1).fillRoundedRect(cx - 1.05 * r, cy + 0.86 * r, 2.1 * r, 0.22 * r, 0.08 * r);
+    g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.05 * r, cy + 0.86 * r, 2.1 * r, 0.22 * r, 0.08 * r);
+  }
 
   // the dome over the top of the head, its brim band in shadow; the dome's sides stand upright at the brim, so the band stays inside
   const dome = domeOutline(cx, cy, r, c);
@@ -217,6 +274,55 @@ export function drawHead(g: Graphics, cx: number, cy: number, r: number, charact
     case 'swim':
       goggles(g, cx, cy, r, c.visor, lw, -0.69);
       return;
+    case 'aviator': {
+      // the goggles up on the brim, the ear flaps hanging down both sides over the face's edge
+      goggles(g, cx, cy, r, c.visor, lw, -0.52);
+      for (const sx of [-1, 1]) {
+        const flap = [P(sx * 1.0, -0.42), P(sx * 1.4, -0.42), P(sx * 1.44, 0.3), P(sx * 1.28, 0.74), P(sx * 1.08, 0.76), P(sx * 0.98, 0.5)];
+        g.fillStyle(c.helmet, 1).fillPoints(flap, true);
+        g.fillStyle(tint(c.helmet, 0.5), 1).fillPoints([P(sx * 1.02, 0.36), P(sx * 1.3, 0.36), P(sx * 1.28, 0.72), P(sx * 1.08, 0.74), P(sx * 1.0, 0.52)], true);
+        g.lineStyle(lw, INK, 1).strokePoints(flap, true);
+      }
+      return;
+    }
+    case 'cat':
+      // the ear's inner pink is drawn with the ears, behind the dome
+      return;
+    case 'space': {
+      // the trim along the dome's lower edge, the antenna's stalk and knob on the right
+      g.fillStyle(c.visor, 1).fillRect(cx - d.hw * r, cy + (d.bottom - 0.16) * r, 2 * d.hw * r, 0.16 * r);
+      g.lineStyle(0.12 * r, INK, 1).lineBetween(cx + 0.95 * r, cy - 1.4 * r, cx + 1.0 * r, cy - 1.72 * r);
+      g.fillStyle(c.visor, 1).fillCircle(cx + 1.0 * r, cy - 1.8 * r, 0.15 * r);
+      g.lineStyle(0.8 * lw, INK, 1).strokeCircle(cx + 1.0 * r, cy - 1.8 * r, 0.15 * r);
+      return;
+    }
+    case 'skull':
+      return;
+  }
+}
+
+/** The skull's outline on the head centred at `cx`, `cy` of half width `r`: a round cranium to a jaw `bottom` head half-widths below the centre, starting at the top middle where the bandana hides the seam. */
+export function skullOutline(cx: number, cy: number, r: number, bottom: number): Pt[] {
+  const top = -1.1;
+  const mid = (top + bottom) / 2;
+  const half = (bottom - top) / 2;
+  return Array.from({ length: 32 }, (_, i) => {
+    const t = -Math.PI / 2 + (i / 32) * 2 * Math.PI;
+    const c = Math.cos(t);
+    const sn = Math.sin(t);
+    const down = Math.max(0, sn);
+    return { x: cx + Math.sign(c) * Math.abs(c) ** 0.85 * 1.1 * (1 - 0.18 * down * down) * r, y: cy + (mid + Math.sign(sn) * Math.abs(sn) ** 0.85 * half) * r };
+  });
+}
+
+/** The cat helmet's two pointed ears, behind the dome whose edge covers their roots: the shell's colour with the `visor` pink inside. Drawn the same from the front and from behind. */
+function catEars(g: Graphics, cx: number, cy: number, r: number, c: Character, lw: number): void {
+  const P = (fx: number, fy: number): Pt => ({ x: cx + fx * r, y: cy + fy * r });
+  for (const sx of [-1, 1]) {
+    const ear = [P(sx * 0.3, -0.9), P(sx * 0.95, -1.95), P(sx * 1.2, -0.9)];
+    g.fillStyle(c.helmet, 1).fillPoints(ear, true);
+    g.fillStyle(c.visor, 1).fillPoints([P(sx * 0.52, -1.0), P(sx * 0.92, -1.72), P(sx * 1.0, -1.0)], true);
+    g.lineStyle(lw, INK, 1).strokePoints(ear, true);
   }
 }
 
@@ -237,10 +343,21 @@ function backCover(cx: number, cy: number, r: number, character: Character): Pt[
       return [...dome, P(1.24, 0.06), P(1.44, 0.44), P(-1.44, 0.44), P(-1.24, 0.06)];
     case 'cap':
       return [...dome, P(1.16, 0.02), P(-1.16, 0.02)];
+    case 'aviator':
+      return [...dome, P(1.22, 0.12), P(1.1, 0.34), P(-1.1, 0.34), P(-1.22, 0.12)];
+    case 'cat':
+      return [...dome, P(1.22, 0.45), P(1.0, 0.62), P(-1.0, 0.62), P(-1.22, 0.45)];
+    case 'space':
+      return [...dome, ...SPACE_BOWL.slice(0, -1).map(([fx, fy]) => P(fx, fy)), P(1.05, 1.0), P(-1.05, 1.0), ...SPACE_BOWL.slice(0, -1).map(([fx, fy]) => P(-fx, fy)).reverse()];
+    case 'skull':
+      return [...dome, P(1.13, -0.14), P(-1.13, -0.14)];
     default:
       return dome;
   }
 }
+
+/** The space helmet's bowl below the dome, right side from the shoulder down to the bottom middle, in head half-widths: it narrows toward the collar so the portrait's disc holds it. */
+const SPACE_BOWL: [number, number][] = [[1.5, 0.3], [1.32, 0.75], [1.05, 1.0], [0, 1.0]];
 
 /** Nova's zigzag hem at the nape, right to left, in head half-widths. */
 const NOVA_HEM = [1.2, 0.9, 0.6, 0.3, 0, -0.3, -0.6, -0.9, -1.2].map((fx, i) => [fx, i % 2 ? 0.44 : 0.62]);
@@ -258,8 +375,12 @@ const BUCKLE = 0xd8dde6;
  * crown button and panel seams, a short bill sticking out of the middle of its lower edge,
  * and a strip of light hair to a straight nape line under it; Rex's helmet with a flared
  * neck guard, the cheek guards' rear edges, the crest and the horns. No eyes, brows, nose,
- * mouth or face marks. The same width as `drawHead` and the same `REACH` above `cy`, down to
- * 1.05 `r` below it, so the badge and the box hold for both. `turn` -1..1 is the
+ * mouth or face marks. The newer headgears: Ace's cap with its red goggle strap, ear flaps and a scarf
+ * wrapped round the neck, its tail down to 1.7 `r` below `cy`; Mika's shell with the two ears and a
+ * ribbon bow; Orbit's dome with its orange belt, collar ring and antenna; Bones's bare skull (no ears)
+ * under the bandana, its two tails flying out sideways. The same `REACH` above `cy` as `drawHead` and
+ * about its width (at most 1.7 `r` to a side), the head itself down to 1.05 `r` below it, the space
+ * collar to 1.08 and the aviator's scarf tail to 1.7, so the badge and the box hold for both. `turn` -1..1 is the
  * lean: the head turns into the corner with it, so what runs down the back's middle slides
  * the other way and the ear on the turn's side slips round behind the skull, with no step.
  */
@@ -273,7 +394,7 @@ export function drawHeadBack(g: Graphics, cx: number, cy: number, r: number, cha
   // The ear on the turn's side slips behind the skull as the head turns, from a lean of 0.3
   // to gone at 0.9: a switch at one lean made the ear blink in a bend held near it.
   const tuck = Math.max(0, Math.min(1, (Math.abs(lean) - 0.3) / 0.6));
-  const earY: Record<Kind, number> = { racing: 0.56, buns: 0.3, cap: 0.3, crest: 0.56, swim: 0.3 };
+  const earY: Record<Kind, number> = { racing: 0.56, buns: 0.3, cap: 0.3, crest: 0.56, swim: 0.3, aviator: 0.3, cat: 0.3, space: 0.3, skull: 0.3 };
 
   // behind the skull: Rex's crest and horns, Nova's buns, Rex's cheek guards' rear edges
   if (c.headgear === 'crest') {
@@ -286,6 +407,15 @@ export function drawHeadBack(g: Graphics, cx: number, cy: number, r: number, cha
   } else if (c.headgear === 'buns') {
     g.fillStyle(c.helmet, 1).fillCircle(cx - 1.0 * r, cy - 1.3 * r, 0.42 * r).fillCircle(cx + 1.0 * r, cy - 1.3 * r, 0.42 * r);
     g.lineStyle(lw, INK, 1).strokeCircle(cx - 1.0 * r, cy - 1.3 * r, 0.42 * r).strokeCircle(cx + 1.0 * r, cy - 1.3 * r, 0.42 * r);
+  } else if (c.headgear === 'cat') {
+    catEars(g, cx, cy, r, c, lw);
+  } else if (c.headgear === 'skull') {
+    // the bandana's two tails fly out sideways from the knot, past the skull, forked at their ends
+    for (const sx of [-1, 1]) {
+      const tail = [P(sx * 0.8, -0.36), P(sx * 1.64, -0.56), P(sx * 1.42, -0.3), P(sx * 1.68, -0.02), P(sx * 0.8, -0.08)];
+      g.fillStyle(c.helmet, 1).fillPoints(tail, true);
+      g.lineStyle(lw, INK, 1).strokePoints(tail, true);
+    }
   }
 
   // the neck, its top in the skull's shadow, down into the collar
@@ -293,15 +423,23 @@ export function drawHeadBack(g: Graphics, cx: number, cy: number, r: number, cha
   g.fillStyle(shade(c.skin, 0.78), 1).fillRect(cx - 0.44 * r, cy + 0.6 * r, 0.88 * r, 0.3 * r);
   g.lineStyle(lw, INK, 1).strokeRect(cx - 0.44 * r, cy + 0.6 * r, 0.88 * r, 0.45 * r);
   // the ears, out past the skull and whatever covers it
-  for (const sx of [-1, 1]) {
+  for (const sx of NO_EARS.includes(c.headgear) ? [] : [-1, 1]) {
     const ex = cx + sx * (1.18 - (sx === Math.sign(lean) ? 0.34 * tuck : 0)) * r;
     g.fillStyle(c.skin, 1).fillEllipse(ex, cy + earY[c.headgear] * r, 0.42 * r, 0.5 * r);
     g.lineStyle(lw, INK, 1).strokeEllipse(ex, cy + earY[c.headgear] * r, 0.42 * r, 0.5 * r);
   }
   // the back of the skull, its nape in shadow
-  g.fillStyle(shade(c.skin, 0.78), 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.73 * r, 0.6 * r);
-  g.fillStyle(c.skin, 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.53 * r, 0.6 * r);
-  g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.73 * r, 0.6 * r);
+  if (c.headgear === 'skull') {
+    g.fillStyle(shade(c.skin, 0.78), 1).fillPoints(skullOutline(cx, cy, r, 0.78), true);
+    g.fillStyle(c.skin, 1).fillPoints(skullOutline(cx, cy, r, 0.58), true);
+    g.lineStyle(lw, INK, 1).strokePoints(skullOutline(cx, cy, r, 0.78), true);
+    // the crack, as on the front, mirrored
+    g.lineStyle(0.08 * r, INK, 1).strokePoints([P(-0.62, 0.1), P(-0.46, 0.28), P(-0.64, 0.4), P(-0.5, 0.6)], false);
+  } else {
+    g.fillStyle(shade(c.skin, 0.78), 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.73 * r, 0.6 * r);
+    g.fillStyle(c.skin, 1).fillRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.53 * r, 0.6 * r);
+    g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.1 * r, cy - 0.95 * r, 2.2 * r, 1.73 * r, 0.6 * r);
+  }
 
   const dome = domeOutline(cx, cy, r, c);
   const cover = backCover(cx, cy, r, c);
@@ -348,7 +486,7 @@ export function drawHeadBack(g: Graphics, cx: number, cy: number, r: number, cha
     case 'cap': {
       // the hair, a light warm brown so it never reads as dark sockets: one strip from under the
       // cap to a straight nape line, behind the bill
-      g.fillStyle(shade(c.hair ?? c.helmet, 1.35), 1).fillRect(cx - 1.1 * r, cy - 0.1 * r, 2.2 * r, 0.66 * r);
+      g.fillStyle(napeHair(c.hair ?? c.helmet), 1).fillRect(cx - 1.1 * r, cy - 0.1 * r, 2.2 * r, 0.66 * r);
       g.lineStyle(lw, INK, 1).strokeRect(cx - 1.1 * r, cy - 0.1 * r, 2.2 * r, 0.66 * r);
       // the cap's back, its lower edge in shadow; a button at the crown and panel seams running
       // down from it say "a cap from behind" at once
@@ -375,6 +513,72 @@ export function drawHeadBack(g: Graphics, cx: number, cy: number, r: number, cha
       g.fillStyle(dark, 1).fillPoints([P(-1.33, 0.26), P(1.33, 0.26), P(1.44, 0.44), P(-1.44, 0.44)], true);
       speckle(g, cx, cy, r, c);
       g.lineStyle(lw, INK, 1).strokePoints(shell, true);
+      return;
+    }
+    case 'aviator': {
+      // the cap's back, its lower edge in shadow, a seam down the crown and the red goggle strap round the brim
+      g.fillStyle(c.helmet, 1).fillPoints(cover, true);
+      g.fillStyle(dark, 1).fillPoints([P(-1.22, 0.12), P(1.22, 0.12), P(1.1, 0.34), P(-1.1, 0.34)], true);
+      speckle(g, cx, cy, r, c);
+      g.lineStyle(0.07 * r, dark, 1).lineBetween(cx + mid * r, cy + d.top * r, cx + mid * r, cy - 0.56 * r);
+      g.lineStyle(lw, INK, 1).strokePoints(cover, true);
+      g.fillStyle(c.visor, 1).fillRect(cx - 1.24 * r, cy - 0.56 * r, 2.48 * r, 0.2 * r);
+      g.lineStyle(0.8 * lw, INK, 1).strokeRect(cx - 1.24 * r, cy - 0.56 * r, 2.48 * r, 0.2 * r);
+      // the ear flaps hanging over the sides, then the scarf wrapped round the neck with its tail down the back
+      for (const sx of [-1, 1]) {
+        const flap = [P(sx * 0.96, -0.2), P(sx * 1.42, -0.2), P(sx * 1.46, 0.4), P(sx * 1.3, 0.84), P(sx * 1.1, 0.86), P(sx * 0.98, 0.6)];
+        g.fillStyle(shade(c.helmet, 0.85), 1).fillPoints(flap, true);
+        g.lineStyle(lw, INK, 1).strokePoints(flap, true);
+      }
+      g.fillStyle(c.visor, 1).fillRoundedRect(cx - 0.7 * r, cy + 0.6 * r, 1.4 * r, 0.3 * r, 0.1 * r);
+      g.lineStyle(0.8 * lw, INK, 1).strokeRoundedRect(cx - 0.7 * r, cy + 0.6 * r, 1.4 * r, 0.3 * r, 0.1 * r);
+      const tail = [P(0.1, 0.84), P(0.62, 0.84), P(0.7, 1.7), P(0.5, 1.56), P(0.36, 1.78), P(0.2, 1.54), P(0.08, 1.64)];
+      g.fillStyle(c.visor, 1).fillPoints(tail, true);
+      g.lineStyle(0.8 * lw, INK, 1).strokePoints(tail, true);
+      return;
+    }
+    case 'cat': {
+      // the shell's back with its speckle, the ribbon tied at the nape: two loops, a knot and a short tail
+      g.fillStyle(c.helmet, 1).fillPoints(cover, true);
+      g.fillStyle(dark, 1).fillPoints([P(-1.22, 0.3), P(1.22, 0.3), P(1.22, 0.45), P(1.0, 0.62), P(-1.0, 0.62), P(-1.22, 0.45)], true);
+      speckle(g, cx, cy, r, c);
+      g.lineStyle(lw, INK, 1).strokePoints(cover, true);
+      const knot = P(mid, 0.02);
+      for (const sx of [-1, 1]) {
+        const loop = [P(mid, 0.02), P(mid + sx * 0.5, -0.24), P(mid + sx * 0.56, 0.28)];
+        g.fillStyle(c.visor, 1).fillPoints(loop, true);
+        g.lineStyle(0.8 * lw, INK, 1).strokePoints(loop, true);
+      }
+      const tail = [P(mid - 0.08, 0.1), P(mid + 0.1, 0.1), P(mid + 0.26, 0.74), P(mid + 0.1, 0.62), P(mid - 0.04, 0.78)];
+      g.fillStyle(c.visor, 1).fillPoints(tail, true);
+      g.lineStyle(0.8 * lw, INK, 1).strokePoints(tail, true);
+      g.fillStyle(c.visor, 1).fillCircle(knot.x, knot.y, 0.12 * r);
+      g.lineStyle(0.8 * lw, INK, 1).strokeCircle(knot.x, knot.y, 0.12 * r);
+      return;
+    }
+    case 'space': {
+      // the dome's back with the orange belt round it, the collar ring at the neck and the antenna's knob
+      g.fillStyle(c.helmet, 1).fillPoints(cover, true);
+      g.fillStyle(dark, 1).fillPoints([P(-1.5, 0.5), P(1.5, 0.5), P(1.32, 0.8), P(1.05, 1.0), P(-1.05, 1.0), P(-1.32, 0.8)], true);
+      speckle(g, cx, cy, r, c);
+      g.lineStyle(lw, INK, 1).strokePoints(cover, true);
+      g.fillStyle(c.visor, 1).fillRect(cx - 1.5 * r, cy - 0.14 * r, 3.0 * r, 0.18 * r);
+      g.lineStyle(0.8 * lw, INK, 1).strokeRect(cx - 1.5 * r, cy - 0.14 * r, 3.0 * r, 0.18 * r);
+      g.fillStyle(c.visor, 1).fillRoundedRect(cx - 1.05 * r, cy + 0.86 * r, 2.1 * r, 0.22 * r, 0.08 * r);
+      g.lineStyle(lw, INK, 1).strokeRoundedRect(cx - 1.05 * r, cy + 0.86 * r, 2.1 * r, 0.22 * r, 0.08 * r);
+      g.lineStyle(0.12 * r, INK, 1).lineBetween(cx + 0.95 * r, cy - 1.4 * r, cx + 1.0 * r, cy - 1.72 * r);
+      g.fillStyle(c.visor, 1).fillCircle(cx + 1.0 * r, cy - 1.8 * r, 0.15 * r);
+      g.lineStyle(0.8 * lw, INK, 1).strokeCircle(cx + 1.0 * r, cy - 1.8 * r, 0.15 * r);
+      return;
+    }
+    case 'skull': {
+      // the bandana over the crown to a low edge and its knot (its two tails fly out behind the skull, drawn first)
+      g.fillStyle(c.helmet, 1).fillPoints(cover, true);
+      g.fillStyle(dark, 1).fillRect(cx - 1.13 * r, cy - 0.3 * r, 2.26 * r, 0.16 * r);
+      speckle(g, cx, cy, r, c);
+      g.lineStyle(lw, INK, 1).strokePoints(cover, true);
+      g.fillStyle(c.helmet, 1).fillEllipse(cx + mid * r, cy - 0.22 * r, 0.5 * r, 0.36 * r);
+      g.lineStyle(0.8 * lw, INK, 1).strokeEllipse(cx + mid * r, cy - 0.22 * r, 0.5 * r, 0.36 * r);
       return;
     }
     case 'swim':
@@ -425,6 +629,8 @@ function speckle(g: Graphics, cx: number, cy: number, r: number, c: Character): 
 
 /** The eye white's centre offset from the nose line and below the head's centre, and its half width and half height, in head half-widths. */
 const EYE = { x: 0.4, y: 0.3, hw: 0.3, hh: 0.24 };
+/** The skull's eyes sit wider, so its two sockets stay two at a portrait's size. */
+const SKULL_EYE_X = 0.5;
 
 /**
  * One eye, `sx` -1 the left: its white cut by its lid, its outline, the pupil tucked up under
@@ -433,10 +639,10 @@ const EYE = { x: 0.4, y: 0.3, hw: 0.3, hh: 0.24 };
  * ink under its lid, both a little shorter toward the nose, so two eyes never merge into one
  * bar. `lashes` adds two short curved ticks sweeping up and out of the outer corner.
  */
-function eye(g: Graphics, cx: number, cy: number, r: number, sx: number, mood: Mood, lid: Lid, small: boolean, lw: number, look: number, lashes: boolean): void {
+function eye(g: Graphics, cx: number, cy: number, r: number, sx: number, mood: Mood, lid: Lid, small: boolean, lw: number, look: number, lashes: boolean, ex = EYE.x): void {
   // `u` is the distance out from the eye's centre, away from the nose; the lid line's height there
   const lidAt = (u: number): number => EYE.y - 0.07 - lid.lift - lid.slope * u - lid.arch * Math.max(0, 1 - ((u - 0.03) / 0.39) ** 2);
-  const W = (u: number, v: number): Pt => ({ x: cx + sx * (EYE.x + u) * r, y: cy + v * r });
+  const W = (u: number, v: number): Pt => ({ x: cx + sx * (ex + u) * r, y: cy + v * r });
   // small, every eye is the same modest ink shape: a mood's larger, rounder eye would read as a socket
   const hw = small ? 0.85 * EYE.hw : EYE.hw * mood.w;
   const hh = small ? 0.85 * EYE.hh : EYE.hh * mood.h;
@@ -452,12 +658,12 @@ function eye(g: Graphics, cx: number, cy: number, r: number, sx: number, mood: M
   const white = cut.map(p => W(p.u, p.v));
   if (small) {
     g.fillStyle(INK, 1);
-    if (open) g.fillEllipse(cx + sx * EYE.x * r, cy + EYE.y * r, 2 * hw * r, 2 * hh * r);
+    if (open) g.fillEllipse(cx + sx * ex * r, cy + EYE.y * r, 2 * hw * r, 2 * hh * r);
     else g.fillPoints(white, true);
   } else {
     g.fillStyle(WHITE, 1);
     // a whole ellipse strokes without a seam, which a closed point list would leave
-    if (open) g.fillEllipse(cx + sx * EYE.x * r, cy + EYE.y * r, 2 * hw * r, 2 * hh * r).lineStyle(0.8 * lw, INK, 1).strokeEllipse(cx + sx * EYE.x * r, cy + EYE.y * r, 2 * hw * r, 2 * hh * r);
+    if (open) g.fillEllipse(cx + sx * ex * r, cy + EYE.y * r, 2 * hw * r, 2 * hh * r).lineStyle(0.8 * lw, INK, 1).strokeEllipse(cx + sx * ex * r, cy + EYE.y * r, 2 * hw * r, 2 * hh * r);
     else g.fillPoints(white, true).lineStyle(0.8 * lw, INK, 1).strokePoints(white, true);
     const pr = 0.105 * mood.pupil;
     const pu = -0.05 + sx * (look * 0.08 + mood.glance);
@@ -522,6 +728,22 @@ function mouth(g: Graphics, P: (fx: number, fy: number) => Pt, kind: Character['
     g.lineStyle(0.9 * lw, INK, 1).strokePoints(open, true);
     return;
   }
+  if (kind === 'toothy') {
+    // a wide dark band inside the jaw (the skull narrows to 0.4 half width there), with two interlocking combs of square teeth, one from the top edge and one from the bottom
+    g.fillStyle(MOUTH, 1).fillRoundedRect(P(-0.4, 0).x, P(0, 0.68).y, P(0.8, 0).x - P(0, 0).x, P(0, 0.26).y - P(0, 0).y, P(0.05, 0).x - P(0, 0).x);
+    const comb = (y0: number, y1: number, from: number, count: number): Pt[] => {
+      const pts: Pt[] = [P(from, y0)];
+      for (let i = 0; i < count; i++) {
+        const x = from + i * 0.2;
+        pts.push(P(x, y1), P(x + 0.16, y1), P(x + 0.16, y0), P(x + 0.2, y0));
+      }
+      return pts;
+    };
+    g.fillStyle(WHITE, 1).fillPoints(comb(0.69, 0.8, -0.4, 4), true);
+    g.fillPoints(comb(0.93, 0.82, -0.3, 3), true);
+    g.lineStyle(0.9 * lw, INK, 1).strokeRoundedRect(P(-0.4, 0).x, P(0, 0.68).y, P(0.8, 0).x - P(0, 0).x, P(0, 0.26).y - P(0, 0).y, P(0.05, 0).x - P(0, 0).x);
+    return;
+  }
   const line = kind === 'smirk' ? [P(-0.16, 0.81), P(0.06, 0.83), P(0.26, 0.72)]
     : kind === 'smile' ? [P(-0.25, 0.78), P(-0.1, 0.85), P(0.1, 0.85), P(0.25, 0.78)]
     : [P(-0.2, 0.88), P(-0.06, 0.8), P(0.06, 0.8), P(0.2, 0.88)];
@@ -558,6 +780,28 @@ export function drawHeadTop(g: Graphics, cx: number, cy: number, s: number, lw: 
     g.lineStyle(lw, INK, 1).strokeRoundedRect(cx + x * s, cy + y * s, w * s, h * s, rad * s);
   };
   if (c.headgear === 'cap') R(-0.36, -0.13, 0.24, 0.26, 0.1, shade(c.helmet, 0.72)); // the brim, back toward the engine
+  if (c.headgear === 'aviator') {
+    // the scarf streaming back over the engine deck, and the ear flaps out at either side
+    const tail = [{ x: -0.2, y: -0.04 }, { x: -0.34, y: -0.07 }, { x: -0.44, y: 0 }, { x: -0.5, y: -0.06 }, { x: -0.5, y: 0.05 }, { x: -0.36, y: 0.08 }, { x: -0.2, y: 0.05 }].map(p => ({ x: cx + p.x * s, y: cy + p.y * s }));
+    g.fillStyle(c.visor, 1).fillPoints(tail, true);
+    g.lineStyle(0.8 * lw, INK, 1).strokePoints(tail, true);
+    R(-0.15, -0.23, 0.18, 0.07, 0.03, c.helmet);
+    R(-0.15, 0.16, 0.18, 0.07, 0.03, c.helmet);
+  }
+  if (c.headgear === 'cat') {
+    // the ribbon's tail trailing back
+    const tail = [{ x: -0.2, y: -0.03 }, { x: -0.42, y: -0.08 }, { x: -0.36, y: 0 }, { x: -0.42, y: 0.08 }, { x: -0.2, y: 0.03 }].map(p => ({ x: cx + p.x * s, y: cy + p.y * s }));
+    g.fillStyle(c.visor, 1).fillPoints(tail, true);
+    g.lineStyle(0.8 * lw, INK, 1).strokePoints(tail, true);
+  }
+  if (c.headgear === 'skull') {
+    // the bandana's two tails trailing back from the knot
+    for (const sign of [-1, 1]) {
+      const tail = [{ x: -0.2, y: sign * 0.04 }, { x: -0.36, y: sign * 0.1 }, { x: -0.46, y: sign * 0.2 }, { x: -0.42, y: sign * 0.07 }, { x: -0.3, y: sign * 0.0 }].map(p => ({ x: cx + p.x * s, y: cy + p.y * s }));
+      g.fillStyle(c.helmet, 1).fillPoints(tail, true);
+      g.lineStyle(0.8 * lw, INK, 1).strokePoints(tail, true);
+    }
+  }
   if (c.headgear === 'buns') {
     g.fillStyle(c.helmet, 1).fillCircle(cx - 0.02 * s, cy - 0.21 * s, 0.085 * s).fillCircle(cx - 0.02 * s, cy + 0.21 * s, 0.085 * s);
     g.lineStyle(lw, INK, 1).strokeCircle(cx - 0.02 * s, cy - 0.21 * s, 0.085 * s).strokeCircle(cx - 0.02 * s, cy + 0.21 * s, 0.085 * s);
@@ -572,11 +816,36 @@ export function drawHeadTop(g: Graphics, cx: number, cy: number, s: number, lw: 
     }
   }
   // the dome, lit toward the rear and in shadow toward the nose
-  const [x0, half] = c.headgear === 'cap' ? [-0.2, 0.16] : [-0.21, 0.18];
-  g.fillStyle(shade(c.helmet, 0.72), 1).fillRoundedRect(cx + x0 * s, cy - half * s, 2 * half * s, 2 * half * s, 0.13 * s);
-  g.fillStyle(c.helmet, 1).fillRoundedRect(cx + x0 * s, cy - half * s, 1.6 * half * s, 2 * half * s, 0.13 * s);
-  g.lineStyle(lw, INK, 1).strokeRoundedRect(cx + x0 * s, cy - half * s, 2 * half * s, 2 * half * s, 0.13 * s);
+  const [x0, half] = c.headgear === 'cap' ? [-0.2, 0.16] : c.headgear === 'space' ? [-0.23, 0.21] : [-0.21, 0.18];
+  const rad = c.headgear === 'space' ? 0.2 : 0.13;
+  g.fillStyle(shade(c.helmet, 0.72), 1).fillRoundedRect(cx + x0 * s, cy - half * s, 2 * half * s, 2 * half * s, rad * s);
+  g.fillStyle(c.helmet, 1).fillRoundedRect(cx + x0 * s, cy - half * s, 1.6 * half * s, 2 * half * s, rad * s);
+  g.lineStyle(lw, INK, 1).strokeRoundedRect(cx + x0 * s, cy - half * s, 2 * half * s, 2 * half * s, rad * s);
   switch (c.headgear) {
+    case 'aviator':
+      // the goggles on the brim at the front, a seam along the crown
+      g.fillStyle(c.visor, 1).fillCircle(cx + 0.1 * s, cy - 0.08 * s, 0.05 * s).fillCircle(cx + 0.1 * s, cy + 0.08 * s, 0.05 * s);
+      g.lineStyle(0.8 * lw, INK, 1).strokeCircle(cx + 0.1 * s, cy - 0.08 * s, 0.05 * s).strokeCircle(cx + 0.1 * s, cy + 0.08 * s, 0.05 * s);
+      return;
+    case 'cat':
+      // the two ears, pointed, at the front corners
+      for (const sign of [-1, 1]) {
+        const ear = [{ x: cx - 0.02 * s, y: cy + sign * 0.06 * s }, { x: cx + 0.2 * s, y: cy + sign * 0.2 * s }, { x: cx + 0.04 * s, y: cy + sign * 0.16 * s }];
+        g.fillStyle(c.visor, 1).fillPoints(ear, true);
+        g.lineStyle(0.8 * lw, INK, 1).strokePoints(ear, true);
+      }
+      return;
+    case 'space':
+      // the open face at the front, a dark window with a glint, and the antenna's knob at one side
+      g.fillStyle(MOUTH, 1).fillRoundedRect(cx + 0.02 * s, cy - 0.1 * s, 0.14 * s, 0.2 * s, 0.05 * s);
+      g.fillStyle(WHITE, 0.6).fillRect(cx + 0.05 * s, cy - 0.07 * s, 0.03 * s, 0.07 * s);
+      g.fillStyle(c.visor, 1).fillCircle(cx - 0.02 * s, cy + 0.24 * s, 0.045 * s);
+      g.lineStyle(0.8 * lw, INK, 1).strokeCircle(cx - 0.02 * s, cy + 0.24 * s, 0.045 * s).strokeCircle(cx - 0.02 * s, cy, 0.17 * s);
+      return;
+    case 'skull':
+      // the bone brow at the front
+      R(0.1, -0.1, 0.07, 0.2, 0.03, c.skin);
+      return;
     case 'racing':
       R(-0.21, -0.035, 0.36, 0.07, 0.02, c.visor);
       g.fillStyle(c.visor, 1).fillCircle(cx + 0.12 * s, cy - 0.09 * s, 0.05 * s).fillCircle(cx + 0.12 * s, cy + 0.09 * s, 0.05 * s);

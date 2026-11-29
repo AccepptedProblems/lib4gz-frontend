@@ -17,6 +17,9 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 - `lib-dialog` is a confirm dialog with a fixed Cancel and Confirm footer; the parent owns
   `open`, `loading` and `confirmDisabled`. For custom content with a footer, use
   `lib-side-sheet`.
+- `lib-side-sheet` lays out the children of the one projected `sideSheetFooter` block as a
+  right-aligned row with the footer's gap. Put the footer's buttons directly inside that
+  block.
 - `lib-input` works only as a form control (`ngModel` or a form control). `label` is
   required and `error` is a string the parent supplies.
 

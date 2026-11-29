@@ -3,7 +3,7 @@ import { LeaderboardRow, RaceAppearance } from '../../../shared/models';
 import { GameData } from '../bridge';
 import { characterOf, kartOf } from '../look/catalogue';
 import { drawPortrait } from '../look/draw';
-import { C } from '../engine/constants';
+import { C, cssHex } from '../engine/constants';
 
 const UI = C.ui;
 const ACCENT = {
@@ -39,6 +39,30 @@ type Point = { x: number; y: number };
 export function slant(x: number, y: number, w: number, h: number, stripe = w): Point[] {
   const s = UI.button.skew / 2;
   return [{ x: x + s, y }, { x: x + s + stripe, y }, { x: x - s + stripe, y: y + h }, { x: x - s, y: y + h }];
+}
+
+/**
+ * The part of `slant(x, y, w, h)` between `from` and `to` px under its top, along the same
+ * slanted edges, each side pulled in by `inset`: a strip that fits the shape's lean at any height.
+ */
+export function slantSlice(x: number, y: number, w: number, h: number, from: number, to: number, inset = 0): Point[] {
+  const s = UI.button.skew / 2;
+  const edge = (px: number): number => s - 2 * s * (px / h); // how far the left edge is pushed right at `px` under the top
+  return [
+    { x: x + edge(from) + inset, y: y + from }, { x: x + w + edge(from) - inset, y: y + from },
+    { x: x + w + edge(to) - inset, y: y + to }, { x: x + edge(to) + inset, y: y + to },
+  ];
+}
+
+/** A padlock about `x, y`, `size` px wide: a body in `body` with a shackle over it. */
+export function drawLock(g: Phaser.GameObjects.Graphics, x: number, y: number, size: number, body: number): void {
+  const w = size;
+  const h = size * 0.7;
+  const r = w * 0.3;
+  g.lineStyle(size * 0.14, body, 1).beginPath().arc(x, y - h / 2 + size * 0.02, r, Math.PI, 0, false).strokePath();
+  g.fillStyle(UI.colors.bg, 1).fillRect(x - w / 2 - 2, y - h / 2 + size * 0.02, w + 4, h + 4);
+  g.fillStyle(body, 1).fillRect(x - w / 2, y - h / 2 + size * 0.04, w, h);
+  g.fillStyle(UI.colors.bg, 1).fillCircle(x, y + size * 0.04, size * 0.1);
 }
 
 export interface LabelOptions {
@@ -167,6 +191,15 @@ export interface ButtonOptions {
   selected?: boolean;
   /** Draws an icon at the left end, after the stripe; the caption moves right to make room. */
   icon?: (g: Phaser.GameObjects.Graphics) => void;
+  /** With `icon`: stacks the card instead. The icon's origin is the centre of an `iconSize` square at the top and the caption sits under it, both centred on the part right of the stripe. */
+  iconSize?: number;
+  /**
+   * With `iconSize`: the card ends in a `UI.chip.base` px strip on the dark ground holding a bar in
+   * this tier's colour (`UI.tier`), under the caption, so the tier is never marked on the face.
+   */
+  tier?: keyof typeof UI.tier;
+  /** Greyed with a padlock over its icon, but live: it still takes taps. For an item not owned yet. */
+  locked?: boolean;
 }
 
 /**
@@ -182,14 +215,31 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   const bg = scene.add.graphics();
   const caption = label(scene, stripe / 2, 0, text, { size: opts.size ?? UI.font.button, bold: true });
   const container = scene.add.container(x, y, [bg, caption]) as Button;
+  const base = opts.tier && opts.iconSize ? UI.chip.base : 0;
+  const locked = opts.locked ?? false;
+  if (base) {
+    // the tier in words on its bar, so it reads without the colour; ink on the bar, centred on the strip's lean
+    container.add(label(scene, -UI.button.skew / 3, h / 2 - base / 2, opts.tier!.toUpperCase(), { size: UI.chip.baseSize, bold: true, color: cssHex(UI.colors.bg) }));
+  }
   if (opts.icon) {
     const icon = scene.add.graphics();
-    icon.setPosition(-w / 2 + stripe + h / 2, 0);
+    if (opts.iconSize) {
+      icon.setPosition(stripe / 2, -h / 2 + 4 + opts.iconSize / 2);
+      caption.setPosition(stripe / 2, h / 2 - base - 12);
+      if (locked) {
+        icon.setAlpha(UI.chip.lockedAlpha);
+        const lock = scene.add.graphics().setPosition(icon.x, icon.y);
+        drawLock(lock, 0, 0, opts.iconSize * 0.42, Phaser.Display.Color.HexStringToColor(UI.colors.text).color);
+        container.add(lock);
+      }
+    } else {
+      icon.setPosition(-w / 2 + stripe + h / 2, 0);
+      caption.setX((stripe + h) / 2 - 4);
+    }
     opts.icon(icon);
     container.add(icon);
     container.sendToBack(icon);
     container.sendToBack(bg);
-    caption.setX((stripe + h) / 2 - 4);
   }
   let disabled = false;
   let selected = opts.selected ?? false;
@@ -197,12 +247,17 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   let pressed = false;
 
   const paint = (): void => {
-    const fill = disabled ? UI.colors.buttonDisabled : hovered ? UI.colors.buttonHover : UI.colors.button;
+    const dim = disabled || locked;
+    const fill = dim ? UI.colors.buttonDisabled : hovered ? UI.colors.buttonHover : UI.colors.button;
     const body = slant(-w / 2, -h / 2, w, h);
     bg.clear().fillStyle(fill, 1).fillPoints(body, true);
-    bg.fillStyle(ACCENT.button, disabled ? 0.35 : 1).fillPoints(slant(-w / 2, -h / 2, w, h, stripe), true);
+    bg.fillStyle(ACCENT.button, dim ? 0.35 : 1).fillPoints(slant(-w / 2, -h / 2, w, h, stripe), true);
+    if (base) {
+      bg.fillStyle(UI.colors.bg, 1).fillPoints(slantSlice(-w / 2, -h / 2, w, h, h - base, h), true);
+      bg.fillStyle(UI.tier[opts.tier!], 1).fillPoints(slantSlice(-w / 2, -h / 2, w, h, h - base + 2, h - 2, 6), true);
+    }
     if (selected) bg.lineStyle(2, ACCENT.selected, 1).strokePoints(body, true);
-    caption.setColor(disabled ? UI.colors.muted : UI.colors.text);
+    caption.setColor(dim ? UI.colors.muted : UI.colors.text);
   };
 
   container.setSize(w, h);

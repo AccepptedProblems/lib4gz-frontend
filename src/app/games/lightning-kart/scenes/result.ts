@@ -40,6 +40,7 @@ export class ResultScene extends Phaser.Scene {
   private outcome!: RaceOutcome;
   private sheet!: Phaser.GameObjects.Container;
   private counts!: Phaser.GameObjects.Text;
+  private gold!: Phaser.GameObjects.Text; // what the race paid, or the daily limit line; empty until a save has a result
   private left!: Phaser.GameObjects.Container; // the left board and its missed list, redrawn when the key comes
   private missedTop = 0;
   private live: Phaser.GameObjects.GameObject[] = [];
@@ -74,10 +75,12 @@ export class ResultScene extends Phaser.Scene {
     this.bursts = [];
     this.save = null;
     this.counts = label(this, UI.stage.w - UI.pad, UI.pad + 20, '', { color: UI.colors.muted, originX: 1 });
+    this.gold = label(this, UI.stage.w - UI.pad, UI.result.goldY, '', { color: UI.colors.good, originX: 1, size: UI.font.small });
     this.left = this.add.container(0, 0);
     const sheet = this.sheet = this.add.container(0, 0, [
       title(this, UI.pad, UI.pad + 20, `FINISHED  ${formatTime(o.finishMs)}`, { originX: 0 }),
       this.counts,
+      this.gold,
       this.left,
       ...streak,
       ...(banner ? [banner] : []),
@@ -270,6 +273,10 @@ export class ResultScene extends Phaser.Scene {
     const own = `${o.correctCount} right, ${o.wrongCount} wrong`;
     this.counts.setText(result ? `${result.correctCount} right, ${result.wrongCount} wrong`
       : save?.state === 'saved' ? `${own} · saved` : save?.state === 'failed' ? own : 'Saving your time…');
+
+    // Gold shows only once the save has a result; a save with none (already saved) says nothing.
+    if (result?.goldLimitReached) this.gold.setText('Daily gold limit reached').setColor(UI.colors.muted);
+    else this.gold.setText(result ? `+${result.gold} gold` : '').setColor(UI.colors.good);
 
     // Once the save is in, the server's counts decide PERFECT, and say how many wrong answers the list lacks.
     if (result && this.banner && !perfectRace(result)) this.dropBanner();

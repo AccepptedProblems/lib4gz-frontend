@@ -4,6 +4,8 @@ export const SCENE = {
   home: 'Home',
   howToPlay: 'HowToPlay',
   garage: 'Garage',
+  pick: 'Pick',
+  luckyDraw: 'LuckyDraw',
   scope: 'Scope',
   ready: 'Ready',
   race: 'Race',

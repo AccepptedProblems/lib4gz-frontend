@@ -243,3 +243,36 @@ describe('CourseMaterialComponent reorder and delete', () => {
     expect(lessonIds()).toEqual(['les_1', 'les_2', 'les_3']);
   }));
 });
+
+describe('CourseMaterialComponent first load', () => {
+  it('says so with a Retry when the load fails, instead of the empty message, and loads again on Retry', async () => {
+    localStorage.removeItem('user_id');
+    await TestBed.configureTestingModule({
+      imports: [CourseMaterialComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'crs_1' })) } },
+      ],
+    }).compileComponents();
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(CourseMaterialComponent);
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${API}/courses/crs_1/syllabus`)
+      .flush({ errors: [{ reason: 'The server is busy.' }] }, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('The server is busy.');
+    expect(el.querySelectorAll('[role="alert"]').length).toBe(1);
+    expect(el.textContent).not.toContain('No modules yet');
+
+    Array.from(el.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Retry')!.click();
+    httpMock.expectOne(`${API}/courses/crs_1/syllabus`).flush({ course: {}, modules: [module('mod_a', [])] });
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.textContent).toContain('Module mod_a');
+    httpMock.verify();
+  });
+});

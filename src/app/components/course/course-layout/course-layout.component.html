@@ -38,7 +38,7 @@
 
 <!-- Loaded State -->
 @if (screenState() === 'loaded' && course(); as course) {
-  <div class="course-layout" [class.content-locked]="isContentLocked()" [class.course-layout--no-navbar]="raceActive()">
+  <div class="course-layout" [class.content-locked]="isContentLocked()" [class.course-layout--no-navbar]="inGame()">
     <!-- Mobile Sidebar Toggle -->
     <button class="sidebar-toggle" (click)="toggleSidebar()" aria-label="Toggle sidebar">
       <span class="material-icons">menu</span>
@@ -189,17 +189,17 @@
 
         @if (isEnrolled() && !isContentLocked()) {
           <div
-            class="lesson-item race-link"
-            [class.lesson-item--active]="raceActive()"
-            [attr.aria-current]="raceActive() ? 'true' : null"
+            class="lesson-item games-link"
+            [class.lesson-item--active]="gamesActive()"
+            [attr.aria-current]="gamesActive() ? 'true' : null"
             role="link"
             tabindex="0"
-            (click)="navigateToRace()"
-            (keydown.enter)="navigateToRace()"
+            (click)="navigateToGames()"
+            (keydown.enter)="navigateToGames()"
           >
-            <span class="material-icons lesson-check race-link__icon" aria-hidden="true">sports_motorsports</span>
+            <span class="material-icons lesson-check games-link__icon" aria-hidden="true">sports_esports</span>
             <div class="lesson-info">
-              <span class="text-body-medium lesson-title">Lightning Kart</span>
+              <span class="text-body-medium lesson-title">Games</span>
             </div>
           </div>
         }

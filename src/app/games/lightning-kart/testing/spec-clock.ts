@@ -3,8 +3,9 @@ import { C } from '../engine/constants';
 
 /**
  * For specs only: runs a Phaser game on the spec's clock instead of requestAnimationFrame and
- * the wall clock. `take` waits for the boot, sleeps the game's loop and fakes `Date.now`, which
- * Phaser's tweens read; every wait then steps the game by `stepMs` and moves `Date.now` by as
+ * the wall clock. `take` waits for the boot, sleeps the game's loop, fakes `Date.now`, which
+ * Phaser's tweens read, and steps once, so the game's first frame has run whether or not the
+ * real loop got to it first; every wait then steps the game by `stepMs` and moves `Date.now` by as
  * much, so scene clocks, race time and tweens all advance by game time alone. SwiftShader
  * frames and a loaded machine slow a run down but no longer change what a spec sees.
  * Timeouts are in game time. `destroy` runs the game's destroy and gives `Date.now` back.
@@ -39,6 +40,10 @@ export class SpecClock {
     this.realNow = Date.now;
     this.fakeNow = Date.now();
     Date.now = () => this.fakeNow;
+    // The boot queues the first scene's own change (Boot's start of Home) for the game's first
+    // frame, which the real loop may or may not have run before the sleep. One step runs it
+    // either way, so a scene a spec starts next does not get that queued start beside it.
+    await this.step();
   };
 
   readonly step = async (): Promise<void> => {

@@ -80,4 +80,5 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
 
 Specs: `auth.service.spec.ts`, `course-cache.service.spec.ts`,
 `registration-flow.service.spec.ts`, `race.service.spec.ts` (the race calls' method, path and
-body). The other services have none.
+body, the bank's four calls (list, add, change one, delete one), the draw call and the wallet's
+owned items and draws left). The other services have none.

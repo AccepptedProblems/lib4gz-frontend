@@ -76,8 +76,8 @@ export class CourseHomeComponent implements OnInit {
     });
   }
 
-  goToRace(): void {
-    this.router.navigate(['race'], { relativeTo: this.route.parent });
+  goToGames(): void {
+    this.router.navigate(['games'], { relativeTo: this.route.parent });
   }
 
   private redirectToFirstLesson(): void {

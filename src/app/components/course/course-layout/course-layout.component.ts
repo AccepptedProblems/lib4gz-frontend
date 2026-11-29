@@ -66,8 +66,10 @@ export class CourseLayoutComponent implements OnInit {
   myEnrollment = computed<EnrollmentSummary | null>(() => this.course()?.myEnrollment ?? null);
 
   activeLessonId = signal<string | null>(null);
-  /** The Lightning Kart screen (`course/:id/race`) is the one child that is not a lesson. */
-  raceActive = signal(false);
+  /** On the Games page or inside a game (`course/:id/games...`): highlights the sidebar row. */
+  gamesActive = signal(false);
+  /** Inside a game (`course/:id/games/<slug>`): the navbar is hidden, so the layout takes the full viewport. */
+  inGame = signal(false);
   sidebarOpen = signal(false);
 
   isTeacher = computed(() => this.myEnrollment()?.role === EnrollmentRole.TEACHER);
@@ -228,7 +230,8 @@ export class CourseLayoutComponent implements OnInit {
   private extractLessonIdFromUrl(url: string): void {
     const match = url.match(/\/lesson\/([^/?]+)/);
     this.activeLessonId.set(match ? match[1] : null);
-    this.raceActive.set(/\/race(\/|\?|$)/.test(url));
+    this.gamesActive.set(/\/games(\/|\?|$)/.test(url));
+    this.inGame.set(/\/games\/[^/?]+/.test(url));
   }
 
   toggleModule(index: number): void {
@@ -249,9 +252,9 @@ export class CourseLayoutComponent implements OnInit {
     });
   }
 
-  navigateToRace(): void {
+  navigateToGames(): void {
     this.sidebarOpen.set(false);
-    this.router.navigate(['race'], { relativeTo: this.route });
+    this.router.navigate(['games'], { relativeTo: this.route });
   }
 
   navigateToManage(): void {

@@ -82,6 +82,8 @@ export class CourseMaterialComponent implements OnInit {
   courseId = signal('');
   modulesWithLessons = signal<ModuleWithLessons[]>([]);
   loading = signal(true);
+  /** The first load's failure, in words for the teacher; empty while all is well. */
+  loadError = signal('');
 
   showAddModuleForm = signal(false);
   newModuleTitle = signal('');
@@ -446,15 +448,21 @@ export class CourseMaterialComponent implements OnInit {
    */
   private loadSyllabus(courseId: string): void {
     this.loading.set(true);
+    this.loadError.set('');
     this.courseService.getSyllabus(courseId).subscribe({
       next: ({ modules }) => {
         this.modulesWithLessons.set(modules.map((m, i) => toRow(m, i === 0)));
         this.loading.set(false);
       },
-      error: () => {
+      error: err => {
+        this.loadError.set(apiErrorMessage(err, 'Failed to load the course material. Please try again.'));
         this.loading.set(false);
       },
     });
+  }
+
+  retryLoad(): void {
+    this.loadSyllabus(this.courseId());
   }
 }
 

@@ -116,9 +116,10 @@ export class TextareaComponent implements ControlValueAccessor {
     const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
     const border = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
     const maxHeight = lineHeight * this.maxRows() + padding + border;
-    const clampedHeight = Math.min(ta.scrollHeight, maxHeight);
-    ta.style.height = clampedHeight + 'px';
-    ta.style.overflowY = ta.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    // scrollHeight leaves the border out and the box is border-box, so the height adds it.
+    const contentHeight = ta.scrollHeight + border;
+    ta.style.height = Math.min(contentHeight, maxHeight) + 'px';
+    ta.style.overflowY = contentHeight > maxHeight ? 'auto' : 'hidden';
   }
 
   private scheduleResize(): void {

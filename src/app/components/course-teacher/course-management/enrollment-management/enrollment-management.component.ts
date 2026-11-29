@@ -19,6 +19,7 @@ import {
   SpinnerComponent,
 } from '../../../../shared/components';
 import { ToastService } from '../../../../shared/components/toast/toast.component';
+import { apiErrorMessage } from '../../../../shared/utils/api-error';
 
 @Component({
   selector: 'app-enrollment-management',
@@ -48,6 +49,8 @@ export class EnrollmentManagementComponent implements OnInit {
   courseId = signal('');
   enrollments = signal<EnrollmentResponse[]>([]);
   loading = signal(true);
+  /** The first load's failure, in words for the teacher; empty while all is well. */
+  loadError = signal('');
 
   // Filter / pagination state
   search = signal('');
@@ -113,15 +116,21 @@ export class EnrollmentManagementComponent implements OnInit {
 
   private loadEnrollments(courseId: string): void {
     this.loading.set(true);
+    this.loadError.set('');
     this.enrollmentService.listByCourse(courseId).subscribe({
       next: enrollments => {
         this.enrollments.set(enrollments);
         this.loading.set(false);
       },
-      error: () => {
+      error: err => {
+        this.loadError.set(apiErrorMessage(err, 'Failed to load the enrollments. Please try again.'));
         this.loading.set(false);
       },
     });
+  }
+
+  retryLoad(): void {
+    this.loadEnrollments(this.courseId());
   }
 
   // ── Filter actions ─────────────────────────────────────────────────

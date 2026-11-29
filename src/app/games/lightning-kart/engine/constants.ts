@@ -2,7 +2,8 @@
 // `laps`, `kart.topSpeed`, `boost.seconds`, `boost.doubleMul` and the lap's length (track/lap.ts)
 // in the `application.race` block of the backend's application.yaml, and refuses a finish
 // faster than they allow: raise one here, or shorten the lap, and change it there too, or
-// honest finishes are refused.
+// honest finishes are refused. Its `application.race.gold` block copies `questionCountdownS`
+// and caps a race's gold at 10 times `laps` times `world.rowsPerLap`: change those there too.
 // Units: the world is in track units (a kart is about 2 wide); speeds are units per second.
 export const C = {
   laps: 3, // mirrored by the server (application.race.laps)
@@ -14,9 +15,19 @@ export const C = {
   // With no verdict by `checkingMs` the board shows that the answer is being checked.
   answer: { checkingMs: 600, resendMs: 1500, voidMs: 3000 },
   // The host's time limits on its calls, wall time: the deal at START, each answer attempt and
-  // the finish, which waits first for every answer call still out (at most `answerMs`).
+  // the finish, which waits first for every answer call still out (at most `answerMs`), and the
+  // look's save, which the picker waits on, and the Lucky Draw's call (`drawMs`): never sent twice,
+  // so a draw with no reply by then is reloaded from the wallet and may have gone through. `drawMs`
+  // is `dealMs`: the first call after the server has been quiet takes as long as a deal does, and
+  // giving up sooner would read the wallet before the server has committed the draw. `walletMs` bounds
+  // that reload, which a failed draw waits for before the scene unlocks.
   // A deal still out after `wakeMs` says the server is waking (it scales to zero when quiet).
-  net: { dealMs: 25000, wakeMs: 4000, answerMs: 3000, finishMs: 10000 },
+  net: { dealMs: 25000, wakeMs: 4000, answerMs: 3000, finishMs: 10000, lookMs: 10000, drawMs: 25000, walletMs: 10000 },
+  // Lucky Draw: copies of the server's `application.race.draw`, for display and for the game's own
+  // not-enough-gold check before a draw is sent. The server alone decides a draw and its price; a stale
+  // price can refuse, on the device, a draw the server would allow. `chances` are percents, Common the
+  // rest; `guarantee` is what a fresh tab's counts read before the server says.
+  draw: { price: { one: 100, ten: 900 }, chances: { legendary: 0.6, rare: 5.1 }, guarantee: { rare: 10, legendary: 90 } },
   maxStepS: 0.1, // longest simulated step per frame
 
   // The world is in units; a kart is about 2 wide and the road is `lanes` lanes of six.
@@ -126,13 +137,43 @@ export const C = {
     // The leaderboard (widgets.ts): a row's height where the scene does not pass one, and the
     // alpha of the skewed `accent.mine` block under the caller's own row.
     leaderboard: { rowH: 30, mineAlpha: 0.25 },
-    chip: { w: 150, h: 44 },
-    // The Garage (scenes/garage.ts): the chosen look in the middle, the racer from behind `kartW` px
+    // A picker card (look/picker.ts): the icon (a driver's portrait or a kart seen from behind) in an
+    // `icon` px square at the top, the name under it; `cols` to a row, each row centred on the
+    // stage, rows `h + gap` apart. A card with a tier ends in a `base` px dark strip holding a bar in the tier's colour with the tier's word on it, `baseSize` px, in ink (the Lucky Draw release); a card not owned draws its icon at `lockedAlpha` under a padlock. 16 drivers or 15 karts make two rows, never more. A kart chip draws
+    // its kart at most `kart` px wide, so the driver's eyes stay small at pixel ratio 2 (`smallEyePx`).
+    chip: { w: 104, h: 96, icon: 52, cols: 8, gap: 8, kart: 27, base: 16, baseSize: 12, lockedAlpha: 0.35 },
+    // The colour of each tier. It is marked on a dark ground, never on a card's orange face: the
+    // picker's cards end in a `chip.base` px strip of `colors.bg` holding a bar in the tier's colour,
+    // and a Lucky Draw result has this colour as its border and its bottom band. None is the cyan of
+    // a chosen card's outline.
+    tier: { starter: 0xc9b8e8, common: 0x8fd694, rare: 0xcf5cff, legendary: 0xffb800 },
+    // The Garage (scenes/garage.ts): the chosen look large on the right, the racer facing front `kartW` px
     // wide on a slanted stand `stand.w` wide, a lighter top face `stand.top` tall in `stand.face`
     // that the kart stands on over a front face `stand.h` tall in the panel colour with the kit's
-    // accent stripe, bobbing `bobPx` up and back every `bobMs`; the Character and Kart tabs, each
-    // `tab.w` by `tab.h`.
-    garage: { kartW: 160, stand: { w: 320, h: 22, top: 14, face: 0x5b4a8a }, bobPx: 5, bobMs: 1600, tab: { w: 170, h: 40 } },
+    // accent stripe, bobbing `bobPx` up and back every `bobMs`.
+    garage: { kartW: 200, stand: { w: 300, h: 22, top: 14, face: 0x5b4a8a }, bobPx: 5, bobMs: 1600 },
+    // The picker (scenes/pick.ts): the previewed racer facing front, `kartW` px wide, its bottom
+    // centre at `groundY`, the two names centred at `namesY`, the first row of cards centred at
+    // `cardsY`, a failed save's one-line note at `noteY` under the last row, Save at `saveY`.
+    pick: { kartW: 100, groundY: 206, namesY: 238, cardsY: 300, noteY: 466, saveY: 508 },
+    // Lucky Draw (scenes/lucky-draw.ts), all in stage px. The two tabs of `tabs.w` by `tabs.h` side
+    // by side from the left pad, centred on `tabs.y`; the info board across the stage from `info.y`,
+    // `info.h` tall, its two text lines `info.line` apart; a result card `card.w` by `card.h`,
+    // `card.perRow` to a row, `card.gap` apart, the first row centred on `card.y` and the next
+    // `card.rowGap` under it, a lone result centred between the rows; in a card the icon square
+    // centred `iconY` from the card's centre, the name beside it, the mark line (`markSize` px) at `markY`
+    // and a band of `card.band` px in the tier's colour at the bottom; `border` px wide round the card in
+    // that colour, an item already owned drawing its icon at `ownedAlpha`. The note at
+    // `noteY`, the two draw buttons `draw.w` wide centred on `draw.y` and `draw.gap` apart. A reveal
+    // shows one card each `reveal.stepMs`, each rising `reveal.rise` px and fading in over `reveal.popMs`.
+    lucky: {
+      tabs: { y: 112, w: 180, h: 40, gap: 20 },
+      info: { y: 146, h: 56, line: 24 },
+      card: { w: 168, h: 108, gap: 16, perRow: 5, y: 266, rowGap: 10, band: 28, border: 3, ownedAlpha: 0.55, markSize: 14, iconY: -26, markY: 12 },
+      noteY: 452,
+      draw: { y: 494, w: 260, gap: 16 },
+      reveal: { stepMs: 140, popMs: 240, rise: 16 },
+    },
     // Home (scenes/home.ts): the player's racer, driver facing front, `kartW` px wide.
     home: { kartW: 170 },
     // Ready's loading panel after START (scenes/loading.ts): a board `w` by `h` in the stage's
@@ -282,7 +323,7 @@ export const C = {
     // height has a ceiling. Cards pop from `popFrom` scale over `popMs`, `popStaggerMs` apart;
     // reduced motion shows them at once. A pressed card stays lit while the verdict is awaited and
     // the others drop to `lockedAlpha`; on a timeout every card does. One card and one number key per `fill` colour: the
-    // race-questions editor's RACE_MAX_OPTIONS (app/components/course-teacher/race-questions/)
+    // game-questions page's MAX_OPTIONS (app/components/course-teacher/game-questions/)
     // must match its length. An answer waiting long for its verdict (`C.answer.checkingMs`)
     // shows an ink tag on the board's top edge, right, its alpha pulsing `checkingHz` times a
     // second (still under reduced motion).
@@ -310,6 +351,7 @@ export const C = {
       rowH: 26,
       note: { sizes: [16, 13], lines: 3 }, // a failed save's text, fitted like Ready's note
       streakRowH: 40,
+      goldY: 78, // the gold line under the counts, above the boards
       streakKartW: 70,
       perfect: {
         bannerAt: 0.6, w: 300, h: 76, bands: 10, from: 0xff2e97, to: 0xff6a1f, stripe: 14, shadow: 6, size: 56, stroke: 6,

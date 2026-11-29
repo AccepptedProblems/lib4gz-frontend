@@ -5,6 +5,10 @@
       <lib-skeleton width="100%" height="40px" variant="rect" />
       <lib-skeleton width="100%" height="40px" variant="rect" />
     </div>
+  } @else if (loadError()) {
+    <lib-empty-state icon="error_outline" tone="error" [role]="'alert'" [message]="loadError()">
+      <lib-button variant="secondary" (buttonClick)="retryLoad()">Retry</lib-button>
+    </lib-empty-state>
   } @else {
     <!-- Module List -->
     @if (modulesWithLessons().length === 0 && !showAddModuleForm()) {

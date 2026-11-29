@@ -78,7 +78,7 @@ export class ManageLayoutComponent implements OnInit {
   navItems = computed<SidebarNavItem[]>(() => [
     { id: 'material', label: 'Course Material', icon: 'menu_book', badge: null, routePath: 'material' },
     { id: 'enrollment', label: 'Enrollment', icon: 'group', badge: this.pendingEnrollmentCount() || null, routePath: 'enrollment' },
-    { id: 'race', label: 'Race Questions', icon: 'sports_motorsports', badge: null, routePath: 'race-questions' },
+    { id: 'race', label: 'Game Questions', icon: 'quiz', badge: null, routePath: 'game-questions' },
   ]);
 
   ngOnInit(): void {
@@ -106,7 +106,7 @@ export class ManageLayoutComponent implements OnInit {
       this.activeView.set('enrollment');
     } else if (url.includes('/submissions')) {
       this.activeView.set('submissions');
-    } else if (url.includes('/race-questions')) {
+    } else if (url.includes('/game-questions')) {
       this.activeView.set('race');
     } else {
       this.activeView.set('material');

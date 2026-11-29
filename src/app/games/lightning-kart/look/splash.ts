@@ -13,7 +13,7 @@ const SKIN = 0xffdbac;
 
 /** Splash as the drivers' head sees her: magenta hair in the helmet's place, cyan swim goggles, a cyan top, the cheeky lid and a smirk. Her own character, never a racer: the id goes nowhere. */
 const SPLASH: Character = {
-  id: 'splash', name: 'Splash', skin: SKIN, helmet: COLORS.magenta, visor: COLORS.cyan, suit: COLORS.cyan, headgear: 'swim', lid: 'cheeky', mouth: 'smirk', mark: 'none',
+  id: 'splash', name: 'Splash', tier: 'starter', skin: SKIN, helmet: COLORS.magenta, visor: COLORS.cyan, suit: COLORS.cyan, headgear: 'swim', lid: 'cheeky', mouth: 'smirk', mark: 'none',
 };
 
 /** Her height in head half-widths, feet to the top of her hair; the head is 2.35 of them, about two thirds. */

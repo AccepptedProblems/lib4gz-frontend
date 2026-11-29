@@ -31,7 +31,7 @@ export function renewedSession(): LoginResponse {
   return {
     user: {
       id: 'usr_alice', username: 'alice', email: 'alice@x.com', name: 'Alice', avatarUrl: null,
-      role: UserRole.USER, emailVerified: true, googleConnected: false, raceAppearance: null,
+      role: UserRole.USER, emailVerified: true, googleConnected: false,
     },
     accessToken: { token: 'new-jwt', expiredAt: Date.now() + 3_600_000 },
     refreshToken: { token: 'new-rt', expiredAt: Date.now() + 86_400_000 },

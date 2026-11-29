@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth.guard';
 import { roleGuard } from './guards/role.guard';
 import { registrationIdGuard } from './guards/registration.guard';
+import { GAMES } from './games/games';
 
 export const routes: Routes = [
   // Auth (no guard)
@@ -44,7 +45,10 @@ export const routes: Routes = [
         loadComponent: () => import('./components/course/course-layout/course-layout.component').then(m => m.CourseLayoutComponent),
         children: [
           { path: '', pathMatch: 'full', loadComponent: () => import('./components/course/course-home/course-home.component').then(m => m.CourseHomeComponent) },
-          { path: 'race', loadComponent: () => import('./games/lightning-kart/lightning-kart.component').then(m => m.LightningKartComponent) },
+          // The Games page, then one route per entry in the games list. `race` is the old address of Lightning Kart.
+          { path: 'games', loadComponent: () => import('./components/course/course-games/course-games.component').then(m => m.CourseGamesComponent) },
+          ...GAMES.map(g => ({ path: `games/${g.slug}`, loadComponent: g.loadComponent })),
+          { path: 'race', redirectTo: 'games/lightning-kart' },
           {
             path: 'lesson/:lessonId',
             loadComponent: () => import('./components/course/course-lesson/course-lesson.component').then(m => m.CourseLessonComponent),
@@ -78,7 +82,8 @@ export const routes: Routes = [
           { path: 'material', loadComponent: () => import('./components/course-teacher/course-material/course-material.component').then(m => m.CourseMaterialComponent) },
           { path: 'material/lesson/:lessonId', loadComponent: () => import('./components/course-teacher/course-management/lesson-detail-management/lesson-detail-management.component').then(m => m.LessonDetailManagementComponent) },
           { path: 'enrollment', loadComponent: () => import('./components/course-teacher/course-management/enrollment-management/enrollment-management.component').then(m => m.EnrollmentManagementComponent) },
-          { path: 'race-questions', loadComponent: () => import('./components/course-teacher/race-questions/race-questions.component').then(m => m.RaceQuestionsComponent) },
+          { path: 'game-questions', loadComponent: () => import('./components/course-teacher/game-questions/game-questions.component').then(m => m.GameQuestionsComponent) },
+          { path: 'race-questions', redirectTo: 'game-questions' },
         ]
       },
     ]

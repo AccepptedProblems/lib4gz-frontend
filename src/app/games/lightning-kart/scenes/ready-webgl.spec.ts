@@ -12,7 +12,7 @@ import { RaceScene } from './race';
 import { ReadyScene } from './ready';
 import { SCENES } from './index';
 import { SpecClock } from '../testing/spec-clock';
-import { fakeCalls, keyChecker } from '../testing/fake-calls';
+import { FRESH_DRAWS, fakeCalls, keyChecker, STARTERS } from '../testing/fake-calls';
 
 function question(id: number): RaceQuestionResponse {
   return { id: `rqn_${id}`, courseId: 'crs_1', moduleId: 'mod_1', content: `Q${id}?`, options: [], correctIndex: null, orderIndex: id, createdAt: 0, updatedAt: 0 };
@@ -77,9 +77,9 @@ describe('ready scene loading in WebGL', () => {
       loading: false, error: null,
       questions: Array.from({ length: C.minQuestions }, (_, i) => question(i)),
       modules: [{ id: 'mod_1', title: 'One' }],
-      user: { id: 'usr_me', name: 'Me' },
+      user: { id: 'usr_me', name: 'Me' }, teaches: false,
       look: { characterId: 'chr_rex', kartId: 'krt_rocket' },
-      lookError: null, leaderboard: { rows: [], mine: null }, leaderboardError: null, save: null,
+      balance: 120, owned: STARTERS, draws: FRESH_DRAWS, leaderboard: { rows: [], mine: null }, leaderboardError: null, save: null,
       debug: null, track: 'test',
     }, calls);
     game = new Phaser.Game({

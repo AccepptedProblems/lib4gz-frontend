@@ -9,10 +9,11 @@ export type Verdict = 'right' | 'wrong' | 'void';
  * and gives up on its own clock (`C.answer`).
  */
 export interface AnswerChecker {
-  check(raceId: string, question: RaceQuestion, choice: number | null): Promise<'right' | 'wrong'>;
+  /** `elapsedMs`: the countdown's used time at the press; none for a timeout. */
+  check(raceId: string, question: RaceQuestion, choice: number | null, elapsedMs?: number): Promise<'right' | 'wrong'>;
 }
 
 /** The server's check, through the host's answer call. */
 export function serverChecker(calls: RaceCalls): AnswerChecker {
-  return { check: (raceId, question, choice) => calls.answer(raceId, question.seq, choice) };
+  return { check: (raceId, question, choice, elapsedMs) => calls.answer(raceId, question.seq, choice, elapsedMs) };
 }

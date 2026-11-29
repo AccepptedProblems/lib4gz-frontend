@@ -4,20 +4,72 @@ export interface RaceAppearance {
   kartId: string;
 }
 
-/** One question of the course bank sent on PUT. `id` null creates it; an id updates that question. */
+/** How an item is filed: the seven `starter` ones everyone owns, the rest are drawn. */
+export type RaceTier = 'starter' | 'common' | 'rare' | 'legendary';
+
+/** The draws until each guarantee for one tab: N means the draw N from now is a Rare or better (a Legendary) at the latest. */
+export interface RaceDrawsLeft {
+  untilRare: number;
+  untilLegendary: number;
+}
+
+/** The caller's Lightning Kart wallet in a course. */
+export interface RaceWalletResponse {
+  gold: number;
+  /** The saved look, or null for the default look. */
+  look: RaceAppearance | null;
+  /** Every item id the caller owns, the seven starters included. */
+  owned: string[];
+  /** The draws left until each guarantee, per tab. */
+  draws: { character: RaceDrawsLeft; kart: RaceDrawsLeft };
+}
+
+/** One Lucky Draw: `count` pulls on one tab. */
+export interface RaceDrawRequest {
+  kind: 'character' | 'kart';
+  count: 1 | 10;
+}
+
+/** One pull: the item, its tier, whether it was new, and the gold it turned into when it was not (0 when new). */
+export interface RaceDrawResult {
+  itemId: string;
+  tier: RaceTier;
+  isNew: boolean;
+  refund: number;
+}
+
+/** The pulls in the order drawn, the balance after the price and the refunds, and the guarantee counts of the drawn tab. */
+export interface RaceDrawResponse extends RaceDrawsLeft {
+  results: RaceDrawResult[];
+  gold: number;
+}
+
+/** One question of the course's game bank as the page holds it. */
 export interface RaceQuestionItem {
-  id: string | null;
+  id: string;
   moduleId: string;
   content: string;
   options: string[];
   correctIndex: number;
 }
 
-/** The whole bank. A question whose id is absent from the list is hidden. */
-export interface ReplaceRaceQuestionsRequest {
-  questions: RaceQuestionItem[];
+/** One question to add: two to four options, `correctIndex` into them. */
+export interface NewGameQuestion {
+  content: string;
+  options: string[];
+  correctIndex: number;
 }
 
+/** Adds 1 to 100 questions to one module. A bad question adds none of them. */
+export interface AddGameQuestionsRequest {
+  moduleId: string;
+  questions: NewGameQuestion[];
+}
+
+/** Changes one question; it keeps its id. */
+export interface UpdateGameQuestionRequest extends NewGameQuestion {
+  moduleId: string;
+}
 export interface RaceQuestionResponse {
   id: string;
   courseId: string;
@@ -61,6 +113,8 @@ export interface RaceAnswerRequest {
   seq: number;
   /** The shown option pressed, from 0; null when the countdown ran out. */
   choice: number | null;
+  /** The countdown's used time at the press, whole ms; absent on a timeout. */
+  elapsedMs?: number;
 }
 
 export interface RaceAnswerResponse {
@@ -91,6 +145,10 @@ export interface RaceResultResponse {
    * `options`, only for the first few questions the server judged wrong; null everywhere else.
    */
   answerKey: (number | null)[];
+  /** The gold this race paid. */
+  gold: number;
+  /** True when the day's five paid races were already used. */
+  goldLimitReached: boolean;
 }
 
 export interface LeaderboardRow {

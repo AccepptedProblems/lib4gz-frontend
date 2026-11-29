@@ -4,8 +4,8 @@ Owns: the teacher's area under `/course/:id/manage`.
 
 Live screens: `manage-layout/`, `course-material/`,
 `course-management/lesson-detail-management/`, `course-management/enrollment-management/`,
-`exercise-editor/`, `race-questions/` (the Lightning Kart question bank, a sidebar item of
-the layout).
+`exercise-editor/`, `game-questions/` (the course's bank of questions for every game, a sidebar item of the
+layout, routed at `manage/game-questions`; `manage/race-questions` redirects to it).
 
 Dead code, not routed or imported anywhere: `course-management/course-management.component.ts`
 with its template and stylesheet, and the stubs in `enrollment/` and `enrollment-requests/`.
@@ -29,15 +29,27 @@ Editing them changes nothing on screen.
   `shared/utils/fast-create-prompts.ts` and must describe the format that parser reads.
 - A multiple-choice question may have no correct option. The radio toggles off when the
   marked option is clicked again, and nothing pre-marks the first option.
-- The race-questions screen reuses that parser but refuses a question with no correct
-  option, fewer than two options or a blank option: it is left out of the paste with a
-  warning that says so. It
-  keeps four options per question (`RACE_MAX_OPTIONS` in the component; the parser and the
-  server allow six): a paste is cut to the first four with a warning, a mark on a cut option
-  counts as no mark, and the drawer adds no fifth. Rows are the editor's state; a click
-  opens a drawer on a copy and Done writes it back; only Save writes the server, replacing
-  the whole bank. Leaving through the sidebar with unsaved rows is silent, like the
-  exercise editor.
+- The game questions page reuses that parser but refuses a question, one by one, with a
+  warning: no text, no right answer, a mark on an option after the fourth, fewer than two
+  options, an empty option, text over `MAX_TEXT_LENGTH`, an option over `MAX_OPTION_LENGTH`, the
+  same option twice, and anything past `MAX_PER_ADD` in one Add. Refused questions stay in the
+  paste box, rebuilt and renumbered from 1. A question with more than `MAX_OPTIONS` options and
+  its mark inside the first four is cut to four and added. Those four constants copy the
+  backend's, and `MAX_OPTIONS` the length of the game's `C.ui.cards.fill`.
+- The page has no Save, no header Cancel and no unsaved-changes dialog. It holds the bank from
+  the GET and changes it only after the server answers: an Add is one POST for the picked
+  module, the drawer's Done is one PUT, a delete is one DELETE after the dialog. A 404 on a
+  delete or on Done removes the row. One `busy` flag locks Add, Done, delete, the paste box, the
+  picker and the drawer's closing while a call is out.
+- The module picker scopes both the list and the paste; `?module=<id>` picks the module first.
+- A stored question with five or six options shows them all in the drawer and cannot be saved
+  until it has four. Done runs the same text, option and length checks before it sends: empty
+  text, an empty option, `textFault` (text, option length, a repeated option) and `MAX_OPTIONS`.
+- Status and paste warnings share one `aria-live="polite"` block. Two equal statuses in a row
+  differ by a trailing no-break space, or the second is not announced. When a row leaves the
+  list, focus moves to the next row, else the previous, else the picker.
+- "Copy AI prompt" is `gameQuestionsPrompt()` in `shared/utils/fast-create-prompts.ts`. It must
+  describe what this page's parser and its four-option rule accept.
 - Screens change their state only after the server succeeds. The one exception is a
   drag-and-drop reorder in `course-material/`: the row moves at once, the server's answer
   then sets the order, and a failure puts the old order back.
@@ -60,19 +72,21 @@ Editing them changes nothing on screen.
 
 - The sidebar's pending-requests badge is the layout's own copy, loaded once. It does not
   change when the enrollment screen approves or rejects.
-- The unsaved-changes warning covers the Cancel button and closing the tab. Breadcrumb
-  links and the browser's Back button leave silently.
+- The exercise editor's unsaved-changes warning covers the Cancel button and closing the tab.
+  Breadcrumb links and the browser's Back button leave silently. The game questions page has
+  none: nothing on it waits unsaved.
 - Switching an exercise from multiple choice to text wipes every option, after a
   confirmation.
 - The course edit form saves the title and description only.
-- Load failures are swallowed: course material and enrollment show their "empty" message,
-  and lesson detail renders nothing.
+- Load failures are swallowed in lesson detail alone, which renders nothing. Course material,
+  enrolment and the game questions page show an error with Retry.
 
 ## Verify
 
-Three screens have specs. The race-questions spec covers the paste, the four-option cap, the
-module assignment, the drawer and the save. The exercise editor's covers Fast Create alone: the paste, the hint,
-the prompt copy, the placeholder, saving with no correct answer, the radio toggle. Course
+Four screens have specs. The game questions spec covers the paste, its refusals and the four-option
+cap, the module picker, the drawer's Done, the delete, the 404 cases, the calls locked while one
+is out and the failed first load. The exercise editor's covers Fast Create alone: the paste, the
+hint, the prompt copy, the placeholder, saving with no correct answer, the radio toggle. Course
 material's covers reorder (the request, a drop in place, the lock, the rollback, real pointer
-drags on the handle and the title, the arrow keys, an add during a save) and the module and
-lesson delete dialogs.
+drags on the handle and the title, the arrow keys, an add during a save), the module and lesson
+delete dialogs and a failed first load. Enrolment's covers a failed first load alone.

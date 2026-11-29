@@ -1,14 +1,14 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, NgZone, OnDestroy, inject, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import Phaser from 'phaser';
-import { firstValueFrom, fromEvent, takeUntil, timeout } from 'rxjs';
-import { AuthService, MeService, RaceService } from '../../services';
-import { RaceAppearance, RaceResultResponse } from '../../shared/models';
+import { firstValueFrom, forkJoin, fromEvent, takeUntil, timeout } from 'rxjs';
+import { AuthService, RaceService } from '../../services';
+import { RaceAppearance, RaceDrawResult, RaceResultResponse, RaceWalletResponse } from '../../shared/models';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 import { CourseLayoutComponent } from '../../components/course/course-layout/course-layout.component';
-import { Bridge, BRIDGE_KEY, DealtRace, FinishedRace, RaceSave, RaceScope } from './bridge';
+import { Bridge, BRIDGE_KEY, DealtRace, DrawCount, DrawKind, FinishedRace, GameData, RaceSave, RaceScope } from './bridge';
 import { DEFAULT_APPEARANCE } from './look/catalogue';
 import { C } from './engine/constants';
 import { SCENES } from './scenes/index';
@@ -18,7 +18,7 @@ import { SCENES } from './scenes/index';
  * the content area, 16:9, its height capped so the page keeps its own background below; the
  * Phaser canvas fits inside it. Every screen of the game is drawn inside the canvas. This
  * component loads data, puts it on the bridge, answers the game's intents and its calls (the
- * deal and the answers); it has no other template and no other DOM.
+ * deal, the answers, the look's save and the draw); it has no other template and no other DOM.
  */
 @Component({
   selector: 'app-lightning-kart',
@@ -35,9 +35,9 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private readonly layout = inject(CourseLayoutComponent);
   private readonly raceService = inject(RaceService);
-  private readonly meService = inject(MeService);
   private readonly authService = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   private game: Phaser.Game | null = null;
   /** Set by ngOnDestroy; a game whose font finished loading after that is never created. */
@@ -51,6 +51,12 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
   private finishing: string | null = null;
   /** Finishes waiting for answer calls to settle; sent at once if the host goes first. */
   private readonly held = new Set<FinishedRace>();
+  /** Counts saved looks; a wallet reply that began before the last one leaves the look alone. */
+  private looks = 0;
+  /** Counts draws that got a reply; a wallet reply that began before the last one leaves the balance, what is owned and the draws left alone. */
+  private drawn = 0;
+  /** Counts wallet reads begun; a draw whose reply lands after one began meanwhile reloads the wallet once more, since that read may be served before the draw and land first. */
+  private walletReads = 0;
 
   ngAfterViewInit(): void {
     const user = this.authService.currentUser();
@@ -60,8 +66,11 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
       questions: [],
       modules: [],
       user: { id: user?.id ?? '', name: user?.name ?? '' },
-      look: user?.raceAppearance ?? DEFAULT_APPEARANCE,
-      lookError: null,
+      teaches: this.layout.isTeacher(),
+      look: DEFAULT_APPEARANCE,
+      balance: 0,
+      owned: [],
+      draws: { character: { untilRare: C.draw.guarantee.rare, untilLegendary: C.draw.guarantee.legendary }, kart: { untilRare: C.draw.guarantee.rare, untilLegendary: C.draw.guarantee.legendary } },
       leaderboard: null,
       leaderboardError: null,
       save: null,
@@ -69,12 +78,14 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
       track: pick(this.route.snapshot.queryParamMap.get('track'), ['lap', 'test']),
     }, {
       deal: (scope, questionCount, signal) => this.zone.run(() => this.deal(scope, questionCount, signal)),
-      answer: (raceId, seq, choice) => this.zone.run(() => this.answer(raceId, seq, choice)),
+      answer: (raceId, seq, choice, elapsedMs) => this.zone.run(() => this.answer(raceId, seq, choice, elapsedMs)),
+      saveLook: look => this.zone.run(() => this.saveLook(look)),
+      draw: (kind, count) => this.zone.run(() => this.draw(kind, count)),
     });
     this.bridge.onIntent('retry', () => this.zone.run(() => this.load()));
     this.bridge.onIntent('scopeChosen', scope => this.zone.run(() => this.loadLeaderboard(scope)));
-    this.bridge.onIntent('lookChosen', look => this.zone.run(() => this.saveLook(look)));
     this.bridge.onIntent('finished', race => this.zone.run(() => this.saveResult(race)));
+    this.bridge.onIntent('addQuestions', scope => this.zone.run(() => this.addQuestions(scope)));
 
     const ratio = Math.min(window.devicePixelRatio || 1, C.ui.maxPixelRatio);
     const bridge = this.bridge;
@@ -114,18 +125,62 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
     this.bridge?.destroy();
   }
 
+  /** Leaves the game for the course's question bank, on the module when the scope is one. */
+  private addQuestions(scope: RaceScope): void {
+    void this.router.navigate(['/course', this.layout.courseId(), 'manage', 'game-questions'], scope === 'course' ? {} : { queryParams: { module: scope } });
+  }
+
+  /** The questions and the wallet, together: a failure of either shows Boot's error with Retry. */
   private load(): void {
     this.bridge.set({ loading: true, error: null });
-    this.raceService
-      .listQuestions(this.layout.courseId())
+    const looks = this.looks;
+    const drawn = this.drawn;
+    this.walletReads++;
+    forkJoin({
+      questions: this.raceService.listQuestions(this.layout.courseId()),
+      wallet: this.raceService.wallet(this.layout.courseId()),
+    })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: questions => {
+        next: ({ questions, wallet }) => {
           const modules = this.layout.modulesWithLessons().map(({ module }) => ({ id: module.id, title: module.title }));
-          this.bridge.set({ loading: false, questions, modules });
+          this.bridge.set({ loading: false, questions, modules, teaches: this.layout.isTeacher(), ...this.fromWallet(wallet, looks, drawn) });
         },
-        error: err => this.bridge.set({ loading: false, error: apiErrorMessage(err, 'Could not load the race questions.') }),
+        error: err => this.bridge.set({ loading: false, error: apiErrorMessage(err, 'Could not load the game.') }),
       });
+  }
+
+  /**
+   * What a wallet reply puts on the bridge. One that began before the last saved look leaves the
+   * look alone, and one that began before the last draw leaves the balance, what is owned and the
+   * draws left alone: it would put the old ones back.
+   */
+  private fromWallet(wallet: RaceWalletResponse, looks: number, drawn: number): Partial<GameData> {
+    return {
+      ...(drawn === this.drawn ? { balance: wallet.gold, owned: wallet.owned, draws: wallet.draws } : {}),
+      ...(looks === this.looks ? { look: wallet.look ?? DEFAULT_APPEARANCE } : {}),
+    };
+  }
+
+  /**
+   * Reloads the balance, the look, what is owned and the draws left after a finish or a failed save
+   * or draw, within `C.net.walletMs`. A failure keeps what the screen shows. The promise resolves
+   * once the reload has settled either way, which a failed draw waits for.
+   */
+  private reloadWallet(): Promise<void> {
+    const looks = this.looks;
+    const drawn = this.drawn;
+    this.walletReads++;
+    return new Promise(resolve => {
+      this.raceService
+        .wallet(this.layout.courseId())
+        .pipe(timeout(C.net.walletMs), takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: wallet => this.bridge.set(this.fromWallet(wallet, looks, drawn)),
+          error: () => resolve(),
+          complete: () => resolve(),
+        });
+    });
   }
 
   /** `keep` leaves the board on screen while the reload runs (after a finish); otherwise "loading" shows. */
@@ -157,8 +212,8 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
   }
 
   /** One attempt, within `C.net.answerMs`. Rejects on any failure, a 409 included, and on a reply for another question. */
-  private answer(raceId: string, seq: number, choice: number | null): Promise<'right' | 'wrong'> {
-    const call = firstValueFrom(this.raceService.answerRace(this.layout.courseId(), raceId, { seq, choice }).pipe(timeout(C.net.answerMs)))
+  private answer(raceId: string, seq: number, choice: number | null, elapsedMs?: number): Promise<'right' | 'wrong'> {
+    const call = firstValueFrom(this.raceService.answerRace(this.layout.courseId(), raceId, { seq, choice, ...(elapsedMs === undefined ? {} : { elapsedMs }) }).pipe(timeout(C.net.answerMs)))
       .then(reply => {
         if (reply.seq !== seq) throw new Error(`a reply for question ${reply.seq}, not ${seq}`);
         return reply.correct ? 'right' as const : 'wrong' as const;
@@ -196,6 +251,7 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
 
   /** The board reloads only while the finished race's scope is still the one shown: a held finish may land after the player picked another. */
   private saved(race: FinishedRace, result: RaceResultResponse | null): void {
+    void this.reloadWallet();
     if (this.report(race, { raceId: race.raceId, state: 'saved', result }) && this.scope === race.scope) this.loadLeaderboard(race.scope, true);
   }
 
@@ -206,20 +262,52 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
     return true;
   }
 
-  /** Shows the pick at once, saves it, and puts the old one back if the save fails. */
-  private saveLook(look: RaceAppearance): void {
-    const before = this.bridge.data.look;
-    this.bridge.set({ look, lookError: null });
-    this.meService
-      .updateMe({ raceAppearance: look })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: user => {
-          this.authService.setCurrentUser(user);
-          this.bridge.set({ look: user.raceAppearance ?? look });
-        },
-        error: err => this.bridge.set({ look: before, lookError: apiErrorMessage(err, 'Could not save your look. Please try again.') }),
-      });
+  /**
+   * Saves `look`, within `C.net.lookMs`, and puts the server's reply on the bridge before the
+   * promise resolves. Rejects with the server's own text for a 4xx or 503, otherwise a fixed line.
+   */
+  private saveLook(look: RaceAppearance): Promise<void> {
+    const call = this.raceService.saveLook(this.layout.courseId(), look).pipe(timeout(C.net.lookMs));
+    return firstValueFrom(call).then(
+      saved => {
+        this.looks++;
+        this.bridge.set({ look: saved });
+      },
+      err => {
+        void this.reloadWallet(); // a time-out or a lost reply may have been kept by the server: show what it holds
+        return Promise.reject(apiErrorMessage(err, 'Could not save your look. Please try again.'));
+      },
+    );
+  }
+
+  /**
+   * One Lucky Draw, sent once within `C.net.drawMs`: a second send would be drawn and charged
+   * again, so nothing here retries or resends. The reply's balance, the newly owned ids and that
+   * tab's draws left go on the bridge before the promise resolves; if a wallet read began while
+   * the draw was out, the wallet is read once more after, since that read may have been served
+   * before the draw and landed first. A failure reloads the wallet once and rejects only after that
+   * reload has settled (success, failure or `C.net.walletMs`), so the scene stays locked until the
+   * screen shows what the server holds: with the server's own text for a 4xx or 503, otherwise (no
+   * reply, a time-out, a server fault) with a fixed line that says the draw may have gone through.
+   */
+  private draw(kind: DrawKind, count: DrawCount): Promise<RaceDrawResult[]> {
+    const call = this.raceService.draw(this.layout.courseId(), { kind, count }).pipe(timeout(C.net.drawMs));
+    const reads = this.walletReads;
+    return firstValueFrom(call).then(
+      reply => {
+        this.drawn++;
+        const owned = new Set(this.bridge.data.owned);
+        reply.results.forEach(r => { if (r.isNew) owned.add(r.itemId); });
+        this.bridge.set({
+          balance: reply.gold,
+          owned: [...owned],
+          draws: { ...this.bridge.data.draws, [kind]: { untilRare: reply.untilRare, untilLegendary: reply.untilLegendary } },
+        });
+        if (this.walletReads !== reads) void this.reloadWallet();
+        return reply.results;
+      },
+      err => this.reloadWallet().then(() => Promise.reject(apiErrorMessage(err, 'No answer came back, so the draw may have gone through. Check your gold and items.'))),
+    );
   }
 }
 

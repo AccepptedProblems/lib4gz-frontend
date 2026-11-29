@@ -9,7 +9,8 @@
 #   scripts/check-docs.sh origin/main # everything since that ref
 # ============================================================
 
-# Where a path written without its full prefix may live, besides the doc's own folder and the root.
+# Where a path written without its full prefix may live, besides the root, the doc's own folder
+# and every folder above it.
 SOURCE_ROOTS="src src/app"
 
 BASE="${1:-HEAD}"
@@ -20,7 +21,11 @@ DOCS=$(echo "$ALL_FILES" | grep -E '(^|/)CLAUDE\.md$' | while read -r f; do [ -f
 
 exists() {
   local dir="$1" path="$2" root
-  [ -e "$dir/$path" ] || [ -e "$path" ] && return 0
+  [ -e "$path" ] && return 0
+  while [ "$dir" != "." ]; do                               # the doc's folder, then each folder above it
+    [ -e "$dir/$path" ] && return 0
+    dir=$(dirname "$dir")
+  done
   for root in $SOURCE_ROOTS; do
     [ -e "$root/$path" ] && return 0
   done

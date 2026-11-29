@@ -73,6 +73,12 @@ export class QuestionPanel {
     return this.open;
   }
 
+  /** The countdown's used time at race time `nowMs`: the full countdown less what the panel shows left, whole ms. */
+  usedMs(nowMs: number): number {
+    const total = C.questionCountdownS * 1000;
+    return this.open ? Math.round(Math.min(total, Math.max(0, nowMs - this.open.openedMs))) : 0;
+  }
+
   /** True while the open question waits for its verdict. */
   get locked(): boolean {
     return this.open?.locked ?? false;

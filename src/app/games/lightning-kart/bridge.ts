@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LeaderboardResponse, RaceAppearance, RaceQuestionResponse, RaceResultResponse } from '../../shared/models';
+import { LeaderboardResponse, RaceAppearance, RaceDrawRequest, RaceDrawResult, RaceDrawsLeft, RaceQuestionResponse, RaceResultResponse } from '../../shared/models';
 
 /**
  * The one seam between Angular and the game. The host owns a Bridge, puts data on it, listens
@@ -10,6 +10,10 @@ import { LeaderboardResponse, RaceAppearance, RaceQuestionResponse, RaceResultRe
 
 /** `'course'` for the whole course, otherwise a module id. */
 export type RaceScope = 'course' | string;
+
+/** A Lucky Draw tab, and how many pulls one draw makes. */
+export type DrawKind = RaceDrawRequest['kind'];
+export type DrawCount = RaceDrawRequest['count'];
 
 export interface GameModule {
   id: string;
@@ -56,9 +60,16 @@ export interface GameData {
   questions: RaceQuestionResponse[];
   modules: GameModule[];
   user: { id: string; name: string };
+  /** True when the person teaches this course: Scope offers a teacher "ADD QUESTIONS" on a row short of a race. */
+  teaches: boolean;
+  /** The saved look in this course; the default look when none is saved. */
   look: RaceAppearance;
-  /** A failed look save, already reverted; the text is for people. */
-  lookError: string | null;
+  /** The gold in this course's Lightning Kart wallet. */
+  balance: number;
+  /** Every item id the player owns in this course, the seven starters included. */
+  owned: string[];
+  /** The draws left until each guarantee, per Lucky Draw tab. */
+  draws: Record<DrawKind, RaceDrawsLeft>;
   /** The leaderboard of the chosen scope, null while it loads. */
   leaderboard: LeaderboardResponse | null;
   leaderboardError: string | null;
@@ -72,8 +83,9 @@ export interface GameData {
 
 export interface Intents {
   scopeChosen: (scope: RaceScope) => void;
-  lookChosen: (look: RaceAppearance) => void;
   finished: (race: FinishedRace) => void;
+  /** A teacher chose to add questions for a scope; the host leaves the game for the course's bank. */
+  addQuestions: (scope: RaceScope) => void;
   retry: () => void;
 }
 
@@ -81,8 +93,17 @@ export interface Intents {
 export interface RaceCalls {
   /** Deals a new race. Rejects with a text for people, also when `C.net.dealMs` pass; `signal` aborts the call. */
   deal(scope: RaceScope, questionCount: number, signal: AbortSignal): Promise<DealtRace>;
-  /** One attempt at question `seq`, `choice` null for a timeout. Rejects on any failure, a refusal included. */
-  answer(raceId: string, seq: number, choice: number | null): Promise<'right' | 'wrong'>;
+  /** One attempt at question `seq`, `choice` null for a timeout. `elapsedMs` is the countdown's used time at the press, none for a timeout. Rejects on any failure, a refusal included. */
+  answer(raceId: string, seq: number, choice: number | null, elapsedMs?: number): Promise<'right' | 'wrong'>;
+  /** Saves `look`. Resolves once `data.look` holds it; rejects with a text for people, also when `C.net.lookMs` pass. */
+  saveLook(look: RaceAppearance): Promise<void>;
+  /**
+   * One Lucky Draw of `count` on a tab, sent once and never again by itself (a draw sent twice is
+   * charged twice). Resolves with the results in the order drawn, once `data` holds the reply's
+   * balance, the newly owned ids and that tab's draws left. Rejects with a text for people, also
+   * when `C.net.drawMs` pass: then the draw may have gone through, and the host has reloaded the wallet.
+   */
+  draw(kind: DrawKind, count: DrawCount): Promise<RaceDrawResult[]>;
 }
 
 export const DATA_CHANGED = 'dataChanged';

@@ -12,9 +12,8 @@ Owns: the signed-in person's own profile at `/profile`.
   `AuthService.connectGoogle`.
 - The Google button cannot be disabled during a connect (see
   `components/auth/google-sign-in/`); only its label changes.
-- The Lightning Kart look (`raceAppearance`) is not edited here. The game's Garage saves it
-  through `MeService.updateMe` and `AuthService.setCurrentUser`; this screen only carries
-  the field through `applyUser`.
+- The profile has nothing to do with the Lightning Kart look: the user model has no field
+  for it, and the game keeps it per course on the server.
 
 ## Verify
 

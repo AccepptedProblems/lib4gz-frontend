@@ -1,0 +1,14 @@
+<div class="games">
+  <h2 class="text-headline-small text-primary games__title">Games</h2>
+  <p class="text-body-large text-secondary games__lead">Pick a game to play with this course's questions.</p>
+  <div class="games__grid">
+    @for (game of games; track game.slug) {
+      <lib-card variant="outlined" class="game-card">
+        <span class="material-icons game-card__icon" aria-hidden="true">{{ game.icon }}</span>
+        <h3 class="text-title-large text-primary game-card__name">{{ game.name }}</h3>
+        <p class="text-body-medium text-secondary game-card__blurb">{{ game.blurb }}</p>
+        <lib-button variant="primary" size="md" [ariaLabel]="'Play ' + game.name" (buttonClick)="play(game)">Play</lib-button>
+      </lib-card>
+    }
+  </div>
+</div>

@@ -45,6 +45,11 @@ Rules:
 - A blank line between questions.
 ${COMMON_TAIL}`;
 
+/** For the Game Questions bank: every question has a right answer and two to four options. */
+const GAME_QUESTIONS_PROMPT = MULTIPLE_CHOICE_PROMPT
+  .replace('a) to f), two to six per question', 'a) to d), two to four per question')
+  .replace('- Put * in front of the correct option. Leave it out if the question has no single right answer.', '- Put * in front of the one correct option. Every question needs exactly one.');
+
 const TEXT_ANSWER_PLACEHOLDER = '1. First question\n2. Second question\n3. Third question';
 
 const MULTIPLE_CHOICE_PLACEHOLDER =
@@ -56,4 +61,9 @@ export function fastCreatePrompt(type: ExerciseType): string {
 
 export function fastCreatePlaceholder(type: ExerciseType): string {
   return type === ExerciseType.MULTIPLE_CHOICE ? MULTIPLE_CHOICE_PLACEHOLDER : TEXT_ANSWER_PLACEHOLDER;
+}
+
+/** The multiple-choice prompt for the Game Questions bank, which takes two to four options and one marked right. */
+export function gameQuestionsPrompt(): string {
+  return GAME_QUESTIONS_PROMPT;
 }

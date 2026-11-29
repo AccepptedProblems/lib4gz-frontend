@@ -1,8 +1,8 @@
 # course (student screens)
 
 Owns: the course shell with its sidebar, the lesson tabs (summary, exercises, submissions),
-the exercise attempt screen, and the entry into Lightning Kart (the game itself is
-`app/games/lightning-kart/`).
+the exercise attempt screen, and the Games page `course-games/` with the sidebar row and
+front page button that open it (a game itself lives under `app/games/`).
 
 ## Rules
 
@@ -29,10 +29,14 @@ the exercise attempt screen, and the entry into Lightning Kart (the game itself 
 - Submit saves drafts first, then submits only the exercises that have a submission.
 - A lesson tab skips its request when the lesson payload says there is nothing to load
   (`hasSummary` false, `exerciseCount` 0).
-- The race route is a child of the layout beside `course-home`, so the game injects the
-  layout for the course id and the modules. The layout's `raceActive` marks the sidebar row
-  and switches the layout to the full viewport height, because the navbar is hidden there.
-  The row and the course-home button show only to an active enrollment on unlocked content.
+- The Games page (`games`) and every game (`games/<slug>`) are children of the layout beside
+  `course-home`, so a game injects the layout for the course id and the modules. The
+  layout's `gamesActive` marks the sidebar row on both; its `inGame` is true only inside a
+  game and switches the layout to the full viewport height, because the navbar is hidden
+  there and not on the Games page. The row and the course-home button show only to an
+  active enrollment on unlocked content.
+- The Games page renders one card per entry of `app/games/games.ts` and nothing per game:
+  no number, no server call.
 
 ## Gotchas
 
@@ -50,4 +54,6 @@ the exercise attempt screen, and the entry into Lightning Kart (the game itself 
 
 ## Verify
 
-No screen here has a spec.
+`course-games/course-games.component.spec.ts`: one card per games-list entry, Play
+navigates. No other screen here has a spec: the sidebar row, the front page button and the
+old `race` address's redirect are checked by using them.

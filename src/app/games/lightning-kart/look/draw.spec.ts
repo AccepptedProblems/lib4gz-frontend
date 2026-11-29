@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { C } from '../engine/constants';
-import { CHARACTERS, KARTS } from './catalogue';
-import { drawKartTop, drawPortrait, drawRacer, Facing } from './draw';
-import { drawHead, drawHeadBack, HEAD_R, HEAD_SLIDE, HEAD_Y, INK, MOUTH, racerTop, shade, WHITE } from './head';
+import { Character, CHARACTERS, Kart, KARTS } from './catalogue';
+import { bodyTopNew, cowlNew, drawKartTop, drawPortrait, drawRacer, Facing, rearNew } from './draw';
+import { drawHead, drawHeadBack, drawHeadTop, HEAD_R, HEAD_SLIDE, HEAD_Y, INK, MOUTH, racerTop, shade, skullOutline, WHITE } from './head';
 import { CHIP_PORTRAIT } from './picker';
 import { SpecClock } from '../testing/spec-clock';
 import { STEPS } from '../scenes/how-to-play';
@@ -105,6 +105,7 @@ describe('look/draw', () => {
       const g = this.add.graphics();
       for (const character of CHARACTERS) {
         for (const kart of KARTS) {
+          g.clear();
           try {
             for (const lean of [-1, 0, 1]) drawRacer(g, 480, 400, 34, lean, character, kart);
             drawRacer(g, 480, 400, 120, 0.5, character, kart);
@@ -158,6 +159,31 @@ describe('look/draw', () => {
     expect(splashDrawn).toBeTrue();
   });
 
+  it('holds the 16 drivers and 15 karts of the plan, in ids, tiers, shapes and mouths', () => {
+    const ids = (xs: { id: string; tier: string }[], tier: string) => xs.filter(x => x.tier === tier).map(x => x.id);
+    expect(ids(CHARACTERS, 'starter')).toEqual(['chr_bolt', 'chr_nova', 'chr_pip', 'chr_rex']);
+    expect(ids(CHARACTERS, 'common')).toEqual(['chr_ember', 'chr_frost', 'chr_luna', 'chr_coral', 'chr_dash', 'chr_moss', 'chr_blaze', 'chr_tusk']);
+    expect(ids(CHARACTERS, 'rare')).toEqual(['chr_ace', 'chr_mika', 'chr_orbit']);
+    expect(ids(CHARACTERS, 'legendary')).toEqual(['chr_bones']);
+    expect(ids(KARTS, 'starter')).toEqual(['krt_classic', 'krt_rocket', 'krt_tank']);
+    expect(ids(KARTS, 'common')).toEqual(['krt_sunny', 'krt_mint', 'krt_grape', 'krt_comet', 'krt_inferno', 'krt_night', 'krt_desert', 'krt_steel']);
+    expect(ids(KARTS, 'rare')).toEqual(['krt_bumble', 'krt_hotrod', 'krt_tubby']);
+    expect(ids(KARTS, 'legendary')).toEqual(['krt_boneshaker']);
+    expect(new Set([...CHARACTERS, ...KARTS].map(x => x.id)).size).toBe(CHARACTERS.length + KARTS.length);
+    // the new shapes are the catalogue's own, each used by its item
+    expect(new Set(CHARACTERS.map(c => c.headgear))).toEqual(new Set(['racing', 'buns', 'cap', 'crest', 'aviator', 'cat', 'space', 'skull']));
+    expect(new Set(KARTS.map(k => k.shape))).toEqual(new Set(['classic', 'rocket', 'tank', 'beetle', 'hotrod', 'tub', 'bones']));
+    expect(CHARACTERS.find(c => c.id === 'chr_bones')!.mouth).toBe('toothy');
+    // the 16 Commons reuse today's headgears, bodies and mouths
+    for (const c of CHARACTERS.filter(x => x.tier === 'common')) {
+      expect(['racing', 'buns', 'cap', 'crest']).withContext(c.id).toContain(c.headgear);
+      expect(['smirk', 'smile', 'grin', 'frown']).withContext(c.id).toContain(c.mouth);
+    }
+    // only the Legendary has the new mouth, and the new shapes belong to the Rares and the Legendaries
+    expect(CHARACTERS.filter(c => c.mouth === 'toothy').map(c => c.id)).toEqual(['chr_bones']);
+    for (const k of KARTS.filter(x => x.tier === 'common')) expect(['classic', 'rocket', 'tank']).withContext(k.id).toContain(k.shape);
+  });
+
   it('keeps the behind view in its documented box: 1.32 s wide, racerTop s above the bottom centre and 0.08 s below', () => {
     const s = 100;
     for (const character of CHARACTERS) {
@@ -189,7 +215,7 @@ describe('look/draw', () => {
     }
   });
 
-  it('stays within the per-frame draw budgets, the flame included: 100 from behind, either facing, 56 from above (86 back, 92 front and 45 today)', () => {
+  it('stays within the per-frame draw budgets, the flame included: 100 from behind, either facing, 56 from above (93 back, 99 front and 54 today)', () => {
     for (const character of CHARACTERS) {
       for (const kart of KARTS) {
         for (const facing of FACINGS) {
@@ -221,54 +247,76 @@ describe('look/draw', () => {
     }
   });
 
-  it('gives every character its own outline, from the front, from behind and from above', () => {
+  it('gives every headgear its own outline, from the front, from behind and from above', () => {
     const outline = (draw: (g: Phaser.GameObjects.Graphics) => void): string => {
       const { g, boxes } = recorder();
       draw(g);
       const box = union(boxes);
       return `${box.left.toFixed(1)} ${box.top.toFixed(1)} ${box.right.toFixed(1)} ${box.bottom.toFixed(1)}`;
     };
-    const fronts = CHARACTERS.map(c => outline(g => drawHead(g, 0, 0, 100, c, 10)));
-    expect(new Set(fronts).size).withContext(fronts.join(' | ')).toBe(CHARACTERS.length);
-    const backs = CHARACTERS.map(c => outline(g => drawHeadBack(g, 0, 0, 100, c, 10)));
-    expect(new Set(backs).size).withContext(backs.join(' | ')).toBe(CHARACTERS.length);
-    // from above the outline is the kart's, so the headgear's own calls tell them apart
-    const tops = CHARACTERS.map(c => {
+    // a recolour keeps its headgear's outline, so one character per headgear
+    const gears = CHARACTERS.filter((c, i) => CHARACTERS.findIndex(o => o.headgear === c.headgear) === i);
+    expect(gears.length).toBe(8);
+    const fronts = gears.map(c => outline(g => drawHead(g, 0, 0, 100, c, 10)));
+    expect(new Set(fronts).size).withContext(fronts.join(' | ')).toBe(gears.length);
+    const backs = gears.map(c => outline(g => drawHeadBack(g, 0, 0, 100, c, 10)));
+    expect(new Set(backs).size).withContext(backs.join(' | ')).toBe(gears.length);
+    // from above the outline is the kart's, so the headgear's own calls tell them apart (the colours aside)
+    const tops = gears.map(c => {
       const { g, calls } = recorder();
       drawKartTop(g, 100, c, KARTS[0]);
-      return calls.join();
+      return calls.map(call => call.split(' ')[0]).join();
     });
-    expect(new Set(tops).size).toBe(CHARACTERS.length);
+    expect(new Set(tops).size).toBe(gears.length);
+    // and every kart body has its own calls too, from behind and from above
+    const bodies = KARTS.filter((k, i) => KARTS.findIndex(o => o.shape === k.shape) === i);
+    expect(bodies.length).toBe(7);
+    const kartCalls = (draw: (g: Phaser.GameObjects.Graphics, k: (typeof KARTS)[number]) => void): string[] => bodies.map(k => {
+      const { g, boxes } = recorder();
+      draw(g, k);
+      return boxes.map(b => `${b.left.toFixed(0)} ${b.top.toFixed(0)} ${b.right.toFixed(0)} ${b.bottom.toFixed(0)}`).join();
+    });
+    expect(new Set(kartCalls((g, k) => drawRacer(g, 0, 0, 100, 0, CHARACTERS[0], k))).size).toBe(bodies.length);
+    expect(new Set(kartCalls((g, k) => drawKartTop(g, 100, CHARACTERS[0], k))).size).toBe(bodies.length);
   });
 
   it('draws open eyes only in the large racer on Home and in the Garage, none on the road, and two separate ink eyes in every portrait and chip, at pixel ratio 1 and 2', () => {
     // an open eye is a white fill under its lid, as is a grin's band of teeth; a small eye is all ink, its shape and its lid
     const whites = (r: { calls: string[] }) => r.calls.filter(c => c === `fillPoints ${WHITE}` || c === `fillEllipse ${WHITE}`).length;
     // the two small eyes, each its ink shape and lid, centred either side of x = 0, at least one screen px apart
-    const apart = (r: { calls: string[]; boxes: Box[] }, zoom: number, at: string): void => {
+    const apart = (r: { calls: string[]; boxes: Box[] }, zoom: number, at: string, sockets = false): void => {
       const ink = r.boxes.filter((_, i) => r.calls[i] === `fillPoints ${INK}` || r.calls[i] === `fillEllipse ${INK}`);
       const left = ink.filter(b => b.left + b.right < 0);
       const right = ink.filter(b => b.left + b.right > 0);
       expect(left.length).withContext(at).toBe(2);
       expect(right.length).withContext(at).toBe(2);
       expect((union(right).left - union(left).right) * zoom).withContext(at).toBeGreaterThanOrEqual(1);
+      if (sockets) {
+        // the skull's two eye sockets, the widest ink circles, stay two with a bone gap of at least 1.5 screen px between them
+        const round = r.boxes.filter((_, i) => r.calls[i] === `fillCircle ${INK}`).sort((a, b) => (b.right - b.left) - (a.right - a.left)).slice(0, 2).sort((a, b) => a.left - b.left);
+        expect(round.length).withContext(`${at} sockets`).toBe(2);
+        expect(round[0].right).withContext(`${at} sockets`).toBeLessThan(0);
+        expect(round[1].left).withContext(`${at} sockets`).toBeGreaterThan(0);
+        expect((round[1].left - round[0].right) * zoom).withContext(`${at} sockets apart`).toBeGreaterThanOrEqual(1.5);
+      }
     };
     const kart = KARTS[0];
     for (const character of CHARACTERS) {
-      const open = (r: { calls: string[] }) => whites(r) - (character.mouth === 'grin' ? 1 : 0);
-      const chipS = (C.ui.chip.h - 4) / (racerTop(character) + 0.08);
+      // a grin's band of teeth is one white fill, a toothy grin's two combs two
+      const open = (r: { calls: string[] }) => whites(r) - (character.mouth === 'grin' ? 1 : character.mouth === 'toothy' ? 2 : 0);
+      const chipS = Math.min(CHIP_PORTRAIT / (racerTop(character) + 0.08), C.ui.chip.kart);
       for (const zoom of [1, 2]) {
         for (const size of [20.8, 24, 32, CHIP_PORTRAIT]) {
           const portrait = recorder(zoom);
           drawPortrait(portrait.g, size, character, kart);
           const at = `${character.id} portrait ${size} at ${zoom}`;
           expect(open(portrait)).withContext(at).toBe(0);
-          apart(portrait, zoom, at);
+          apart(portrait, zoom, at, character.headgear === 'skull');
         }
         const chip = recorder(zoom);
         drawRacer(chip.g, 0, 0, chipS, 0, character, kart, null, 'front');
         expect(open(chip)).withContext(`${character.id} chip at ${zoom}`).toBe(0);
-        apart(chip, zoom, `${character.id} chip at ${zoom}`);
+        apart(chip, zoom, `${character.id} chip at ${zoom}`, character.headgear === 'skull');
         // just behind the camera on the road the behind view is about 85 stage units wide and shows no face
         const road = recorder(zoom);
         drawRacer(road.g, 0, 0, 85, 0, character, kart);
@@ -352,6 +400,65 @@ describe('look/draw', () => {
     expect(r.calls).toContain(`fillPoints ${ST.drop}`); // a drop
     expect(r.calls).toContain(`fillCircle ${C.ui.colors.cyan}`); // the burst's ball of water
     expect(r.calls.filter(c => c.startsWith('lineBetween')).length).toBeGreaterThanOrEqual(C.ui.splash.burst.lines); // its impact lines
+  });
+
+  /** What a drawing keeps of its calls: each call's kind, its colour and the box it covers, so a part that draws nothing, or another shape's part, shows. */
+  const signature = (draw: (g: Phaser.GameObjects.Graphics) => void): string => {
+    const { g, boxes, calls } = recorder();
+    draw(g);
+    return calls.map((c, i) => `${c} ${boxes[i].left.toFixed(1)} ${boxes[i].top.toFixed(1)} ${boxes[i].right.toFixed(1)} ${boxes[i].bottom.toFixed(1)}`).join(';');
+  };
+
+  it('draws each new headgear its own parts in every view: from the front, from behind and from above, none the same as another headgear\'s or as Splash\'s plain hair', () => {
+    // one driver in every headgear, everything else equal, so only the headgear's own drawing can differ
+    const base = CHARACTERS.find(c => c.id === 'chr_ace')!;
+    const gears: Character['headgear'][] = ['racing', 'buns', 'cap', 'crest', 'aviator', 'cat', 'space', 'skull', 'swim'];
+    const wearing = gears.map(headgear => ({ ...base, headgear, hair: 0x8a5a2b }));
+    const views: [string, (g: Phaser.GameObjects.Graphics, c: Character) => void][] = [
+      ['front', (g, c) => drawHead(g, 0, 0, 100, c, 10)],
+      ['behind', (g, c) => drawHeadBack(g, 0, 0, 100, c, 10)],
+      ['above', (g, c) => drawHeadTop(g, 0, 0, 100, 3, c)],
+    ];
+    for (const [name, draw] of views) {
+      const sigs = wearing.map(c => signature(g => draw(g, c)));
+      sigs.forEach((a, i) => sigs.slice(i + 1).forEach((b, j) => expect(a === b).withContext(`${name}: ${gears[i]} and ${gears[i + 1 + j]} draw the same`).toBeFalse()));
+    }
+  });
+
+  it('draws each new kart body its own parts in every view: the cowl and the rear from behind, the whole body from above, none the same as another body\'s', () => {
+    // one kart in every body, with the same colours, so only the body's own drawing can differ
+    const base = KARTS.find(k => k.id === 'krt_sunny')!;
+    const shapes: Kart['shape'][] = ['beetle', 'hotrod', 'tub', 'bones'];
+    const bodies = shapes.map(shape => ({ ...base, shape }));
+    const views: [string, (g: Phaser.GameObjects.Graphics, k: Kart) => void][] = [
+      ['cowl', (g, k) => cowlNew(g, 0, 0, 100, k, 4)],
+      ['rear', (g, k) => rearNew(g, 0, 0, 100, k, 4, shade(k.body, 0.7))],
+      ['above', (g, k) => bodyTopNew(g, 100, k, 4, shade(k.body, 0.7))],
+    ];
+    for (const [name, draw] of views) {
+      const sigs = bodies.map(k => signature(g => draw(g, k)));
+      sigs.forEach((a, i) => {
+        expect(a.length).withContext(`${name}: ${shapes[i]} draws something`).toBeGreaterThan(0);
+        sigs.slice(i + 1).forEach((b, j) => expect(a === b).withContext(`${name}: ${shapes[i]} and ${shapes[i + 1 + j]} draw the same`).toBeFalse());
+      });
+    }
+  });
+
+  it('fits the skull\'s toothy mouth inside its jaw, band and teeth', () => {
+    const inside = (pt: Pt, poly: Pt[]): boolean => poly.reduce((hit, a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      return (a.y > pt.y) !== (b.y > pt.y) && pt.x < a.x + ((pt.y - a.y) / (b.y - a.y)) * (b.x - a.x) ? !hit : hit;
+    }, false);
+    const jaw = skullOutline(0, 0, 100, 1.05);
+    const bones = CHARACTERS.find(c => c.id === 'chr_bones')!;
+    const { g, boxes, calls } = recorder();
+    drawHead(g, 0, 0, 100, bones, 4);
+    // the mouth's calls: its dark band and the two combs of teeth lie below the nose, from 0.6 r down
+    const mouth = boxes.filter((b, i) => b.top >= 60 && [`fillRoundedRect ${MOUTH}`, `fillPoints ${WHITE}`, `strokeRoundedRect ${INK}`].includes(calls[i]));
+    expect(mouth.length).toBe(4);
+    for (const b of mouth) for (const pt of [{ x: b.left, y: b.top }, { x: b.right, y: b.top }, { x: b.left, y: b.bottom }, { x: b.right, y: b.bottom }]) {
+      expect(inside(pt, jaw)).withContext(`corner ${pt.x.toFixed(0)}, ${pt.y.toFixed(0)}`).toBeTrue();
+    }
   });
 
   it('shades a body colour per channel and clamps', () => {

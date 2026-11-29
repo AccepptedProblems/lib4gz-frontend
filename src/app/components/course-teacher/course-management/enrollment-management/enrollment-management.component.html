@@ -2,6 +2,10 @@
   <div class="loading-container">
     <lib-spinner type="screen" [diameter]="32" label="Loading enrollments..." />
   </div>
+} @else if (loadError()) {
+  <lib-empty-state icon="error_outline" tone="error" [role]="'alert'" [message]="loadError()">
+    <lib-button variant="secondary" (buttonClick)="retryLoad()">Retry</lib-button>
+  </lib-empty-state>
 } @else {
 <div class="enrollment-management" role="region" aria-label="Enrollment management">
   <!-- Search -->

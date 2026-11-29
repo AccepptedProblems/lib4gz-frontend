@@ -15,7 +15,7 @@ import { SCENE } from './keys';
 import { RaceScene } from './race';
 import { SCENES } from './index';
 import { SpecClock } from '../testing/spec-clock';
-import { card as question, dealtRace, fakeCalls, keyChecker, RIGHT } from '../testing/fake-calls';
+import { card as question, dealtRace, FRESH_DRAWS, fakeCalls, keyChecker, RIGHT, STARTERS } from '../testing/fake-calls';
 
 const WRONG = 0;
 
@@ -85,7 +85,7 @@ interface Inside {
   boxes: Phaser.GameObjects.Rectangle[];
   panel: {
     open: { ring: unknown; cards: Phaser.GameObjects.Container[]; countdown: Phaser.GameObjects.Text; bar: Phaser.GameObjects.Graphics } | null;
-    locked: boolean; question: RaceQuestion | null; show(q: RaceQuestion, nowMs: number): void;
+    locked: boolean; question: RaceQuestion | null; show(q: RaceQuestion, nowMs: number): void; usedMs(nowMs: number): number;
   };
   fx: { jolt: { lurch: number }; shout(text: string, colour: string): void };
 }
@@ -129,12 +129,12 @@ function shape(g: Phaser.GameObjects.Graphics): string {
   return JSON.stringify(out);
 }
 
-type Asked = { raceId: string; question: RaceQuestion; index: number | null; reply(v: 'right' | 'wrong'): void };
+type Asked = { raceId: string; question: RaceQuestion; index: number | null; elapsedMs?: number; reply(v: 'right' | 'wrong'): void };
 
 /** A checker whose verdicts the spec gives by hand, as a slow server would; every attempt, a resend included, is one `asked`. */
 function lateChecker(): AnswerChecker & { asked: Asked[] } {
   const asked: Asked[] = [];
-  return { asked, check: (raceId, question, index) => new Promise<'right' | 'wrong'>(reply => asked.push({ raceId, question, index, reply })) };
+  return { asked, check: (raceId, question, index, elapsedMs) => new Promise<'right' | 'wrong'>(reply => asked.push({ raceId, question, index, elapsedMs, reply })) };
 }
 
 /**
@@ -159,9 +159,9 @@ describe('race scene in WebGL', () => {
       loading: false, error: null,
       questions: [], // the bank feeds Scope only
       modules: [{ id: 'mod_1', title: 'One' }],
-      user: { id: 'usr_me', name: 'Me' },
+      user: { id: 'usr_me', name: 'Me' }, teaches: false,
       look: { characterId: 'chr_rex', kartId: 'krt_rocket' },
-      lookError: null, leaderboard: { rows: [], mine: null }, leaderboardError: null, save: null,
+      balance: 120, owned: STARTERS, draws: FRESH_DRAWS, leaderboard: { rows: [], mine: null }, leaderboardError: null, save: null,
       debug: null, track: 'test',
     }, fakeCalls());
     game = new Phaser.Game({
@@ -465,6 +465,29 @@ describe('race scene in WebGL', () => {
     expect(errors).toEqual([]);
   }, 40000);
 
+  it('sends the countdown\'s used time at the press, not the time left nor the race clock, and the panel clamps it to the countdown', async () => {
+    if (!(await booted())) { pending('no WebGL in this browser'); return; }
+    const checker = lateChecker();
+    const { scene, inside, race } = await startRace(checker);
+    await until(() => inside.phase === 'racing', 'GO');
+    await play(1000); // so the question opens well past race time 0: the race clock and the used time differ
+    scene.handleEvents([{ type: 'item', kind: 'question', racerId: LOCAL_RACER }]);
+    const openedMs = race.elapsedMs;
+    expect(openedMs).toBeGreaterThan(1000);
+    await play(3000);
+    const pressedMs = race.elapsedMs;
+    inside.answer(RIGHT);
+    await settle();
+    // Exactly the race time between opening and the press (whole ms), which is about 3000: tolerance
+    // one frame step either way, since the clock moves in whole frames. The time left would be ~7000,
+    // the race clock more than 4000.
+    const sent = checker.asked[0].elapsedMs!;
+    expect(sent).toBe(Math.round(pressedMs - openedMs));
+    expect(Math.abs(sent - 3000)).toBeLessThanOrEqual(clock.stepMs);
+    expect(inside.panel.usedMs(openedMs + 99999)).toBe(C.questionCountdownS * 1000);
+    expect(inside.panel.usedMs(openedMs - 500)).toBe(0);
+  }, 40000);
+
   it('asks again once at the resend and voids at the void time, both on race time; the first reply wins, a late one does nothing, the next box opens the next deck position', async () => {
     if (!(await booted())) { pending('no WebGL in this browser'); return; }
     const checker = lateChecker();
@@ -504,6 +527,9 @@ describe('race scene in WebGL', () => {
     expect(race.elapsedMs - pressedMs).toBeGreaterThanOrEqual(C.answer.resendMs);
     expect(race.elapsedMs - pressedMs).toBeLessThan(C.answer.resendMs + clock.stepMs);
     expect([checker.asked[2].question, checker.asked[2].index]).toEqual([deck[1], WRONG]);
+    // The resend carries the first attempt's elapsed time, not a new one.
+    expect(checker.asked[1].elapsedMs).toBeDefined();
+    expect(checker.asked[2].elapsedMs).toBe(checker.asked[1].elapsedMs);
     expect(inside.panel.locked).toBeTrue();
 
     // Still none: void at the void time. No buff, no debuff, the counts and the streak
@@ -941,8 +967,8 @@ describe('race scene in WebGL', () => {
     expect(errors).toEqual([]);
   }, 25000);
 
-  /** The finish as it really happens: the engine crosses the line inside `update`, Result draws the board with a row, the Garage draws its portraits. */
-  it('finishes from the engine, then draws the board with rows and the garage', async () => {
+  /** The finish as it really happens: the engine crosses the line inside `update`, Result draws the board with a row, the Garage draws its racer and the picker its cards, both kinds. */
+  it('finishes from the engine, then draws the board with rows, the garage, both pickers and Lucky Draw', async () => {
     if (!(await booted())) { pending('no WebGL in this browser'); return; }
     const { scene, inside, race } = await startRace();
     const bridge = game.registry.get(BRIDGE_KEY) as Bridge;
@@ -1090,6 +1116,27 @@ describe('race scene in WebGL', () => {
     show(SCENE.garage);
     await until(() => game.scene.isActive(SCENE.garage), 'Garage');
     await play(300);
+    for (const kind of ['character', 'kart']) {
+      show(SCENE.pick, { kind });
+      await until(() => game.scene.isActive(SCENE.pick), 'Pick');
+      await play(300);
+    }
+    // Lucky Draw, drawn for real: idle, then a ten-draw revealed card by card, in both tabs
+    const calls = bridge.calls as ReturnType<typeof fakeCalls>;
+    show(SCENE.luckyDraw);
+    await until(() => game.scene.isActive(SCENE.luckyDraw), 'Lucky Draw');
+    await play(300);
+    const lucky = game.scene.getScene(SCENE.luckyDraw);
+    const button = (caption: string): Phaser.GameObjects.Container => lucky.children.list.find((o): o is Phaser.GameObjects.Container =>
+      o instanceof Phaser.GameObjects.Container && o.list.some(c => c instanceof Phaser.GameObjects.Text && c.text === caption))!;
+    const tapCaption = (caption: string): void => { button(caption).emit('pointerdown'); button(caption).emit('pointerup'); };
+    bridge.set({ balance: 2000 });
+    for (const [kind, ids] of [['character', ['ace', 'ember', 'frost', 'luna', 'coral', 'bones', 'mika', 'dash', 'moss', 'blaze'].map(n => `chr_${n}`)], ['kart', ['sunny', 'mint', 'grape', 'comet', 'inferno', 'night', 'boneshaker', 'hotrod', 'tubby', 'bumble'].map(n => `krt_${n}`)]] as const) {
+      if (kind === 'kart') tapCaption('KART');
+      tapCaption('DRAW 10 · 900 GOLD');
+      calls.drawCalls[calls.drawCalls.length - 1].resolve(ids.map((itemId, i) => ({ itemId, tier: i === 5 ? 'legendary' : i % 3 === 0 ? 'rare' : 'common', isNew: i % 2 === 0, refund: i % 2 === 0 ? 0 : 10 })));
+      await play(2200);
+    }
     expect(inside.landed).not.toHaveBeenCalled(); // well past POP_MS: the race was over
     expect(trapped()).toBeFalse();
     expect(errors).toEqual([]);
@@ -1140,9 +1187,9 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
       loading: false, error: null,
       questions: [], // the bank feeds Scope only
       modules: [{ id: 'mod_1', title: 'One' }],
-      user: { id: 'usr_me', name: 'Me' },
+      user: { id: 'usr_me', name: 'Me' }, teaches: false,
       look: { characterId: 'chr_rex', kartId: 'krt_rocket' },
-      lookError: null, leaderboard: { rows: [], mine: null }, leaderboardError: null, save: null,
+      balance: 120, owned: STARTERS, draws: FRESH_DRAWS, leaderboard: { rows: [], mine: null }, leaderboardError: null, save: null,
       debug: null, track: 'test',
     }, fakeCalls());
     game = new Phaser.Game({ type: Phaser.AUTO, width: C.ui.stage.w, height: C.ui.stage.h, banner: false, callbacks: { preBoot: g => g.registry.set(BRIDGE_KEY, bridge) }, scene: SCENES });

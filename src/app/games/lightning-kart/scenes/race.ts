@@ -41,7 +41,7 @@ const W = UI.stage.w;
 const H = UI.stage.h;
 
 /** The answer awaiting its verdict: for that showing of its question, first sent at race time `atMs`. */
-interface Asked { question: RaceQuestion; choice: number | null; showing: object; atMs: number; resent: boolean }
+interface Asked { question: RaceQuestion; choice: number | null; elapsedMs: number | undefined; showing: object; atMs: number; resent: boolean }
 
 /**
  * The race: the engine stepped every frame, the track seen through the mode 7 view from
@@ -423,19 +423,20 @@ export class RaceScene extends Phaser.Scene {
     const question = this.panel.question;
     const showing = this.panel.showing;
     if (!question || !showing || this.panel.locked) return;
+    const elapsedMs = index === null ? undefined : this.panel.usedMs(this.race.elapsedMs); // the first attempt's value, kept in `asked` for the resend
     this.panel.lock(index);
     if (this.playable) this.splash.start(this.race.elapsedMs); // she comes at the press and waits for the verdict
-    this.asked = { question, choice: index, showing, atMs: this.race.elapsedMs, resent: false };
+    this.asked = { question, choice: index, elapsedMs, showing, atMs: this.race.elapsedMs, resent: false };
     this.ask(this.asked);
   }
 
   /** One attempt at the checker for `asked`. */
-  private ask({ question, choice, showing }: Asked): void {
+  private ask({ question, choice, elapsedMs, showing }: Asked): void {
     const settle = (verdict: Verdict): void => {
       if (!this.sys.isActive() || this.panel.showing !== showing) return;
       this.verdict(question, verdict);
     };
-    Promise.resolve().then(() => this.checker.check(this.raceId, question, choice)).then(settle, () => undefined);
+    Promise.resolve().then(() => this.checker.check(this.raceId, question, choice, elapsedMs)).then(settle, () => undefined);
   }
 
   /**

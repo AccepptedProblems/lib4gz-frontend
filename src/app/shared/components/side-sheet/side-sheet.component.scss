@@ -91,6 +91,14 @@
   flex-shrink: 0;
 
   &:empty { display: none; }
+
+  /* The projected [sideSheetFooter] block is the footer's only child, so the gap above never reached its buttons. */
+  ::ng-deep > [sideSheetFooter] {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+    width: 100%;
+  }
 }
 
 @keyframes side-sheet-fade {
