@@ -1,5 +1,5 @@
 import { ExerciseType } from '../models/enums';
-import { parseFastCreate, splitNumbered } from './fast-create';
+import { parseFastCreate, splitNumbered, unreadLines } from './fast-create';
 
 describe('splitNumbered', () => {
   it('returns nothing for blank text', () => {
@@ -20,6 +20,14 @@ describe('splitNumbered', () => {
 
   it('strips code fences', () => {
     expect(splitNumbered('```\n1. a\n2. b\n```')).toEqual(['a', 'b']);
+  });
+});
+
+describe('unreadLines', () => {
+  it('gives what splitNumbered drops, as typed: the lines before the first number, then the fences', () => {
+    expect(unreadLines('\nHere:\n\n  indented\n```js\n1. a\nmore\n```\n2. b\n')).toEqual(['Here:', '', '  indented', '```js', '```']);
+    expect(unreadLines('1. a\n2. b')).toEqual([]);
+    expect(unreadLines('')).toEqual([]);
   });
 });
 

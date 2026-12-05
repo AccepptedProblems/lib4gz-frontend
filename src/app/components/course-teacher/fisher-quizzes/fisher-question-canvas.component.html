@@ -1,0 +1,64 @@
+@let f = form();
+@if (error()) {
+  <div class="failed" role="alert">
+    <span class="material-icons failed__icon" aria-hidden="true">error_outline</span>
+    <p class="failed__text text-body-medium"><strong>Not saved.</strong> {{ error() }}</p>
+    <lib-button class="failed__retry" variant="primary" size="md" (buttonClick)="retry.emit()">Retry</lib-button>
+  </div>
+}
+
+<section class="sheet" aria-labelledby="q-text-label">
+  <label id="q-text-label" class="sheet__label text-label-large" for="q-text">Question {{ number() }}</label>
+  <textarea id="q-text" class="sheet__text" rows="3" [value]="f.text"
+    [placeholder]="f.kind === 'fill' ? 'Type the sentence, with ___ for the blank' : 'Type the question'"
+    [attr.aria-invalid]="faultOf('text') ? 'true' : null" [attr.aria-describedby]="faultOf('text') ? 'fault-text' : (f.kind === 'fill' ? 'fill-hint' : null)"
+    (input)="setText($any($event.target).value)"></textarea>
+  @if (f.kind === 'fill') {
+    <p id="fill-hint" class="sheet__hint text-body-small">Mark the blank with ___</p>
+  }
+  @if (faultOf('text')) { <p id="fault-text" class="fault text-body-small">{{ faultOf('text') }}</p> }
+</section>
+
+@if (f.kind === 'choice') {
+  <fieldset class="answers" [attr.aria-describedby]="faultOf('options') ? 'fault-options' : null">
+    <legend class="answers__legend text-label-large">Answers <span class="answers__aside text-body-small">Mark the right one</span></legend>
+    <div class="answers__grid">
+      @for (o of f.options; track $index; let i = $index) {
+        <div class="answer" [class.answer--right]="i === f.correctIndex">
+          <label class="answer__mark">
+            <input type="radio" name="right-answer" class="answer__radio" [checked]="i === f.correctIndex"
+              [attr.aria-label]="'Answer ' + (i + 1) + ' is right'" (change)="markRight(i)" />
+            <span class="answer__no" aria-hidden="true">{{ i + 1 }}</span>
+            <span class="answer__right text-body-small" aria-hidden="true">{{ i === f.correctIndex ? 'Right' : '' }}</span>
+          </label>
+          <input type="text" class="answer__input" [value]="o" [placeholder]="'Answer ' + (i + 1)"
+            [attr.aria-label]="'Answer ' + (i + 1)" (input)="setOption(i, $any($event.target).value)" />
+        </div>
+      }
+    </div>
+    @if (faultOf('options')) { <p id="fault-options" class="fault text-body-small">{{ faultOf('options') }}</p> }
+  </fieldset>
+} @else {
+  <fieldset class="answers" [attr.aria-describedby]="faultOf('accepted') ? 'fault-accepted' : null">
+    <legend class="answers__legend text-label-large">Accepted answers <span class="answers__aside text-body-small">1 to {{ maxAccepted }}</span></legend>
+    <div class="accepted">
+      @for (a of f.accepted; track $index; let i = $index) {
+        <div class="accepted__row">
+          <input type="text" class="small-input accepted__input" [value]="a" placeholder="An answer that counts"
+            [attr.aria-label]="'Accepted answer ' + (i + 1)" (input)="setAccepted(i, $any($event.target).value)" />
+          @if (f.accepted.length > 1) {
+            <button type="button" class="icon-btn" [attr.aria-label]="'Remove accepted answer ' + (i + 1)" (click)="removeAccepted(i)">
+              <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+          }
+        </div>
+      }
+      @if (f.accepted.length < maxAccepted) {
+        <button type="button" class="accepted__add text-label-large" (click)="addAccepted()">
+          <span class="material-icons" aria-hidden="true">add</span>Add an accepted answer
+        </button>
+      }
+    </div>
+    @if (faultOf('accepted')) { <p id="fault-accepted" class="fault text-body-small">{{ faultOf('accepted') }}</p> }
+  </fieldset>
+}

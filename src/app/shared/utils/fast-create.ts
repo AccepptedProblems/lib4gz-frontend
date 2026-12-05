@@ -51,6 +51,22 @@ export function splitNumbered(text: string): string[] {
   return result;
 }
 
+/**
+ * The lines `splitNumbered` does not read, exactly as typed and in order: every line before the first
+ * numbered line (blank ones at either end left out), then the code fences after it.
+ */
+export function unreadLines(text: string): string[] {
+  const unread: string[] = [];
+  let numbered = false;
+  for (const line of text.split('\n')) {
+    if (!numbered && NUMBERED.test(line)) numbered = true;
+    else if (!numbered || CODE_FENCE.test(line)) unread.push(line);
+  }
+  while (unread.length > 0 && !unread[0].trim()) unread.shift();
+  while (unread.length > 0 && !unread[unread.length - 1].trim()) unread.pop();
+  return unread;
+}
+
 function flush(lines: string[], into: string[]): void {
   const joined = lines.join('\n').trim();
   if (joined) into.push(joined);
@@ -64,7 +80,13 @@ export function parseFastCreate(type: ExerciseType, text: string): ParsedQuestio
     : blocks.map(block => ({ content: block, meta: {}, warnings: [] }));
 }
 
-function parseMultipleChoiceBlock(block: string): ParsedQuestion {
+/** True when the line is a lettered option, `a)` to `f)`, marked or not. */
+export function isOptionLine(line: string): boolean {
+  return OPTION.test(line);
+}
+
+/** Reads one numbered block as a multiple-choice question: text, then lettered options. */
+export function parseMultipleChoiceBlock(block: string): ParsedQuestion {
   const contentLines: string[] = [];
   const options: { text: string; isCorrect: boolean }[] = [];
   const warnings: string[] = [];

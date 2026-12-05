@@ -1,0 +1,53 @@
+<h2 class="list__title text-label-large" id="question-list-title">Questions</h2>
+@if (views().length > 0) {
+  <ol class="cards" cdkDropList aria-labelledby="question-list-title"
+    [cdkDropListOrientation]="narrow() ? 'horizontal' : 'vertical'" (cdkDropListDropped)="dropped($event)">
+    @for (v of views(); track v.key; let i = $index) {
+      <li class="card" cdkDrag [cdkDragLockAxis]="narrow() ? 'x' : 'y'"
+        [class.card--chosen]="v.key === chosen()" [class.card--warn]="v.state === 'unfinished' || v.state === 'failed'">
+        <button type="button" class="material-icons card__handle" cdkDragHandle title="Drag to reorder"
+          [attr.aria-label]="'Move question ' + (i + 1) + '. The arrow keys move it.'"
+          (keydown)="moveByKey($event, i)">drag_indicator</button>
+        <button type="button" class="card__pick" [attr.data-key]="v.key" [attr.aria-current]="v.key === chosen() ? 'true' : null"
+          (click)="choose.emit(v.key)">
+          <span class="card__top text-body-small">
+            <span class="card__no">{{ i + 1 }}</span>&ngsp;<span class="card__kind">{{ v.form.kind === 'choice' ? 'Choice' : 'Fill in the blank' }}</span>
+          </span>
+          <span class="card__text text-body-medium" [class.card__text--empty]="!v.form.text.trim()">{{ short(v.form.text) || 'No text yet' }}</span>
+          @if (v.state === 'unfinished' || v.state === 'failed') {
+            <span class="card__mark text-body-small"><span class="material-icons" aria-hidden="true">error_outline</span>Not saved</span>
+            <span class="card__note">{{ v.note }}</span>
+          } @else if (v.state === 'waiting') {
+            <span class="card__wait">Saving…</span>
+          } @else if (v.state === 'deleting') {
+            <span class="card__wait">Deleting…</span>
+          }
+        </button>
+      </li>
+    }
+  </ol>
+}
+<div class="add">
+  <div class="add__buttons">
+    <div class="add__wrap">
+      <button type="button" class="add__toggle text-label-large" aria-controls="add-menu" [attr.aria-expanded]="menuOpen()"
+        [attr.aria-describedby]="atLimit() ? 'add-full' : null" [disabled]="atLimit()" (click)="toggleMenu()">
+        <span class="material-icons" aria-hidden="true">add</span>Add question
+      </button>
+    </div>
+    <button type="button" class="add__fast text-label-large" [attr.aria-describedby]="atLimit() ? 'add-full' : null"
+      [disabled]="atLimit()" (click)="pick('fast')">
+      <span class="material-icons" aria-hidden="true">bolt</span>Fast Create
+    </button>
+  </div>
+  @if (atLimit()) {
+    <p id="add-full" class="add__full text-body-small">The quiz is full.</p>
+  }
+  @if (menuOpen()) {
+    <div id="add-menu" class="add__menu" role="group" aria-label="Add a question">
+      <button type="button" class="add__item" (click)="pick('choice')"><span class="material-icons" aria-hidden="true">grid_view</span>Choice</button>
+      <button type="button" class="add__item" (click)="pick('fill')"><span class="material-icons" aria-hidden="true">short_text</span>Fill in the blank</button>
+      <button type="button" class="add__item" (click)="pick('bank')"><span class="material-icons" aria-hidden="true">library_add</span>From game questions</button>
+    </div>
+  }
+</div>

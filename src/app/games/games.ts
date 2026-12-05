@@ -17,4 +17,11 @@ export const GAMES: GameEntry[] = [
     blurb: 'Race a kart around the track by answering your course questions.',
     loadComponent: () => import('./lightning-kart/lightning-kart.component').then(m => m.LightningKartComponent),
   },
+  {
+    slug: 'tangerine-fisher',
+    name: 'Tangerine Fisher',
+    icon: 'phishing',
+    blurb: 'Play a live quiz with your whole class: answer together and climb the ranking.',
+    loadComponent: () => import('./tangerine-fisher/tangerine-fisher.component').then(m => m.TangerineFisherComponent),
+  },
 ];

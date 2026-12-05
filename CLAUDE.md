@@ -30,12 +30,28 @@ What the product does: `../docs/README.md`. Contract with the backend: `../CLAUD
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
   the profile screen, the course's Games page, the exercise editor's Fast Create sheet, the course material
   screen's reorder and delete dialogs and its failed first load, the failed first load of the
-  enrolment screen, the game questions page, the race service's calls,
-  the game host's calls, the race track geometry, the race engine, the mode 7 view and the
-  race scene (WebGL launcher only), the game's scene flow (headless Phaser) and every
-  character and kart drawing. The rest of
+  enrolment screen, the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
+  the game host's calls, Tangerine Fisher's service, host calls, home, lobby, round and ranking screens (Phaser on the Canvas renderer), the race track geometry, the race engine, the mode 7 view and the
+  race scene (WebGL launcher only), the game's scene flow (Phaser on the Canvas renderer), every
+  character and kart drawing, Tangerine Fisher's drawings and its contact sheet switch. The rest of
   the course and teacher screens have none, so a change there is not verified by the tests;
   say so.
+- `node scripts/fisher-sheet.mjs <out.png> [1|2]`, after `npm run build`, saves a screen of Tangerine
+  Fisher's contact sheet as a picture (1 the fish, the default; 2 everything else): it serves the build locally, drives headless Brave (`CHROME_BIN`
+  overrides the path) over the DevTools Protocol, answers every `/api/` request from fixtures
+  and never reaches the real backend. It fails if a request leaves for any host but the two
+  font hosts.
+- `node scripts/fisher-rounds.mjs <folder> [moment ...]`, after `npm run build`, saves pictures of Tangerine
+  Fisher's round screens the same way, from a scripted game on a fake socket in the page (`?demo=rounds`), each
+  moment at 1600 by 900 and at a phone's 800 by 450 held sideways; some moments first press the gear and the menu's buttons, ask
+  for less motion, send an answer from the typing bar or raise a phone's keyboard, and `sideways` is one picture of a
+  phone held upright.
+- `node scripts/fisher-editor.mjs <folder> [moment ...]`, after `npm run build`, saves pictures of the Tangerine
+  Fisher quiz editor the same way, each moment at 1440 by 900, 800 by 450 and 390 by 844: `choice`, `fill`, `not-saved`,
+  `menu` (the Add menu open), `fast` (the Fast Create sheet with a paste, its warnings and Clear), `empty` (an empty
+  quiz with a paste typed in the centre box, so its Add and Clear show),
+  `empty-fast` (the same after pressing the list's Fast Create), `title-failed` (a refused rename with its Retry) and
+  `notice` (a refused delete: its sentence on the page with Dismiss).
 
 ## Deploy
 
@@ -60,6 +76,7 @@ before changing that folder.
 | `app/components/layout/` | The navbar |
 | `app/components/profile/` | Own profile |
 | `app/games/lightning-kart/` | The Lightning Kart game (Phaser 3) and its Angular host |
+| `app/games/tangerine-fisher/` | The Tangerine Fisher game (Phaser 3) and its Angular host |
 
 Routes are in `src/app/app.routes.ts`. Design documents for work in this repository alone live
 in a plans folder at the root; a plan is deleted when its work is done and its lasting rules
@@ -86,11 +103,12 @@ have moved to a module `CLAUDE.md`. `app/components/not-found/` is an unstyled s
   Its route, its card on the Games page, the hidden navbar and the sidebar highlight follow
   from the entry. The entry reaches the game only through a lazy `import()`, so the game's
   code stays out of the main bundle. Games share no code.
-- What a teacher prepares for one game is done inside that game. A live game takes the
-  teacher's own questions or ones picked from the bank. The manage area holds only what every
-  game shares, which today is the bank. No teacher screen exists yet inside a game beyond
-  Lightning Kart's "ADD QUESTIONS" link, which leaves the game for the bank. A game's screen that
-  leaves for the bank goes to `manage/game-questions`, with `?module=<id>` to land on a module.
+- What a teacher prepares for a game is a normal page in the manage area with its own row in that
+  sidebar, and the game links out to it: Lightning Kart's "ADD QUESTIONS" to `manage/game-questions`
+  (with `?module=<id>` to land on a module), Tangerine Fisher's "Edit quizzes" to
+  `manage/fisher-quizzes`. The bank belongs to the course and serves every game. A quiz is
+  Tangerine Fisher's own and may copy questions in from the bank. Inside a game a teacher only
+  runs it: Tangerine Fisher's Open room and Close room.
 - `roleGuard` always returns true, so `data: { roles }` on a route does nothing. Only the
   server enforces roles.
 - Read server error text only with `apiErrorMessage`. Never read `err.error` in a component.

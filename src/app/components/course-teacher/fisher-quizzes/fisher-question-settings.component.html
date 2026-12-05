@@ -1,0 +1,38 @@
+@let f = form();
+<h2 class="settings__title text-label-large">Settings</h2>
+
+<fieldset class="group">
+  <legend class="group__label text-label-large">Kind</legend>
+  <div class="kinds">
+    <label class="kind" [class.kind--on]="f.kind === 'choice'">
+      <input type="radio" name="question-kind" [checked]="f.kind === 'choice'" (change)="setKind('choice')" />
+      <span class="material-icons" aria-hidden="true">grid_view</span>Choice
+    </label>
+    <label class="kind" [class.kind--on]="f.kind === 'fill'">
+      <input type="radio" name="question-kind" [checked]="f.kind === 'fill'" (change)="setKind('fill')" />
+      <span class="material-icons" aria-hidden="true">short_text</span>Fill in the blank
+    </label>
+  </div>
+</fieldset>
+
+<fieldset class="group" [attr.aria-describedby]="secondsFault() ? 'fault-seconds' : null">
+  <legend class="group__label text-label-large">Time</legend>
+  <div class="picks">
+    @for (s of picks; track s) {
+      <button type="button" class="pick text-label-large" [attr.aria-pressed]="f.seconds.trim() === '' + s" (click)="setSeconds('' + s)">{{ s }} s</button>
+    }
+  </div>
+  <div class="seconds">
+    <label class="text-body-small seconds__label" for="q-seconds">Seconds, {{ minSeconds }} to {{ maxSeconds }}</label>
+    <input id="q-seconds" type="number" class="small-input seconds__input" [min]="minSeconds" [max]="maxSeconds" step="1" inputmode="numeric"
+      [value]="f.seconds" [attr.aria-invalid]="secondsFault() ? 'true' : null" (input)="setSeconds($any($event.target).value)" />
+  </div>
+  @if (secondsFault()) { <p id="fault-seconds" class="fault text-body-small">{{ secondsFault() }}</p> }
+</fieldset>
+
+<div class="actions">
+  <lib-button variant="secondary" size="md" [disabled]="atLimit()" (buttonClick)="duplicate.emit()">Duplicate</lib-button>
+  <lib-button class="delete" variant="secondary" size="md" (buttonClick)="remove.emit()">
+    <span class="material-icons delete__icon" aria-hidden="true">delete_outline</span>Delete
+  </lib-button>
+</div>

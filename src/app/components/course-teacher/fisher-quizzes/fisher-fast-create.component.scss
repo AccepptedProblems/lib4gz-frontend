@@ -1,0 +1,12 @@
+:host { display: flex; flex-direction: column; gap: var(--spacing-sm); text-align: left }
+
+.fast__hint { margin: 0; color: var(--text-secondary-color); font-weight: var(--font-weight-regular) }
+.fast__box { display: block }
+.fast__row { display: flex; flex-wrap: wrap; gap: var(--spacing-sm) }
+.fast__icon { font-size: 18px; margin-right: var(--spacing-xs) }
+.fast__live { display: flex; flex-direction: column; gap: var(--spacing-xxs) }
+.fast__status { margin: 0; color: var(--text-primary-color) }
+.fast__warning {
+  margin: 0; padding-left: var(--spacing-sm); color: var(--text-primary-color); font-weight: var(--font-weight-regular);
+  box-shadow: inset 3px 0 0 var(--warning-color);
+}

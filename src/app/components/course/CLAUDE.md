@@ -54,6 +54,6 @@ front page button that open it (a game itself lives under `app/games/`).
 
 ## Verify
 
-`course-games/course-games.component.spec.ts`: one card per games-list entry, Play
+`course-games/course-games.component.spec.ts`: one card per games-list entry, one named Tangerine Fisher, Play
 navigates. No other screen here has a spec: the sidebar row, the front page button and the
 old `race` address's redirect are checked by using them.

@@ -1,0 +1,158 @@
+@if (screenState() === 'loading') {
+  <div class="state" role="status" aria-label="Loading the quiz">
+    <lib-skeleton width="40%" height="28px" />
+    <lib-skeleton width="100%" height="240px" variant="rect" />
+  </div>
+} @else if (screenState() === 'error') {
+  <div class="state">
+    <p class="state__error" role="alert">{{ errorMessage() }}</p>
+    <div class="state__row">
+      <lib-button variant="secondary" (buttonClick)="load()">Retry</lib-button>
+      <a [routerLink]="listLink()">Back to the quizzes</a>
+    </div>
+  </div>
+} @else {
+  <header class="bar">
+    <a class="bar__back" [routerLink]="listLink()" aria-label="Back to the quizzes" title="Back to the quizzes">
+      <span class="material-icons" aria-hidden="true">arrow_back</span>
+    </a>
+    <div class="bar__title">
+      <input id="quiz-title" type="text" class="bar__input" autocomplete="off" aria-label="Quiz title" [value]="fieldTitle"
+        [attr.aria-invalid]="titleError() ? 'true' : null" [attr.aria-describedby]="titleError() ? 'title-error' : null"
+        (input)="typeTitle($any($event.target).value)" (change)="commitTitle($any($event.target))" (keydown.enter)="$any($event.target).blur()" />
+      @if (titleError()) {
+        <div class="bar__error-row">
+          <p id="title-error" class="bar__error text-body-small" role="alert">{{ titleError() }}</p>
+          @if (titleFailed()) { <lib-button class="bar__retry" variant="secondary" size="sm" (buttonClick)="retryTitle()">Retry</lib-button> }
+        </div>
+      }
+    </div>
+    <div class="bar__meta">
+      <p class="bar__state text-body-small" [class.bar__state--warn]="saveState().includes('not saved')" aria-live="polite">
+        <span class="material-icons" aria-hidden="true">{{ saveState() === 'Saved' ? 'cloud_done' : saveState().includes('not saved') ? 'error_outline' : 'cloud_upload' }}</span>
+        <span class="bar__state-text">{{ saveState() }}</span>
+      </p>
+      @if (failedCount() > 1) {
+        <lib-button class="bar__retry-all" variant="secondary" size="sm" (buttonClick)="retryAll()">Retry all</lib-button>
+      }
+      <p class="bar__count text-body-small">{{ entries().length }} of {{ maxQuestions }}</p>
+    </div>
+    <lib-button variant="primary" size="md" (buttonClick)="done()">Done</lib-button>
+  </header>
+  @for (n of notices(); track n.kind) {
+    <div class="notice">
+      <p class="page-error text-body-medium" role="alert">{{ n.text }}</p>
+      <lib-button class="notice__dismiss" variant="secondary" size="sm" (buttonClick)="dismiss(n.kind)">Dismiss</lib-button>
+    </div>
+  }
+
+  <div class="body">
+    <app-fisher-question-list class="list" [views]="views()" [chosen]="chosenKey()" [atLimit]="atLimit()"
+      (choose)="choose($event)" (move)="move($event.from, $event.to)" (add)="add($event)" />
+
+    @if (chosen(); as v) {
+      <main class="work">
+        <app-fisher-question-canvas class="canvas" [form]="v.form" [number]="views().indexOf(v) + 1"
+          [fault]="chosenEntry()?.checked ? v.fault : null" [error]="v.state === 'failed' ? v.note : ''"
+          (patch)="patch(v.key, $event)" (retry)="retry(v.key)" />
+        <aside class="settings" aria-label="Question settings">
+          <app-fisher-question-settings [form]="v.form" [fault]="chosenEntry()?.checked ? v.fault : null" [atLimit]="atLimit()"
+            (patch)="patch(v.key, $event)" (duplicate)="duplicate()" (remove)="askDelete()" />
+        </aside>
+      </main>
+    } @else {
+      <main class="work work--empty">
+        <section class="empty" aria-labelledby="empty-title">
+          <h2 id="empty-title" class="empty__title text-title-large">Add the first question</h2>
+          <p class="empty__lead text-body-medium">Paste questions from your own document, or start one by hand.</p>
+          <app-fisher-fast-create class="empty__fast" [text]="pasteText()" [warnings]="pasteWarnings()" [status]="pasteStatus()"
+            [placesLeft]="placesLeft()" [minRows]="8" (textChange)="setPaste($event)" (add)="addPasted()" (clear)="clearPaste()" />
+          <div class="empty-add">
+            <p class="empty-add__label text-label-large">Or start by hand</p>
+            <lib-button variant="secondary" size="md" (buttonClick)="add('choice')">Add a choice question</lib-button>
+            <lib-button variant="secondary" size="md" (buttonClick)="add('fill')">Add a fill in the blank</lib-button>
+            <lib-button variant="secondary" size="md" (buttonClick)="add('bank')">Copy from game questions</lib-button>
+          </div>
+        </section>
+      </main>
+    }
+  </div>
+}
+
+<lib-side-sheet [open]="fastOpen() && screenState() === 'loaded' && entries().length > 0" title="Fast Create" size="md" (close)="closeFast()">
+  <app-fisher-fast-create [text]="pasteText()" [warnings]="pasteWarnings()" [status]="pasteStatus()" [placesLeft]="placesLeft()" [minRows]="12"
+    (textChange)="setPaste($event)" (add)="addPasted()" (clear)="clearPaste()" />
+  <div sideSheetFooter>
+    <lib-button variant="secondary" size="md" (buttonClick)="closeFast()">Close</lib-button>
+  </div>
+</lib-side-sheet>
+
+<lib-side-sheet [open]="pickerOpen()" title="Add from game questions" size="md" (close)="closePicker()">
+  <div class="sheet">
+    @if (pickerError()) { <p class="sheet__error" role="alert">{{ pickerError() }}</p> }
+    @if (pickerState() === 'loading') {
+      <lib-skeleton width="100%" height="120px" variant="rect" />
+    } @else if (pickerState() === 'error') {
+      <p class="sheet__error" role="alert">{{ pickerLoadError() }}</p>
+      <lib-button variant="secondary" size="md" (buttonClick)="loadBank()">Retry</lib-button>
+    } @else {
+      <p class="text-body-medium picker__left" aria-live="polite">
+        {{ placesLeft() === 1 ? '1 place' : placesLeft() + ' places' }} left in this quiz. {{ picked().length }} picked.
+      </p>
+      @if (groups().length === 0) {
+        <p class="text-body-medium picker__muted">The course has no game questions yet.</p>
+      }
+      @for (g of groups(); track g.module.id) {
+        <h3 class="text-label-large picker__module">{{ g.module.title }}</h3>
+        <ul class="picker__list">
+          @for (b of g.questions; track b.id) {
+            <li class="picker__row" [class.picker__row--grey]="reasonOf(b)">
+              <label>
+                <input type="checkbox" [checked]="picked().includes(b.id)" [disabled]="tickLocked(b)" [attr.aria-describedby]="reasonOf(b) ? 'why-' + b.id : null"
+                  [attr.aria-label]="'Pick: ' + shortName(b.content)" (change)="toggle(b)" />
+                <span class="picker__text">{{ b.content }}</span>
+              </label>
+              @if (reasonOf(b); as why) {
+                <p class="picker__why text-body-small" [id]="'why-' + b.id">{{ why }}</p>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
+  <div sideSheetFooter>
+    <lib-button variant="secondary" size="md" (buttonClick)="closePicker()">Cancel</lib-button>
+    <lib-button variant="primary" size="md" [isLoading]="copying()" [disabled]="picked().length === 0" (buttonClick)="copyPicked()">
+      Copy {{ picked().length === 1 ? '1 question' : picked().length + ' questions' }}
+    </lib-button>
+  </div>
+</lib-side-sheet>
+
+<lib-dialog
+  [open]="deleteKey() !== null"
+  title="Delete this question?"
+  icon="warning"
+  iconClass="warning-icon"
+  confirmLabel="Delete"
+  cancelLabel="Cancel"
+  confirmVariant="destructive"
+  (confirm)="confirmDelete()"
+  (cancel)="cancelDelete()"
+>
+  {{ deleteText() }}
+</lib-dialog>
+
+<lib-dialog
+  [open]="leaveAsk()"
+  title="Leave with changes not saved?"
+  icon="warning"
+  iconClass="warning-icon"
+  confirmLabel="Leave"
+  cancelLabel="Stay"
+  confirmVariant="destructive"
+  (confirm)="answerLeave(true)"
+  (cancel)="answerLeave(false)"
+>
+  {{ leaveText() }}
+</lib-dialog>

@@ -1,0 +1,47 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+
+:host { display: flex; flex-direction: column; gap: var(--spacing-lg) }
+
+.settings__title { margin: 0; color: var(--text-secondary-color) }
+
+.group { display: flex; flex-direction: column; gap: var(--spacing-sm); margin: 0; padding: 0; border: none; min-width: 0 }
+.group__label { padding: 0; color: var(--text-primary-color) }
+
+.kinds { display: flex; flex-direction: column; gap: var(--spacing-xs) }
+.kind {
+  position: relative; display: flex; align-items: center; gap: var(--spacing-sm); min-height: 40px; padding: 0 var(--spacing-sm);
+  border-radius: var(--radius-md); background: var(--neutral-color-0); box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--neutral-color-3);
+  color: var(--text-primary-color); font-size: var(--font-size-xs); cursor: pointer;
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0 }
+  .material-icons { font-size: 20px; color: var(--text-secondary-color) }
+  &:has(input:focus-visible) {
+    box-shadow: 0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset), 0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+  }
+}
+.kind--on {
+  background: var(--primary-color-50); box-shadow: inset 0 0 0 2px var(--primary-color-600); font-weight: var(--font-weight-medium);
+  .material-icons { color: var(--primary-color-600) }
+}
+
+.picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--spacing-xs) }
+.pick {
+  min-height: 36px; padding: 0; border-radius: var(--radius-md); background: var(--neutral-color-0);
+  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--neutral-color-3); color: var(--text-primary-color);
+  &:hover:not(:disabled) { transform: none; background: var(--primary-color-50) }
+  &[aria-pressed='true'] { background: var(--primary-color-600); color: var(--text-color-on-primary-bg); box-shadow: none }
+}
+
+.seconds { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-xxs) }
+.seconds__label { color: var(--text-secondary-color) }
+.seconds__input { width: 96px; flex: none; background: var(--neutral-color-0) }
+
+.fault { margin: 0; color: var(--error-color) }
+
+.actions { display: flex; flex-direction: column; gap: var(--spacing-sm) }
+.actions lib-button { display: block }
+.delete__icon { font-size: 18px; margin-right: var(--spacing-xs); vertical-align: -4px; color: var(--error-color) }
+
+@media (max-width: bp.$mobile-large-breakpoint) {
+  .kind, .pick { min-height: 44px }
+  .seconds__input { height: 44px }
+}

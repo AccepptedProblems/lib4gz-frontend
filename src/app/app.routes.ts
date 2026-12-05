@@ -73,6 +73,12 @@ export const routes: Routes = [
       // Exercise editor — placed before layout so it renders without sidebar
       { path: 'exercise/new', loadComponent: () => import('./components/course-teacher/exercise-editor/exercise-editor.component').then(m => m.ExerciseEditorComponent) },
       { path: 'exercise/:exerciseId/edit', loadComponent: () => import('./components/course-teacher/exercise-editor/exercise-editor.component').then(m => m.ExerciseEditorComponent) },
+      // One Tangerine Fisher quiz's editor, full screen too. Leaving asks first while a question is not saved.
+      {
+        path: 'fisher-quizzes/:quizId',
+        loadComponent: () => import('./components/course-teacher/fisher-quizzes/fisher-quiz-editor.component').then(m => m.FisherQuizEditorComponent),
+        canDeactivate: [(editor: { canLeave: () => Promise<boolean> }) => editor.canLeave()],
+      },
       // Layout with sidebar + router-outlet
       {
         path: '',
@@ -84,6 +90,7 @@ export const routes: Routes = [
           { path: 'enrollment', loadComponent: () => import('./components/course-teacher/course-management/enrollment-management/enrollment-management.component').then(m => m.EnrollmentManagementComponent) },
           { path: 'game-questions', loadComponent: () => import('./components/course-teacher/game-questions/game-questions.component').then(m => m.GameQuestionsComponent) },
           { path: 'race-questions', redirectTo: 'game-questions' },
+          { path: 'fisher-quizzes', loadComponent: () => import('./components/course-teacher/fisher-quizzes/fisher-quizzes.component').then(m => m.FisherQuizzesComponent) },
         ]
       },
     ]

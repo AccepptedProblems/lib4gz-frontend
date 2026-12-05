@@ -29,11 +29,12 @@ function drop(previousIndex: number, currentIndex: number): CdkDragDrop<unknown>
 
 function mouse(target: EventTarget, type: string, x: number, y: number): void {
   // buttons and detail must be non-zero, or the CDK takes the press for a screen reader's.
-  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1, detail: 1 }));
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, buttons: 1, detail: 1 }));
 }
 
 /** Presses on `from`, moves in steps to the middle of `to`, and releases. Call inside fakeAsync. */
 function pointerDrag(fixture: ComponentFixture<unknown>, from: Element, to: Element): void {
+  window.scrollTo(0, 0); // a scroll left by an earlier spec would shift every pointer position
   const start = from.getBoundingClientRect();
   const end = to.getBoundingClientRect();
   const x = start.left + start.width / 2;

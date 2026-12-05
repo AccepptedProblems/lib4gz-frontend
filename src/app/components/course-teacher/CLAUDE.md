@@ -5,7 +5,9 @@ Owns: the teacher's area under `/course/:id/manage`.
 Live screens: `manage-layout/`, `course-material/`,
 `course-management/lesson-detail-management/`, `course-management/enrollment-management/`,
 `exercise-editor/`, `game-questions/` (the course's bank of questions for every game, a sidebar item of the
-layout, routed at `manage/game-questions`; `manage/race-questions` redirects to it).
+layout, routed at `manage/game-questions`; `manage/race-questions` redirects to it),
+`fisher-quizzes/` (Tangerine Fisher's quizzes: the list at `manage/fisher-quizzes`, a sidebar row "Fisher Quizzes",
+and one quiz's editor at `manage/fisher-quizzes` plus a quiz id, a full screen with no sidebar).
 
 Dead code, not routed or imported anywhere: `course-management/course-management.component.ts`
 with its template and stylesheet, and the stubs in `enrollment/` and `enrollment-requests/`.
@@ -16,7 +18,7 @@ Editing them changes nothing on screen.
 - The route's `roleGuard` does nothing. Only the server stops a non-teacher.
 - Unlike `components/course/`, the child screens here do not inject the layout. Each loads its own data
   from the inherited `id` param.
-- The exercise editor is routed outside the layout and hides the navbar through
+- The exercise editor and the quiz editor are routed outside the layout and hide the navbar through
   `hiddenRoutePatterns` in `src/app/app.component.ts`.
 - Creating an exercise needs `?lessonId=`, set by the lesson detail screen. Without it the
   save stops.
@@ -50,9 +52,9 @@ Editing them changes nothing on screen.
   list, focus moves to the next row, else the previous, else the picker.
 - "Copy AI prompt" is `gameQuestionsPrompt()` in `shared/utils/fast-create-prompts.ts`. It must
   describe what this page's parser and its four-option rule accept.
-- Screens change their state only after the server succeeds. The one exception is a
-  drag-and-drop reorder in `course-material/`: the row moves at once, the server's answer
-  then sets the order, and a failure puts the old order back.
+- Screens change their state only after the server succeeds. The exceptions are a
+  drag-and-drop reorder in `course-material/` (the row moves at once, the server's answer
+  then sets the order, and a failure puts the old order back) and the whole quiz editor (below).
 - A reorder sends the full ordered id list of the course's modules or of one module's
   lessons. Each module's lessons are their own drop list, not connected to the others; the
   backend cannot move a lesson to another module.
@@ -67,6 +69,84 @@ Editing them changes nothing on screen.
 - The delete dialogs for a module, lesson or exercise read the item with
   `?expand=submissionCount` and keep Delete disabled until that count arrives or fails. Their
   sentences come from `shared/utils/delete-warning.ts`.
+- The quiz list page has no Save: a create, rename and delete is one call behind `busy`, and the list
+  changes after the server answers.
+- The quiz editor holds every question on the page and the server follows. A question is sent only
+  when `formFault` (`fisher-question-form.ts`) finds nothing: `SAVE_DELAY_MS` (800) after its last
+  change, when another question is chosen, and when the page is left. An unfinished one is never sent.
+- Every editor call (add, update, delete, reorder, copy, rename) goes through one `CallQueue`
+  (`fisher-call-queue.ts`): one call travels at a time, in order, and each step reads the page when its
+  turn comes, so a change made while its question travels is sent after it with the latest content.
+  Inputs are never disabled by a call. A save step is queued once per question while it waits. The
+  queue closes when the page is destroyed: the saves waiting (add, update, reorder, copy, rename) are
+  dropped, but a step marked `cleanup` (a confirmed delete, an orphan's delete) is still sent, and no
+  answer touches the page after that.
+- The quiz title follows the questions' rules: kept on each keystroke, checked by `titleFault`, sent
+  `SAVE_DELAY_MS` after the last one, at once when the field is left, and on leaving. It counts as not
+  saved, with the server's sentence and a Retry under it when refused.
+- A question has a page `key` for life and a server `id` that is null until its first add lands. Deleted
+  before that, it goes with no call; if its add was travelling, the id in its answer is deleted as soon as
+  the add lands, ahead of every waiting call (`pushFront`), so a full quiz never holds 51. That delete is
+  sent even when the page was left meanwhile.
+- The delete dialog closes on Delete. A saved question then shows "Deleting…" until its DELETE lands;
+  a failure puts it back with the sentence. The picker closes at any time; a copy already sent still
+  lands or fails in the queue. A copy that lands closes only the sheet it was sent from, not one opened
+  since. A copy that fails while that sheet is open shows in it; otherwise the page shows it with how many
+  questions were not copied, and leaving asks until it is dismissed or a copy is sent again.
+- A failed delete, a failed reorder, an orphan's failed delete and a copy failed out of its sheet each show
+  one notice on the page, with Dismiss. One kind's success never takes another's away. Besides Dismiss,
+  the delete notice goes when the next delete is confirmed, the reorder notice when a reorder succeeds,
+  the copy notice when the next copy is sent; the orphan notice is only replaced by the next orphan
+  failure.
+- The server puts an added or copied question last. Whenever the saved ids in the page's order differ
+  from the server's order, a reorder of every saved id follows; unsaved questions keep their place on
+  the page. A refused reorder puts the saved questions back in the server's order.
+- A refused or failed save marks the question "Not saved" with the server's sentence and a Retry;
+  nothing is retried by itself, but a new change to it is a new save. A 404 on an update clears its id,
+  so Retry adds it again. A 404 on a delete drops the question. "Retry all" beside the save state shows
+  when more than one question or the title failed.
+- An add whose answer is lost and is then retried can leave a duplicate on the server: the server has no
+  idempotency key. A reorder is then refused until the page is reloaded.
+- Unsaved, unfinished and failed questions count toward the 50. Leaving the editor (Done, the back
+  arrow, any navigation) runs the route's `canDeactivate`, which sends what it can, waits for the queue
+  at most `LEAVE_WAIT_MS` (8 seconds), then asks once if anything is still not saved or still on its
+  way, a copy failed, or the Fast Create box still holds text. A call that fails during that wait keeps the
+  page without asking, its failure in sight; leaving again asks or goes. A failed save of a question whose
+  confirmed delete waits does not count. There is no HTTP timeout. Closing or reloading the tab warns
+  through `beforeunload` while anything is not saved, a call is out, a copy failed, or the Fast Create box
+  holds text. Nothing is kept in local storage: a reload loses unsaved questions and an unsaved title.
+- Under 768 px every touch target of the editor is at least 44 by 44. The shared buttons are raised
+  through `::ng-deep` in the editor's stylesheet.
+- Both kinds' answers stay in a question's form, so switching kind and back restores them; only the
+  shown kind's fields are sent.
+- The quiz limits live twice: in `fisher-quizzes/fisher-quiz-limits.ts` and in the backend's Fisher
+  quiz service (its `fisher` package). They are title 100, text 1,000, option 200, accepted answer 200,
+  4 options, 1 to 10 accepted answers, 50 questions, and time 5 to 120 with 20 by default. The pages
+  refuse a broken rule before sending, in the server's own sentence, and still show the server's
+  sentence when it refuses anyway. A change to one needs the same change to the other.
+- A 404 on a copy, while its sheet is open, reads the bank again and clears the ticks.
+- The quiz editor's cards drag only by their handle, and the arrow keys on a handle move a card. The
+  list is a column, and under 768 px a horizontal strip, so the drop list's orientation follows a
+  media query.
+- The quiz editor's picker copies bank questions in with one call through the queue, in the order
+  ticked. A bank question without exactly four options is greyed with its reason; ticking stops at the
+  places left (50 less the questions on the page).
+- The quiz editor's Fast Create reads one paste for both kinds through `splitNumbered` and
+  `parseMultipleChoiceBlock` of `shared/utils/fast-create.ts`, in `fisher-quiz-paste.ts`. A block with
+  lettered options is a choice question: four options, one marked `*`. A block without them is a fill
+  question: a `___` blank, then a line starting with `=` that lists the accepted answers split by `|`,
+  so an accepted answer cannot hold `|`. A block's first line is always its text. Options written
+  `(a)` are not read, so such a block is refused as a fill question with no blank.
+  A refused block stays in the box, renumbered from 1, with a warning naming its new number; one with
+  more than four options and its mark in the first four is cut to four. What does not fit under 50
+  stays too. The lines before the first number and every code fence line (`unreadLines` of
+  `fast-create.ts`) stay at the top of the box, exactly as typed, with a warning: after an Add every
+  non-blank line of the paste is in a question added or still in the box, but for the options a cut drops.
+  When nothing is added the box keeps exactly what was typed, and a paste with no numbered line says how
+  to number. A Clear shows while the box holds text; it empties the box, its warnings and its status. The rest are added last with the default time, through the queue. In an
+  empty quiz the list's Fast Create focuses the paste box in the centre instead of opening the sheet.
+  The prompt and the placeholder are `fisherQuizPrompt()` and `fisherQuizPlaceholder()` in
+  `shared/utils/fast-create-prompts.ts`, and must describe what `fisher-quiz-paste.ts` reads.
 
 ## Gotchas
 
@@ -83,7 +163,20 @@ Editing them changes nothing on screen.
 
 ## Verify
 
-Four screens have specs. The game questions spec covers the paste, its refusals and the four-option
+Seven screens have specs: the quiz list, the quiz editor, the manage layout, game questions, the
+exercise editor, course material and enrolment. The quiz list's covers every call, each refusal and the title limit. The quiz editor's
+(with its parts, the queue, the checks and the paste reader) covers the 800 ms delay, the order of calls, a change during a
+save, a failed save and its Retry, an unfinished question never sent, leaving and closing the tab, reorder with an unsaved
+question and its rollback, the real drag and the arrow keys, Duplicate, Delete saved and never saved, a delete racing its add
+(also in a full quiz, and its DELETE failing), the picker (closed while a copy waits), the limit of 50, the title saved like a
+question, a call that never answers, Done pressed twice while leaving waits, a call failing while leaving waits (save,
+delete, reorder, rename, copy; not a save of a question being deleted), the page destroyed with calls waiting (saves dropped, a confirmed delete and an orphan's delete still
+sent, no timer left), the notices and Dismiss, a copy failing after its sheet closed, a copy landing after the sheet was
+opened again, Retry all, the touch targets under 768 px, the empty quiz, each limit at and past its edge, and Fast Create
+(both kinds, each refusal, the first line as text, the cut to four and at 50, the text before the first number kept on
+top, every pasted line accounted for after an Add, a paste kept exactly when nothing is added, text left in the box
+asking on leaving and on closing the tab, Clear, the prompt copied and its example parsing clean, a failed add in the middle). The manage layout's covers the sidebar rows and the active one.
+The game questions spec covers the paste, its refusals and the four-option
 cap, the module picker, the drawer's Done, the delete, the 404 cases, the calls locked while one
 is out and the failed first load. The exercise editor's covers Fast Create alone: the paste, the
 hint, the prompt copy, the placeholder, saving with no correct answer, the radio toggle. Course

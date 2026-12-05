@@ -1,0 +1,21 @@
+<p class="fast__hint text-body-small" id="fast-hint">
+  Number each question. A choice question: four options a) to d), with * before the right one. A fill in the blank: ___ for the blank,
+  then a line starting with = that lists the accepted answers, split by |.
+</p>
+<lib-textarea class="fast__box" ariaLabel="Paste a numbered question list" [placeholder]="placeholder" [minRows]="minRows()" [maxRows]="18"
+  [value]="text()" (valueChange)="textChange.emit($event)" />
+<div class="fast__row">
+  <lib-button variant="primary" size="md" [disabled]="!text().trim()" (buttonClick)="add.emit()">{{ addLabel() }}</lib-button>
+  <lib-button variant="secondary" size="md" (buttonClick)="copyAiPrompt()">
+    <span class="material-icons fast__icon" aria-hidden="true">content_copy</span>Copy AI prompt
+  </lib-button>
+  @if (text().trim()) {
+    <lib-button class="fast__clear" variant="secondary" size="md" (buttonClick)="clearBox()">Clear</lib-button>
+  }
+</div>
+<div class="fast__live" aria-live="polite">
+  @if (status()) { <p class="fast__status text-body-medium">{{ status() }}</p> }
+  @for (w of warnings(); track $index) {
+    <p class="fast__warning text-body-small">{{ w }}</p>
+  }
+</div>

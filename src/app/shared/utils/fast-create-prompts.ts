@@ -67,3 +67,37 @@ export function fastCreatePlaceholder(type: ExerciseType): string {
 export function gameQuestionsPrompt(): string {
   return GAME_QUESTIONS_PROMPT;
 }
+
+/** For a Tangerine Fisher quiz: choice questions with four options and one marked right, and fill-in-the-blank questions. */
+const FISHER_QUIZ_PROMPT = `${COMMON_HEAD}
+
+Use exactly this format, one block per question. A question is either a choice question or a fill-in-the-blank question:
+
+1. Which planet is known as the red planet?
+a) Venus
+b) Jupiter
+*c) Mars
+d) Mercury
+
+2. The capital of Vietnam is ___.
+= Hà Nội | Ha Noi
+
+Rules:
+- Number the questions 1., 2., 3. in order.
+- A choice question has exactly four options, a) to d). Put * in front of the one correct option.
+- A fill-in-the-blank question writes ___ (three underscores) where the answer goes, then a line that starts with = and lists every answer to accept, one to ten, separated by |. It has no lettered options.
+- A blank line between questions.
+- Write nothing after the last question: no closing note, no summary, no offer of more.
+${COMMON_TAIL}`;
+
+const FISHER_QUIZ_PLACEHOLDER =
+  '1. Capital of France?\na) Berlin\n*b) Paris\nc) Rome\nd) Madrid\n\n2. The capital of Vietnam is ___.\n= Hà Nội | Ha Noi';
+
+/** The prompt for a Tangerine Fisher quiz's Fast Create, read by the quiz editor's `fisher-quiz-paste.ts`. */
+export function fisherQuizPrompt(): string {
+  return FISHER_QUIZ_PROMPT;
+}
+
+export function fisherQuizPlaceholder(): string {
+  return FISHER_QUIZ_PLACEHOLDER;
+}

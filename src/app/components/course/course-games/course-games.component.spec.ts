@@ -24,6 +24,12 @@ describe('CourseGamesComponent', () => {
     });
   });
 
+  it('names a card Tangerine Fisher', () => {
+    const el = setup().nativeElement as HTMLElement;
+    const names = Array.from(el.querySelectorAll('lib-card h3')).map(h => h.textContent?.trim());
+    expect(names).toContain('Tangerine Fisher');
+  });
+
   it('Play navigates to the game under the current route', () => {
     const fixture = setup();
     const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);

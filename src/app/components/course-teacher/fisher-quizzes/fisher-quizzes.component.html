@@ -1,0 +1,78 @@
+@if (screenState() === 'loading') {
+  <div class="quizzes" role="status" aria-label="Loading quizzes...">
+    <lib-skeleton width="40%" height="28px" />
+    <lib-skeleton width="100%" height="120px" variant="rect" />
+  </div>
+} @else if (screenState() === 'error') {
+  <div class="quizzes">
+    <p class="quizzes__error" role="alert">{{ errorMessage() }}</p>
+    <lib-button variant="secondary" (buttonClick)="load()">Retry</lib-button>
+  </div>
+} @else {
+  <div class="quizzes">
+    <h2 class="text-title-large quizzes__title">Fisher Quizzes</h2>
+    <p class="text-body-medium quizzes__muted">
+      A quiz is a set of questions for a live game of Tangerine Fisher.
+      <a [routerLink]="['/course', courseId(), 'games', 'tangerine-fisher']">Back to the game</a>
+    </p>
+
+    <div class="create">
+      <label class="text-label-large" for="new-title">New quiz</label>
+      <div class="create__row">
+        <input id="new-title" type="text" class="small-input create__input" placeholder="Quiz title" autocomplete="off"
+          [value]="newTitle()" [disabled]="busy()" [attr.aria-invalid]="titleError() ? 'true' : null"
+          (input)="newTitle.set($any($event.target).value)" (keydown.enter)="create()" />
+        <lib-button variant="primary" size="md" [isLoading]="busy()" (buttonClick)="create()">Create</lib-button>
+      </div>
+      @if (titleError()) {
+        <p class="quizzes__error text-body-small" role="alert">{{ titleError() }}</p>
+      }
+    </div>
+
+    <div aria-live="polite">
+      <p class="quizzes__status text-body-medium">{{ status() }}</p>
+    </div>
+    @if (actionError()) {
+      <p class="quizzes__error" role="alert">{{ actionError() }}</p>
+    }
+
+    @if (quizzes().length === 0) {
+      <p class="text-body-medium quizzes__muted">
+        No quizzes yet. Create one above, then fill it with questions to play live with your class.
+      </p>
+    } @else {
+      <ul class="quiz-list">
+        @for (quiz of quizzes(); track quiz.id) {
+          <li class="quiz-list__item">
+            <a class="quiz-list__open" [routerLink]="['/course', courseId(), 'manage', 'fisher-quizzes', quiz.id]">
+              <span class="quiz-list__name">{{ quiz.title }}</span>
+              <span class="quiz-list__meta text-body-small">
+                {{ quiz.questionCount === 1 ? '1 question' : quiz.questionCount + ' questions' }}
+                · {{ quiz.updatedAt | date: 'mediumDate' }}
+              </span>
+            </a>
+            <button class="icon-btn" type="button" [attr.aria-label]="'Delete quiz: ' + quiz.title" [disabled]="busy()"
+              (click)="askDelete(quiz)">
+              <span class="material-icons">delete</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+}
+
+<lib-dialog
+  [open]="deleteTarget() !== null"
+  title="Delete this quiz?"
+  icon="warning"
+  iconClass="warning-icon"
+  confirmLabel="Delete"
+  cancelLabel="Cancel"
+  confirmVariant="destructive"
+  [loading]="busy()"
+  (confirm)="confirmDelete()"
+  (cancel)="cancelDelete()"
+>
+  {{ deleteTarget()?.title }} and all its questions will be deleted.
+</lib-dialog>
