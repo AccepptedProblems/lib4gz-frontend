@@ -1,11 +1,13 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   EnrollmentRequest,
   UpdateEnrollmentRequest,
-  EnrollmentResponse
+  EnrollmentResponse,
+  EnrollmentStatus,
+  CursorPage
 } from '../shared/models';
 import { CourseCacheService } from './course-cache.service';
 
@@ -22,9 +24,18 @@ export class EnrollmentService {
     ).pipe(tap(() => this.cache.bustFreshness()));
   }
 
-  listByCourse(courseId: string): Observable<EnrollmentResponse[]> {
-    return this.http.get<EnrollmentResponse[]>(
-      `${this.apiUrl}/v1/courses/${courseId}/enrollments`
+  /** One page of a course's enrollments. `status` omitted or empty means all; `q` omitted or blank means no search. Teacher only. */
+  page(
+    courseId: string,
+    opts: { limit: number; cursor?: string | null; status?: EnrollmentStatus[] | null; q?: string | null }
+  ): Observable<CursorPage<EnrollmentResponse>> {
+    let params = new HttpParams().set('limit', opts.limit);
+    if (opts.cursor) params = params.set('cursor', opts.cursor);
+    if (opts.status?.length) params = params.set('status', opts.status.join(','));
+    if (opts.q?.trim()) params = params.set('q', opts.q.trim());
+    return this.http.get<CursorPage<EnrollmentResponse>>(
+      `${this.apiUrl}/v1/courses/${courseId}/enrollments`,
+      { params }
     );
   }
 

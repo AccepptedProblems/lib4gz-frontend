@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 import { ModuleService, RaceService } from '../../../services';
 import {
-  ExerciseType, ModuleResponse, NewGameQuestion, RaceQuestionItem, RaceQuestionResponse,
+  ExerciseType, GameQuestionCounts, ModuleResponse, NewGameQuestion, RaceQuestionItem, RaceQuestionResponse,
 } from '../../../shared/models';
 import {
   ButtonComponent, DialogComponent, SideSheetComponent, SkeletonComponent, TextareaComponent, ToastService,
@@ -15,6 +15,10 @@ import { gameQuestionsPrompt } from '../../../shared/utils/fast-create-prompts';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 
 type ScreenState = 'loading' | 'loaded' | 'error';
+type ListState = 'loading' | 'loaded' | 'error';
+
+/** Questions a page asks for, and each Load more. */
+const PAGE_SIZE = 20;
 
 /**
  * A question has two to four options, here and on the server. The shared parser allows six.
@@ -57,8 +61,9 @@ function asPaste(n: number, content: string, options: { text: string; isCorrect:
 }
 
 /**
- * The course's game questions, one bank for every game, shown one module at a time. The page
- * holds the bank as the server last sent it and changes it only after the server has answered:
+ * The course's game questions, one bank for every game, shown one module at a time, 20 rows
+ * and then Load more. The page holds the rows it has loaded, in the server's order, and the
+ * server's counts for the labels. It changes them only after the server has answered:
  * an Add, a change in the drawer and a delete are each one call. Nothing waits unsaved.
  */
 @Component({
@@ -82,16 +87,26 @@ export class GameQuestionsComponent implements OnInit {
   errorMessage = signal('');
 
   modules = signal<ModuleResponse[]>([]);
-  /** The whole bank, every module, as the server holds it. */
-  bank = signal<RaceQuestionItem[]>([]);
+  /** How many questions the course and each module hold, as the server last counted. A module with none may be absent. */
+  counts = signal<GameQuestionCounts>({ total: 0, modules: [] });
   /** The module the picker shows; it scopes the list and the paste. */
   moduleId = signal('');
-  /** The picked module's questions, in the bank's order. */
-  rows = computed(() => this.bank().filter(q => q.moduleId === this.moduleId()));
+  /** The picked module's loaded questions, in the server's order. */
+  rows = signal<RaceQuestionItem[]>([]);
+  /** Where the next page starts, or null when every page of the module is loaded. */
+  nextCursor = signal<string | null>(null);
+  /** The picked module's first page: loading, loaded or failed. */
+  listState = signal<ListState>('loading');
+  listError = signal('');
+  /** A Load more call is out. */
+  loadingMore = signal(false);
   /** One entry per module for the picker, with how many questions it holds. */
   choices = computed(() => this.modules().map(m => ({
-    id: m.id, label: `${m.title} · ${this.bank().filter(q => q.moduleId === m.id).length}`,
+    id: m.id, label: `${m.title} · ${this.counts().modules.find(c => c.moduleId === m.id)?.count ?? 0}`,
   })));
+  /** Counts a page call begun for a module that is no longer picked: its answer is dropped. */
+  private listToken = 0;
+  private countsToken = 0;
   moduleTitle = computed(() => this.titleOf(this.moduleId()));
 
   bulkText = signal('');
@@ -135,20 +150,82 @@ export class GameQuestionsComponent implements OnInit {
     this.errorMessage.set('');
     forkJoin({
       modules: this.moduleService.listByCourse(courseId),
-      questions: this.raceService.listQuestions(courseId),
+      counts: this.raceService.questionCounts(courseId),
     }).subscribe({
-      next: ({ modules, questions }) => {
+      next: ({ modules, counts }) => {
         this.modules.set(modules);
-        this.bank.set(questions.map(toItem));
+        this.counts.set(counts);
         const wanted = this.route.snapshot?.queryParamMap.get('module') ?? '';
         const keep = modules.some(m => m.id === this.moduleId()) ? this.moduleId() : '';
         this.moduleId.set(keep || (modules.some(m => m.id === wanted) ? wanted : modules[0]?.id ?? ''));
         this.screenState.set('loaded');
+        this.loadFirstPage();
       },
       error: err => {
         this.errorMessage.set(apiErrorMessage(err, 'Failed to load game questions. Please try again.'));
         this.screenState.set('error');
       },
+    });
+  }
+
+  /** Drops the loaded rows and asks for the picked module's first page. Any call still out for another module is ignored when it lands. */
+  loadFirstPage(): void {
+    const token = ++this.listToken;
+    const moduleId = this.moduleId();
+    this.rows.set([]);
+    this.nextCursor.set(null);
+    this.loadingMore.set(false);
+    this.listError.set('');
+    if (!moduleId) {
+      this.listState.set('loaded');
+      return;
+    }
+    this.listState.set('loading');
+    this.raceService.questionPage(this.courseId(), { limit: PAGE_SIZE, moduleId }).subscribe({
+      next: page => {
+        if (token !== this.listToken) return;
+        this.rows.set(page.items.map(toItem));
+        this.nextCursor.set(page.nextCursor);
+        this.listState.set('loaded');
+      },
+      error: err => {
+        if (token !== this.listToken) return;
+        this.listError.set(apiErrorMessage(err, 'Failed to load the questions. Please try again.'));
+        this.listState.set('error');
+      },
+    });
+  }
+
+  /** Appends the next page of the picked module. */
+  loadMore(): void {
+    const cursor = this.nextCursor();
+    if (!cursor || this.loadingMore() || this.busy() || this.listState() !== 'loaded') return;
+    const token = this.listToken;
+    this.loadingMore.set(true);
+    this.actionError.set('');
+    this.raceService.questionPage(this.courseId(), { limit: PAGE_SIZE, cursor, moduleId: this.moduleId() }).subscribe({
+      next: page => {
+        if (token !== this.listToken) return;
+        this.rows.update(rows => [...rows, ...page.items.map(toItem)]);
+        this.nextCursor.set(page.nextCursor);
+        this.loadingMore.set(false);
+      },
+      error: err => {
+        if (token !== this.listToken) return;
+        this.loadingMore.set(false);
+        this.actionError.set(apiErrorMessage(err, 'Could not load more questions. Please try again.'));
+      },
+    });
+  }
+
+  /** Reads the counts again after an add or a delete. A failed read leaves the labels as they were. */
+  private refreshCounts(): void {
+    const token = ++this.countsToken;
+    this.raceService.questionCounts(this.courseId()).subscribe({
+      next: counts => {
+        if (token === this.countsToken) this.counts.set(counts);
+      },
+      error: () => undefined,
     });
   }
 
@@ -161,8 +238,10 @@ export class GameQuestionsComponent implements OnInit {
   }
 
   pickModule(moduleId: string): void {
+    if (moduleId === this.moduleId()) return;
     this.moduleId.set(moduleId);
     this.clearMessages();
+    this.loadFirstPage();
   }
 
   private clearMessages(): void {
@@ -197,11 +276,13 @@ export class GameQuestionsComponent implements OnInit {
   /**
    * Parses the paste, cuts each question to its first four options, and sends the good ones in
    * one call. A mark on a cut option counts as no mark. Questions refused here stay in the box,
-   * renumbered, with a line each for why; the bank gains the rows the server answers with.
+   * renumbered, with a line each for why. The counts are read again. The rows the server answers
+   * with join the list only when every page of the module is loaded; otherwise they appear when
+   * their page loads.
    */
   addQuestions(): void {
     const moduleId = this.moduleId();
-    if (!moduleId || this.busy()) return;
+    if (!moduleId || this.busy() || this.loadingMore() || this.listState() === 'loading') return;
     const parsed = parseFastCreate(ExerciseType.MULTIPLE_CHOICE, this.bulkText());
     this.clearMessages();
     this.addWarnings.set([]);
@@ -265,7 +346,10 @@ export class GameQuestionsComponent implements OnInit {
     this.raceService.addQuestions(this.courseId(), { moduleId, questions: good }).subscribe({
       next: created => {
         this.busy.set(false);
-        this.bank.update(bank => [...bank, ...created.map(toItem)]);
+        this.refreshCounts();
+        if (this.listState() === 'loaded' && this.nextCursor() === null) {
+          this.rows.update(rows => [...rows, ...created.map(toItem)]);
+        }
         this.addWarnings.set(warnings);
         this.bulkText.set(kept.join('\n\n'));
         this.say(`Added ${created.length === 1 ? '1 question' : `${created.length} questions`} to ${title}.`);
@@ -314,7 +398,7 @@ export class GameQuestionsComponent implements OnInit {
     if (fault === 'longOption') { this.draftError.set(`An option is longer than ${MAX_OPTION_LENGTH} characters. Shorten it.`); return; }
     if (fault === 'twice') { this.draftError.set('Two options are the same. Change or remove one.'); return; }
     if (d.options.length > MAX_OPTIONS) { this.draftError.set(`A question has at most ${MAX_OPTIONS} options. Remove ${d.options.length - MAX_OPTIONS === 1 ? 'one' : `${d.options.length - MAX_OPTIONS}`}.`); return; }
-    const moved = d.moduleId !== this.bank().find(q => q.id === id)?.moduleId;
+    const moved = d.moduleId !== this.rows().find(q => q.id === id)?.moduleId;
     this.draftError.set('');
     this.busy.set(true);
     this.raceService.updateQuestion(this.courseId(), id, {
@@ -323,7 +407,8 @@ export class GameQuestionsComponent implements OnInit {
       next: saved => {
         this.busy.set(false);
         if (moved) this.focusAfterRemoval(id);
-        this.bank.update(bank => bank.map(q => (q.id === id ? toItem(saved) : q)));
+        this.rows.update(rows => (moved ? rows.filter(q => q.id !== id) : rows.map(q => (q.id === id ? toItem(saved) : q))));
+        if (moved) this.refreshCounts();
         if (this.editId() === id) this.closeEditor();
         this.clearMessages();
         this.say(moved ? `Moved to ${this.titleOf(d.moduleId)}.` : 'Question saved.');
@@ -332,7 +417,8 @@ export class GameQuestionsComponent implements OnInit {
         this.busy.set(false);
         if (err instanceof HttpErrorResponse && err.status === 404) {
           this.focusAfterRemoval(id);
-          this.bank.update(bank => bank.filter(q => q.id !== id));
+          this.rows.update(rows => rows.filter(q => q.id !== id));
+          this.refreshCounts();
           if (this.editId() === id) this.closeEditor();
           this.clearMessages();
           this.say('That question was already deleted.');
@@ -412,7 +498,8 @@ export class GameQuestionsComponent implements OnInit {
     this.busy.set(false);
     this.deleteTarget.set(null);
     this.focusAfterRemoval(id);
-    this.bank.update(bank => bank.filter(q => q.id !== id));
+    this.rows.update(rows => rows.filter(q => q.id !== id));
+    this.refreshCounts();
     this.say('Question deleted.');
   }
 }

@@ -59,6 +59,16 @@
         }
       </ul>
     }
+
+    @if (hasPrevious() || hasNext()) {
+      <nav class="pager" aria-label="Quiz pages">
+        <span class="text-body-small quizzes__muted">Page {{ pageNumber() }}</span>
+        <div class="pager__buttons">
+          <lib-button variant="secondary" size="sm" [disabled]="!hasPrevious() || refreshing()" (buttonClick)="previousPage()">Previous</lib-button>
+          <lib-button variant="secondary" size="sm" [disabled]="!hasNext() || refreshing()" (buttonClick)="nextPage()">Next</lib-button>
+        </div>
+      </nav>
+    }
   </div>
 }
 

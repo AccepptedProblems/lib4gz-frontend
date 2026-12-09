@@ -2,10 +2,6 @@
   <div class="loading-container">
     <lib-spinner type="screen" [diameter]="32" label="Loading enrollments..." />
   </div>
-} @else if (loadError()) {
-  <lib-empty-state icon="error_outline" tone="error" [role]="'alert'" [message]="loadError()">
-    <lib-button variant="secondary" (buttonClick)="retryLoad()">Retry</lib-button>
-  </lib-empty-state>
 } @else {
 <div class="enrollment-management" role="region" aria-label="Enrollment management">
   <!-- Search -->
@@ -39,7 +35,7 @@
       value="PENDING"
       variant="warning"
       [selected]="statusFilter() === 'PENDING'"
-      [count]="pendingRequestCount()"
+      [count]="pendingCount()"
       (chipClick)="onChipFilter($event)"
     />
     <lib-chip
@@ -58,15 +54,26 @@
     />
   </div>
 
-  @if (filteredEnrollments().length === 0) {
+  @if (loadError()) {
+    <lib-empty-state icon="error_outline" tone="error" [role]="'alert'" [message]="loadError()">
+      <lib-button variant="secondary" (buttonClick)="retryLoad()">Retry</lib-button>
+    </lib-empty-state>
+  } @else if (enrollments().length === 0 && refreshing()) {
+    <div class="loading-container">
+      <lib-spinner type="screen" [diameter]="32" label="Loading enrollments..." />
+    </div>
+  } @else if (enrollments().length === 0) {
     <lib-empty-state
       icon="group"
-      [message]="(search() || statusFilter() !== 'All')
+      [message]="(search().trim() || statusFilter() !== 'All')
         ? 'No enrollments match your search/filter criteria.'
         : 'No students enrolled yet. Share your course to get started.'"
     />
   } @else {
-    <div class="table-wrapper">
+    @if (pageError()) {
+      <p class="text-body-medium page-error" role="alert">{{ pageError() }}</p>
+    }
+    <div class="table-wrapper" [attr.aria-busy]="refreshing()">
       <table class="data-table">
         <thead>
           <tr>
@@ -80,9 +87,9 @@
           </tr>
         </thead>
         <tbody>
-          @for (enrollment of paginatedEnrollments(); track enrollment.id; let i = $index) {
+          @for (enrollment of enrollments(); track enrollment.id; let i = $index) {
             <tr>
-              <td class="col-index">{{ (page() - 1) * pageSize + i + 1 }}</td>
+              <td class="col-index">{{ (pageNumber() - 1) * pageSize + i + 1 }}</td>
               <td>{{ enrollment.user.name }}</td>
               <td class="col-email">{{ enrollment.user.email }}</td>
               <td>
@@ -149,23 +156,19 @@
 
     <!-- Pagination -->
     <div class="pagination">
-      <span class="text-body-small text-secondary">
-        Showing {{ (page() - 1) * pageSize + 1 }}–{{ Math.min(page() * pageSize, filteredEnrollments().length) }}
-        of {{ filteredEnrollments().length }}
-      </span>
+      <span class="text-body-small text-secondary">Page {{ pageNumber() }}</span>
       <div class="pagination__controls">
         <button
           class="pagination-btn"
-          [disabled]="page() <= 1"
-          (click)="page.set(page() - 1)"
+          [disabled]="!hasPrevious()"
+          (click)="previousPage()"
           aria-label="Previous page"
           title="Previous page"
         >&lt;</button>
-        <span class="text-body-small">{{ page() }} / {{ totalPages() }}</span>
         <button
           class="pagination-btn"
-          [disabled]="page() >= totalPages()"
-          (click)="page.set(page() + 1)"
+          [disabled]="!hasNext()"
+          (click)="nextPage()"
           aria-label="Next page"
           title="Next page"
         >&gt;</button>

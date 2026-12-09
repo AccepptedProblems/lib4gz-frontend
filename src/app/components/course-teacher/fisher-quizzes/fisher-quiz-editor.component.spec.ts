@@ -16,6 +16,7 @@ const QUESTIONS = `${QUIZ_URL}/questions`;
 const ORDER = `${QUESTIONS}/order`;
 const COPY = `${QUESTIONS}:copy`;
 const BANK_URL = `${API}/game-questions`;
+const COUNTS_URL = `${BANK_URL}/counts`;
 const MODULES_URL = `${API}/modules`;
 const TEACHER_ONLY = 'Only a teacher of this course can see or change its Tangerine Fisher quizzes.';
 
@@ -90,6 +91,22 @@ describe('FisherQuizEditorComponent', () => {
 
   function ok(req: TestRequest, body: object | null, status = 200): void {
     req.flush(body, { status, statusText: 'OK' });
+    fixture.detectChanges();
+  }
+
+  /** A page request of the bank, with its params. */
+  function bankPage(cursor?: string, moduleId?: string): TestRequest {
+    return httpMock.expectOne(r => r.url === BANK_URL && r.method === 'GET'
+      && r.params.get('limit') === '20' && r.params.get('cursor') === (cursor ?? null) && (!moduleId || r.params.get('moduleId') === moduleId));
+  }
+
+  /** Answers the picker's opening: the modules, the counts worked out from `bank`, and the first page of the first module that has questions. */
+  function answerBank(bank: RaceQuestionResponse[], modules = [module('mod_a', 'Module A'), module('mod_b', 'Module B')]): void {
+    httpMock.expectOne(MODULES_URL).flush(modules);
+    const counts = modules.map(m => ({ moduleId: m.id, count: bank.filter(q => q.moduleId === m.id).length })).filter(c => c.count > 0);
+    httpMock.expectOne(COUNTS_URL).flush({ total: bank.length, modules: counts });
+    const first = counts[0]?.moduleId ?? modules[0]?.id;
+    if (first) bankPage(undefined, first).flush({ items: bank.filter(q => q.moduleId === first), nextCursor: null });
     fixture.detectChanges();
   }
 
@@ -223,7 +240,7 @@ describe('FisherQuizEditorComponent', () => {
       fixture.detectChanges();
       expect(component.pickerOpen()).toBeTrue();
       httpMock.expectOne(MODULES_URL).flush([]);
-      httpMock.expectOne(BANK_URL).flush([]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 0, modules: [] });
       nothingOut();
     });
   });
@@ -632,9 +649,7 @@ describe('FisherQuizEditorComponent', () => {
     it('copies from the bank join the server order: a drag after them names the copies too', fakeAsync(() => {
       load([choice('fqn_1', 'One')]);
       addFromMenu('From game questions');
-      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A')]);
-      httpMock.expectOne(BANK_URL).flush([bankQuestion('rq_1', 'mod_a', 'Bank one')]);
-      fixture.detectChanges();
+      answerBank([bankQuestion('rq_1', 'mod_a', 'Bank one')], [module('mod_a', 'Module A')]);
       document.querySelector<HTMLInputElement>('.picker__row input')!.click();
       fixture.detectChanges();
       buttonNamed('Copy 1 question').click();
@@ -1045,9 +1060,7 @@ describe('FisherQuizEditorComponent', () => {
       expect(cards().length).toBe(50);
       component.add('bank');
       fixture.detectChanges();
-      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'A')]);
-      httpMock.expectOne(BANK_URL).flush([bankQuestion('rq_1', 'mod_a', 'One')]);
-      fixture.detectChanges();
+      answerBank([bankQuestion('rq_1', 'mod_a', 'One')], [module('mod_a', 'A')]);
       expect(document.querySelector('.picker__left')!.textContent).toContain('0 places left');
       expect(document.querySelector<HTMLInputElement>('.picker__row input')!.disabled).toBeTrue();
       nothingOut();
@@ -1386,9 +1399,7 @@ describe('FisherQuizEditorComponent', () => {
   describe('the picker over the game questions', () => {
     function openPicker(bank: RaceQuestionResponse[], modules = [module('mod_a', 'Module A'), module('mod_b', 'Module B')]): void {
       addFromMenu('From game questions');
-      httpMock.expectOne(MODULES_URL).flush(modules);
-      httpMock.expectOne(BANK_URL).flush(bank);
-      fixture.detectChanges();
+      answerBank(bank, modules);
     }
 
     function rows(): HTMLElement[] {
@@ -1408,14 +1419,11 @@ describe('FisherQuizEditorComponent', () => {
       load([]);
       component.add('bank');
       fixture.detectChanges();
-      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
-      httpMock.expectOne(BANK_URL).flush([
+      answerBank([
         bankQuestion('rq_1', 'mod_a', 'Good one'),
         bankQuestion('rq_2', 'mod_a', 'Three only', ['x', 'y', 'z']),
-        bankQuestion('rq_3', 'mod_b', 'Six', ['1', '2', '3', '4', '5', '6']),
+        bankQuestion('rq_3', 'mod_a', 'Six', ['1', '2', '3', '4', '5', '6']),
       ]);
-      fixture.detectChanges();
-      expect(Array.from(document.querySelectorAll('.picker__module')).map(h => h.textContent!.trim())).toEqual(['Module A', 'Module B']);
       expect(rows().map(r => r.classList.contains('picker__row--grey'))).toEqual([false, true, true]);
       expect(document.getElementById(box(1).getAttribute('aria-describedby')!)!.textContent).toBe('Has 3 options. A hook round needs exactly 4.');
       expect(rows()[2].querySelector('.picker__why')!.textContent).toBe('Has 6 options. A hook round needs exactly 4.');
@@ -1428,20 +1436,19 @@ describe('FisherQuizEditorComponent', () => {
       type('#q-text', 'Existing!');
       tick(SAVE_DELAY_MS);
       const save = next();
-      openPicker([bankQuestion('rq_1', 'mod_a', 'First'), bankQuestion('rq_2', 'mod_a', 'Second'), bankQuestion('rq_3', 'mod_b', 'Third')]);
-      tickBox(2);
+      openPicker([bankQuestion('rq_1', 'mod_a', 'First'), bankQuestion('rq_2', 'mod_a', 'Second')]);
       tickBox(0);
-      expect(document.querySelector('.picker__left')!.textContent).toContain('49 places left in this quiz. 2 picked.');
-      buttonNamed('Copy 2 questions')!.click();
+      expect(document.querySelector('.picker__left')!.textContent).toContain('49 places left in this quiz. 1 picked.');
+      buttonNamed('Copy 1 question')!.click();
       fixture.detectChanges();
       nothingOut(); // waits behind the save
       echo(save, 'fqn_1');
       const copy = next();
       expect(copy.request.method).toBe('POST');
       expect(copy.request.url).toBe(COPY);
-      expect(copy.request.body).toEqual({ bankQuestionIds: ['rq_3', 'rq_1'] });
-      ok(copy, [choice('fqn_2', 'Third'), choice('fqn_3', 'First')], 201);
-      expect(cardTexts()).toEqual(['Existing!', 'Third', 'First']);
+      expect(copy.request.body).toEqual({ bankQuestionIds: ['rq_1'] });
+      ok(copy, [choice('fqn_2', 'First')], 201);
+      expect(cardTexts()).toEqual(['Existing!', 'First']);
       expect(document.querySelector('.side-sheet')).toBeNull();
       nothingOut();
       expect(saveState()).toBe('Saved');
@@ -1474,12 +1481,122 @@ describe('FisherQuizEditorComponent', () => {
       expect(cardTexts()).toEqual(['Existing']);
       copy();
       fail(httpMock.expectOne(COPY), 404, 'A picked question is not in this course\'s game questions.');
-      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A')]);
-      httpMock.expectOne(BANK_URL).flush([bankQuestion('rq_2', 'mod_a', 'Two')]);
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 1, modules: [{ moduleId: 'mod_a', count: 1 }] });
+      bankPage(undefined, 'mod_a').flush({ items: [bankQuestion('rq_2', 'mod_a', 'Two')], nextCursor: null });
       fixture.detectChanges();
       expect(rows().length).toBe(1);
       expect(component.picked()).toEqual([]);
       expect(document.querySelector('.sheet__error')!.textContent).toContain('A picked question is not in this course');
+      expect(document.querySelector('.sheet__error')!.textContent).toContain('Your ticks were cleared');
+    });
+
+    it('shows each module with its count, and asks for the first 20 of the module chosen', () => {
+      load([]);
+      component.add('bank');
+      fixture.detectChanges();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B'), module('mod_c', 'Module C')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 5, modules: [{ moduleId: 'mod_b', count: 5 }] });
+      const first = bankPage(undefined, 'mod_b');
+      expect(first.request.params.get('moduleId')).toBe('mod_b');
+      first.flush({ items: [bankQuestion('rq_1', 'mod_b', 'One')], nextCursor: null });
+      fixture.detectChanges();
+      const options = Array.from(document.querySelectorAll<HTMLOptionElement>('#bank-module option')).map(o => o.textContent!.trim());
+      expect(options).toEqual(['Module A · 0', 'Module B · 5', 'Module C · 0']);
+      expect(document.querySelector<HTMLSelectElement>('#bank-module')!.value).toBe('mod_b');
+      expect(rows().length).toBe(1);
+    });
+
+    it('Load more sends the cursor and appends; it is gone when no next cursor is left', () => {
+      load([]);
+      component.add('bank');
+      fixture.detectChanges();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 3, modules: [{ moduleId: 'mod_a', count: 3 }] });
+      bankPage(undefined, 'mod_a').flush({ items: [bankQuestion('rq_1', 'mod_a', 'One'), bankQuestion('rq_2', 'mod_a', 'Two')], nextCursor: 'c1' });
+      fixture.detectChanges();
+      expect(buttonNamed('Load more')).toBeTruthy();
+      buttonNamed('Load more').click();
+      fixture.detectChanges();
+      bankPage('c1', 'mod_a').flush({ items: [bankQuestion('rq_3', 'mod_a', 'Three')], nextCursor: null });
+      fixture.detectChanges();
+      expect(rows().map(r => r.textContent!.trim())).toEqual(['One', 'Two', 'Three']);
+      expect(buttonNamed('Load more')).toBeUndefined();
+    });
+
+    it('keeps ticks across Load more and across modules, shows the total, and the copy sends them all', () => {
+      load([]);
+      component.add('bank');
+      fixture.detectChanges();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 3, modules: [{ moduleId: 'mod_a', count: 2 }, { moduleId: 'mod_b', count: 1 }] });
+      bankPage(undefined, 'mod_a').flush({ items: [bankQuestion('rq_1', 'mod_a', 'One')], nextCursor: 'c1' });
+      fixture.detectChanges();
+      tickBox(0);
+      buttonNamed('Load more').click();
+      bankPage('c1', 'mod_a').flush({ items: [bankQuestion('rq_2', 'mod_a', 'Two')], nextCursor: null });
+      fixture.detectChanges();
+      expect(box(0).checked).toBeTrue();
+      tickBox(1);
+      const select = document.querySelector<HTMLSelectElement>('#bank-module')!;
+      select.value = 'mod_b';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      bankPage(undefined, 'mod_b').flush({ items: [bankQuestion('rq_3', 'mod_b', 'Three')], nextCursor: null });
+      fixture.detectChanges();
+      expect(box(0).checked).toBeFalse();
+      tickBox(0);
+      expect(document.querySelector('.picker__left')!.textContent).toContain('3 picked');
+      select.value = 'mod_a';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      bankPage(undefined, 'mod_a').flush({ items: [bankQuestion('rq_1', 'mod_a', 'One')], nextCursor: 'c1' });
+      fixture.detectChanges();
+      expect(box(0).checked).toBeTrue();
+      expect(document.querySelector('.picker__left')!.textContent).toContain('3 picked');
+      buttonNamed('Copy 3 questions').click();
+      fixture.detectChanges();
+      const copy = httpMock.expectOne(COPY);
+      expect(copy.request.body).toEqual({ bankQuestionIds: ['rq_1', 'rq_2', 'rq_3'] });
+      copy.flush([], { status: 201, statusText: 'Created' });
+    });
+
+    it('the total ticked, out of sight or not, counts against the places left', () => {
+      load(many(48));
+      component.add('bank');
+      fixture.detectChanges();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 3, modules: [{ moduleId: 'mod_a', count: 2 }, { moduleId: 'mod_b', count: 1 }] });
+      bankPage(undefined, 'mod_a').flush({ items: [bankQuestion('rq_1', 'mod_a', 'One'), bankQuestion('rq_2', 'mod_a', 'Two')], nextCursor: null });
+      fixture.detectChanges();
+      tickBox(0);
+      tickBox(1);
+      const select = document.querySelector<HTMLSelectElement>('#bank-module')!;
+      select.value = 'mod_b';
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      bankPage(undefined, 'mod_b').flush({ items: [bankQuestion('rq_3', 'mod_b', 'Three')], nextCursor: null });
+      fixture.detectChanges();
+      expect(box(0).disabled).toBeTrue();
+    });
+
+    it('drops the answer of a module left before it landed', () => {
+      load([]);
+      component.add('bank');
+      fixture.detectChanges();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 2, modules: [{ moduleId: 'mod_a', count: 1 }, { moduleId: 'mod_b', count: 1 }] });
+      const slow = bankPage(undefined, 'mod_a');
+      fixture.detectChanges();
+      component.pickBankModule('mod_b');
+      fixture.detectChanges();
+      const quick = bankPage(undefined, 'mod_b');
+      quick.flush({ items: [bankQuestion('rq_3', 'mod_b', 'Three')], nextCursor: null });
+      fixture.detectChanges();
+      slow.flush({ items: [bankQuestion('rq_1', 'mod_a', 'One')], nextCursor: 'late' });
+      fixture.detectChanges();
+      expect(rows().map(r => r.textContent!.trim())).toEqual(['Three']);
+      expect(buttonNamed('Load more')).toBeUndefined();
     });
 
     it('shows a failed load of the bank with Retry', () => {
@@ -1487,12 +1604,12 @@ describe('FisherQuizEditorComponent', () => {
       component.add('bank');
       fixture.detectChanges();
       fail(httpMock.expectOne(MODULES_URL), 403, TEACHER_ONLY);
-      httpMock.match(BANK_URL);
+      httpMock.match(COUNTS_URL);
       expect(document.querySelector('.sheet__error')!.textContent).toContain('Only a teacher');
       buttonNamed('Retry')!.click();
       fixture.detectChanges();
       fail(httpMock.expectOne(MODULES_URL), 500);
-      httpMock.match(BANK_URL);
+      httpMock.match(COUNTS_URL);
       expect(document.querySelector('.sheet__error')!.textContent).toBe('Could not load the game questions. Check the connection and retry.');
     });
 

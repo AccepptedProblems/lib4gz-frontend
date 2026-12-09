@@ -89,19 +89,54 @@ and in `engine/` the live connection and the room's state, which the screens rea
   poll stops when a room appears, when the tab hides and when the host is destroyed, and
   starts again when `room` goes back to null.
 - Home shows Close room only when `room.hostId` equals `data.user.id`, and no Open room while
-  a room exists. It lists the latest `C.ui.home.maxFinished` of the finished games.
+  a room exists.
 - The `refreshRoom` intent makes the host read `rooms/open` once and write the result, a room
   or null, to `data.room`; a failed ask is ignored, and so is the answer to an ask that a later ask or
   another write of the room overtook (a visit's room check must not read an answer from before it began). Home raises it each time it is created
   except the first (Boot's load just read the room); every `scene.start` of Home passes `{ fresh }`, since Phaser keeps the last start data when none is passed, and after a refused Close room.
-- Home lists a teacher's quizzes `C.ui.home.maxQuizzes` to a page with Previous and Next;
-  Open room exists nowhere else.
+- Home has two columns for a teacher, the quizzes and the finished games. No text on Home names a page number.
+- The quizzes are `C.ui.home.pageSize` (6) rows a page. The host holds a `CursorPager` and asks `quizPage` of
+  `FisherService` with that size; the scene keeps no page and calls no service. The bridge carries the rows (`quizzes`)
+  and their state (`quizzesPage`: `page`, `hasNext`, `busy`, `failed`). Previous and Next are two icon buttons
+  (`iconButton`, named `left` and `right`) on the heading line, none while the column is on page 1 with no next page; Previous
+  is off on page 1, Next without a next page, both while `busy` or a call is out. They fire the `quizPage` intent with
+  `previous` or `next`; a press changes nothing on screen: the page changes when the host writes it.
+- A page press moves the pager, then reads that page again from the server (Previous too). While that read is out the
+  host ignores a press. A failed press puts the pager back, leaves the page and rows shown and sets `failed` until the next
+  press. The answer of a read that a later read overtook is dropped.
+- The finished games are one list, not pages. The host holds every row read so far and the cursor of the next batch, and
+  asks `C.ui.home.finishedBatch` (12) rows at a time. The bridge carries the rows (`finished`) and `finishedList`
+  (`hasMore`, `busy`, `failed`, `epoch`). The first batch (the load and `refreshHome`) replaces the rows and raises `epoch`;
+  the `finishedMore` intent reads the next batch with the held cursor and appends the games not held already. The host
+  ignores `finishedMore` while any read for the list is out (a refresh's first batch too) and when it holds no cursor; a
+  failed one keeps the rows and sets `failed` until the next ask; a refresh overtakes a `finishedMore` out and the late
+  answer is dropped. A student's host asks for nothing and ignores both intents.
+- The list's rows live in one Container clipped to the list's view (`C.ui.home.listTop`, `listH`), moved by the scene's
+  `scroll` directly (no easing, whatever `motionOf` says), clamped at both ends. The scene's own `scroll` survives the
+  bridge's redraws and goes to 0 when Home is created and when `epoch` changes. Phaser's mask does not stop input, so a
+  Ranking button takes a press only when (a) the press was not a drag, (b) the pointer is inside the view (the button's
+  own place when a press carries no pointer), and (c) its hit test is on, which `scrollTo` and each redraw switch off for
+  a button wholly out of the view. A press that moves more than `C.ui.home.dragPx` (10) stage units is a drag: the
+  list follows it and the button under it does not fire. Phaser's default `input.mouse.preventDefaultWheel` already keeps
+  the page still under the wheel over the canvas, so the game adds no DOM listener. The wheel and the drag scroll
+  only from inside the view. The scene's `pointerdown`, `pointermove`, `pointerup` and `wheel` listeners are taken off its
+  input on `shutdown`.
+- When a scroll down (wheel or drag) leaves the view within `C.ui.home.moreWithin` of the end of the rows and
+  `finishedList.hasMore` holds with no read out, the scene raises `finishedMore` a tick later, once for the data on the
+  bridge (a redraw allows it again, so after a failure a further scroll down at the end asks again, and a redraw alone asks
+  nothing). While a read is out the list ends in "Loading…", after a failure in "Could not load more."; when that line
+  appears or changes under a view already within `moreWithin` of the end, the scene sets the scroll to the new end so the
+  line shows (a set in code, not a scroll down: it asks nothing), and a view higher up stays. The thumb
+  (`look/scroll-thumb.ts`) shows only while the rows overflow the view. The view's top is `top + listTop`, and `top` is
+  `columnTopWithRoom` when a room is open, so the clip follows it.
 - A call Home started (Open room, Close room) does nothing when it settles after that visit
   to Home ended (shutdown or the game's destroy) or in a later visit. While one is out, Open
   room, Close room, Enter and Join are off.
-- Each time Home is created except the first it also raises `refreshFinished`: a teacher's host reads the finished
-  games once and writes `data.finished` (only the latest ask's answer, and none that lands after another write of the
-  list, a retry's load; a failed ask is ignored), so Home after a game or a ranking lists it.
+- Each time Home is created except the first it also raises `refreshHome`: a teacher's host reads the first page of the
+  quizzes and the first batch of finished games and starts the pager and the list over when the answers land (only the
+  latest read's answer is written, so it overtakes a page press or a `finishedMore` out and is overtaken by a retry's
+  load; a failed read is ignored and leaves what is shown), so Home after a game or a ranking lists the newest finished
+  game at the top.
 - The host leaves for `manage/fisher-quizzes` on the `editQuizzes` intent, and for `/login` on `signIn`.
 
 **The visit and the lobby**
@@ -249,8 +284,8 @@ and in `engine/` the live connection and the room's state, which the screens rea
 Run from the repository root as its `CLAUDE.md` says. Specs:
 
 - `tangerine-fisher.component.spec.ts`: the host's real wiring with only the creation of the
-  Phaser game stubbed: the loads for a teacher and a student, the bridge's calls and intents
-  (retry, editQuizzes, refreshRoom, refreshFinished, signIn), a refused Open room, close, the open room poll
+  Phaser game stubbed: the loads for a teacher (6 quizzes, 12 finished games) and a student (the room only), the bridge's calls and intents
+  (retry, editQuizzes, refreshRoom, refreshHome, quizPage, finishedMore, signIn), a refused Open room, close, the open room poll
   driven by real `visibilitychange` events, `liveToken`'s rule, renewed before a live
   socket opens, the visits disposed and the canvas refit stopped when the page goes, and the visibility and timers a visit is given.
 - `engine/*.spec.ts`: the connection and the room's state, see `engine/CLAUDE.md`.
@@ -259,7 +294,7 @@ Run from the repository root as its `CLAUDE.md` says. Specs:
   that its game canvas, its baked textures and its names are never opaque pooled canvases.
 - `look/fish.spec.ts`, `look/fish-baked.spec.ts`, `look/scenery.spec.ts`, `look/scenery-baked.spec.ts`:
   the drawings, see `look/CLAUDE.md`.
-- `scenes/flow.spec.ts`: Home and Boot on Phaser with a fake bridge, Home's redraw leaving nothing behind, (`testing/fakes.ts`,
+- `scenes/flow.spec.ts`: Home and Boot on Phaser with a fake bridge, the quizzes' icon pager, the finished list's wheel, drag, presses, more and listeners, Home's redraw leaving nothing behind, (`testing/fakes.ts`,
   `testing/spec-clock.ts`, `testing/scene.ts`).
 - `scenes/lobby.spec.ts`: from a teacher's and a student's Home to a started game on the same visit,
   the picker, a tap and its swim through a half-size camera, a refused Start, every final state, and

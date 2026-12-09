@@ -328,11 +328,7 @@
         <!-- ENROLLMENT MANAGEMENT VIEW (child component) -->
         <!-- ════════════════════════════════════════════════════════════ -->
         @if (activeView() === 'enrollment') {
-          <app-enrollment-management
-            [enrollments]="enrollments()"
-            (enrollmentUpdated)="onEnrollmentUpdated($event)"
-            (enrollmentRemoved)="onEnrollmentRemoved($event)"
-          />
+          <app-enrollment-management />
         }
 
         <!-- ════════════════════════════════════════════════════════════ -->

@@ -56,7 +56,10 @@ export function plate(scene: Phaser.Scene, x: number, y: number, w: number, h: n
 
 /** Clips what `target` draws to a rectangle of the scene (x, y, width, height in stage units): a tile that shows only part of a bigger drawing. */
 export function clip(scene: Phaser.Scene, target: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number): void {
-  target.setMask(scene.make.graphics({}, false).fillStyle(0xffffff, 1).fillRect(x, y, w, h).createGeometryMask());
+  const shape = scene.make.graphics({}, false).fillStyle(0xffffff, 1).fillRect(x, y, w, h);
+  target.setMask(shape.createGeometryMask());
+  // the shape is on no display list, so nothing else would destroy it
+  target.once(Phaser.GameObjects.Events.DESTROY, () => shape.destroy());
 }
 
 /** A cream board with an edge. `x, y` is the top left. */
@@ -122,6 +125,8 @@ export interface ButtonOptions {
   quiet?: boolean;
   /** Red instead of tangerine, for a command that cannot be undone. */
   danger?: boolean;
+  /** Asked at the release, with the pointer when there is one: a press that gets `false` is not a tap. For a button in a clipped list, which must not take presses outside its clip. */
+  guard?: (pointer?: Phaser.Input.Pointer) => boolean;
 }
 
 /**
@@ -151,8 +156,8 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   container.on('pointerover', () => { hovered = true; paint(); });
   container.on('pointerout', () => { hovered = false; pressed = false; paint(); });
   container.on('pointerdown', () => { pressed = true; });
-  container.on('pointerup', () => {
-    const tap = pressed && !disabled;
+  container.on('pointerup', (pointer?: Phaser.Input.Pointer) => {
+    const tap = pressed && !disabled && (opts.guard?.(pointer) ?? true);
     pressed = false;
     if (tap) onTap();
   });
@@ -175,23 +180,35 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   return container;
 }
 
-export type Icon = 'gear' | 'close';
+export type Icon = 'gear' | 'close' | 'left' | 'right';
+
+export interface IconOptions {
+  /** Grey, and takes no press. */
+  disabled?: boolean;
+  /** The plate's colour instead of the navy; the plate's alpha is then 1 unless `alpha` says otherwise. */
+  plate?: number;
+}
 
 /**
- * A square button with a drawn white icon and no caption, on a navy plate of `alpha`: the round's settings (a gear) and
- * its panel's close (a cross). A press and release on it calls `onTap`; hover lights the plate. Named by its icon
- * (`name`), which specs find it by.
+ * A square button with a drawn white icon and no caption, on a navy plate of `alpha`: the round's settings (a gear), its
+ * panel's close (a cross) and a list's Previous and Next (a left and a right chevron). A press and release on it calls
+ * `onTap`; hover lights the plate. Named by its icon (`name`), which specs find it by. A disabled one is grey, takes no
+ * hit (`input` is null) and ignores a press sent to it.
  */
-export function iconButton(scene: Phaser.Scene, x: number, y: number, size: number, icon: Icon, onTap: () => void, alpha = 0.85): Phaser.GameObjects.Container {
+export function iconButton(scene: Phaser.Scene, x: number, y: number, size: number, icon: Icon, onTap: () => void, alpha = 0.85, opts: IconOptions = {}): Phaser.GameObjects.Container {
   const bg = scene.add.graphics();
   const art = scene.add.graphics();
   const c = scene.add.container(x, y, [bg, art]).setName(icon);
+  const disabled = opts.disabled ?? false;
+  const plate = disabled ? UI.colors.disabled : opts.plate ?? UI.colors.navy;
+  const plateAlpha = disabled ? 1 : alpha;
+  const ink = disabled ? UI.colors.disabledInk : 0xffffff;
   let hovered = false;
   let pressed = false;
   const paint = (): void => {
-    const a = hovered ? Math.min(1, alpha + 0.2) : alpha;
-    bg.clear().fillStyle(UI.colors.navy, a).fillRoundedRect(-size / 2, -size / 2, size, size, size * 0.22)
-      .lineStyle(2, 0xffffff, 0.45).strokeRoundedRect(-size / 2, -size / 2, size, size, size * 0.22);
+    const a = hovered ? Math.min(1, plateAlpha + 0.2) : plateAlpha;
+    bg.clear().fillStyle(plate, a).fillRoundedRect(-size / 2, -size / 2, size, size, size * 0.22)
+      .lineStyle(2, ink, disabled ? 0.6 : 0.45).strokeRoundedRect(-size / 2, -size / 2, size, size, size * 0.22);
   };
   if (icon === 'gear') {
     // eight square-cut teeth round a wheel, and its hole in the plate's navy
@@ -207,20 +224,26 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, size: numb
       }
     }
     art.fillStyle(0xffffff, 1).fillPoints(pts, true).fillStyle(UI.colors.navy, 1).fillCircle(0, 0, size * 0.095);
-  } else {
+  } else if (icon === 'close') {
     const d = size * 0.19;
     art.lineStyle(size * 0.085, 0xffffff, 1).lineBetween(-d, -d, d, d).lineBetween(-d, d, d, -d);
+  } else {
+    // a chevron: two strokes meeting at the tip, the pair centred on the plate
+    const h = size * 0.1;
+    const v = size * 0.17;
+    const dir = icon === 'left' ? -1 : 1;
+    art.lineStyle(size * 0.1, ink, 1).beginPath().moveTo(-dir * h, -v).lineTo(dir * h, 0).lineTo(-dir * h, v).strokePath();
   }
   paint();
   c.setSize(size, size);
   // its children are Graphics, which have no bounds: a Container of them alone would measure (0, 0, 0, 0)
   c.getBounds = <O extends Phaser.Geom.Rectangle>(out?: O): O => (out ?? new Phaser.Geom.Rectangle()).setTo(c.x - size / 2, c.y - size / 2, size, size) as O;
-  c.setInteractive({ useHandCursor: true });
+  if (!disabled) c.setInteractive({ useHandCursor: true });
   c.on('pointerover', () => { hovered = true; paint(); });
   c.on('pointerout', () => { hovered = false; pressed = false; paint(); });
   c.on('pointerdown', () => { pressed = true; });
   c.on('pointerup', () => {
-    const tap = pressed;
+    const tap = pressed && !disabled;
     pressed = false;
     if (tap) onTap();
   });

@@ -185,20 +185,45 @@ export function buttonsOf(scene: Phaser.Scene, caption: string): Phaser.GameObje
  * gets a press.
  */
 export function mouse(game: Phaser.Game, kind: 'down' | 'up', x: number, y: number): void {
-  const event = { pageX: x, pageY: y, clientX: x, clientY: y, button: 0, buttons: kind === 'down' ? 1 : 0, timeStamp: performance.now(), preventDefault: () => undefined } as unknown as MouseEvent;
-  // A headless canvas is in no page, so its bounds are empty: page points are stage points here
+  const event = { pageX: x, pageY: y, clientX: x, clientY: y, target: game.canvas, button: 0, buttons: kind === 'down' ? 1 : 0, timeStamp: performance.now(), preventDefault: () => undefined } as unknown as MouseEvent;
+  withStagePoints(game, input => (kind === 'down' ? input.onMouseDown(event) : input.onMouseUp(event)));
+}
+
+interface MouseInput {
+  onMouseDown(e: MouseEvent): void;
+  onMouseUp(e: MouseEvent): void;
+  onMouseMove(e: MouseEvent): void;
+  onMouseWheel(e: WheelEvent): void;
+}
+
+/** The mouse moves to stage point `x, y` through Phaser's own input manager, the left button `held` or not. */
+export function mouseMove(game: Phaser.Game, x: number, y: number, held: boolean): void {
+  const event = { pageX: x, pageY: y, clientX: x, clientY: y, target: game.canvas, button: 0, buttons: held ? 1 : 0, timeStamp: performance.now(), preventDefault: () => undefined } as unknown as MouseEvent;
+  withStagePoints(game, input => input.onMouseMove(event));
+}
+
+/** The wheel turns `deltaY` pixels with the pointer at stage point `x, y`, through Phaser's own input manager. */
+export function wheel(game: Phaser.Game, x: number, y: number, deltaY: number): void {
+  const event = { pageX: x, pageY: y, clientX: x, clientY: y, target: game.canvas, buttons: 0, deltaX: 0, deltaY, deltaZ: 0, deltaMode: 0, timeStamp: performance.now(), preventDefault: () => undefined } as unknown as WheelEvent;
+  withStagePoints(game, input => input.onMouseWheel(event));
+}
+
+/** Phaser's mouse handlers, which its typings keep private, run with page points taken as stage points (a headless canvas is in no page). */
+function withStagePoints(game: Phaser.Game, run: (input: MouseInput) => void): void {
   const scale = game.scale;
   const [tx, ty] = [scale.transformX, scale.transformY];
   scale.transformX = (px: number) => px;
   scale.transformY = (py: number) => py;
-  // Phaser's own mouse handlers, which its typings keep private
-  const input = game.input as unknown as { onMouseDown(e: MouseEvent): void; onMouseUp(e: MouseEvent): void };
   try {
-    if (kind === 'down') input.onMouseDown(event);
-    else input.onMouseUp(event);
+    run(game.input as unknown as MouseInput);
   } finally {
     [scale.transformX, scale.transformY] = [tx, ty];
   }
+}
+
+/** Every icon button in `scene` named `name` (`left`, `right`, `gear`, `close`). */
+export function iconButtonsOf(scene: Phaser.Scene, name: string): Phaser.GameObjects.Container[] {
+  return shown(scene).filter((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container && o.name === name);
 }
 
 /** Presses and releases `target` as a pointer would. */

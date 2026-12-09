@@ -1,15 +1,29 @@
 import Phaser from 'phaser';
 import { FisherFinishedGame, FisherRoom } from '../../../shared/models';
-import { bridgeOf, GameData } from '../bridge';
+import { bridgeOf, ColumnPage, GameData, PageMove } from '../bridge';
 import { C } from '../constants';
 import { Confirm, confirmBox } from '../look/confirm';
-import { backdrop, button, clearScene, clipped, label, listRow, panel, setupStage, wrapText } from '../look/ui';
+import { scrollThumb, ScrollThumb } from '../look/scroll-thumb';
+import { backdrop, button, clearScene, clip, clipped, iconButton, label, listRow, panel, setupStage, wrapText } from '../look/ui';
 import { SCENE } from './keys';
 import { LobbyStart } from './lobby';
 import { RankingStart } from './ranking';
+import { stagePoint } from './sea-view';
 
 const UI = C.ui;
 const H = UI.home;
+
+/** Where the finished list shows, in stage units, and how far it can scroll. Null when the scene shows no list. */
+interface ListView {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  max: number;
+  list: Phaser.GameObjects.Container;
+  thumb: ScrollThumb | null;
+  rankings: Phaser.GameObjects.Container[];
+}
 
 /** What a start of Home passes: always `fresh` (Phaser keeps the last start data when none is passed). */
 export interface HomeStart {
@@ -28,8 +42,6 @@ export class HomeScene extends Phaser.Scene {
   private busy = false;
   /** The server's last refusal, for people. */
   private message = '';
-  /** The page of quizzes shown, from 0. */
-  private page = 0;
   /** Counts the visits to this scene; a call that settles in another visit, or after the scene ended, does nothing. */
   private visit = 0;
   private ended = true;
@@ -39,6 +51,19 @@ export class HomeScene extends Phaser.Scene {
   /** The room whose Close room is being asked about, and the question while it shows. */
   private closing: FisherRoom | null = null;
   confirm: Confirm | null = null;
+  /** How far the finished list is scrolled, in stage units. Survives redraws; goes to 0 with a new visit or new rows. */
+  private scroll = 0;
+  /** The `epoch` of the rows the scroll belongs to. */
+  private epoch = 0;
+  /** The list as last drawn, or null. */
+  private view: ListView | null = null;
+  /** A press that began inside the list: where it began, the scroll then, and whether it has moved enough to be a drag. */
+  private drag: { id: number; y: number; from: number; moved: boolean } | null = null;
+  /** `finishedMore` was raised for the data now on the bridge: not raised again until the data changes. */
+  private asked = false;
+  /** The closing line last drawn ('' for none), and whether the view stood at the end of the rows just before this redraw. */
+  private footer = '';
+  private atEnd = false;
 
   constructor() {
     super(SCENE.home);
@@ -54,12 +79,22 @@ export class HomeScene extends Phaser.Scene {
     this.ended = false;
     this.busy = false;
     this.message = this.notice;
-    this.page = 0;
     this.closing = null;
     this.confirm = null;
+    this.scroll = 0;
+    this.drag = null;
+    this.view = null;
+    this.footer = '';
+    this.atEnd = false;
     setupStage(this);
     const bridge = bridgeOf(this);
+    this.epoch = bridge.data.finishedList.epoch;
     const unsubscribe = bridge.onDataChanged(data => this.show(data));
+    const input = this.input;
+    input.on(Phaser.Input.Events.POINTER_DOWN, this.pressDown, this);
+    input.on(Phaser.Input.Events.POINTER_MOVE, this.pressMove, this);
+    input.on(Phaser.Input.Events.POINTER_UP, this.pressUp, this);
+    input.on(Phaser.Input.Events.POINTER_WHEEL, this.wheel, this);
     // The game's destroy does not shut a scene down, so it ends the visit too. The handler touches no object.
     const end = (): void => {
       this.ended = true;
@@ -69,13 +104,17 @@ export class HomeScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, end);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       end();
+      input.off(Phaser.Input.Events.POINTER_DOWN, this.pressDown, this);
+      input.off(Phaser.Input.Events.POINTER_MOVE, this.pressMove, this);
+      input.off(Phaser.Input.Events.POINTER_UP, this.pressUp, this);
+      input.off(Phaser.Input.Events.POINTER_WHEEL, this.wheel, this);
       this.events.off(Phaser.Scenes.Events.DESTROY, end);
     });
     this.show(bridge.data);
     if (!this.fresh) {
-      // coming back (from the lobby, a game, a ranking) reads the room and the finished games again
+      // coming back (from the lobby, a game, a ranking) reads the room and the first page of both columns again
       bridge.intent('refreshRoom');
-      bridge.intent('refreshFinished');
+      bridge.intent('refreshHome');
     }
   }
 
@@ -83,6 +122,16 @@ export class HomeScene extends Phaser.Scene {
     if (this.ended) return;
     clearScene(this);
     this.confirm = null;
+    const old = this.view;
+    this.atEnd = old !== null && this.scroll >= old.max - H.moreWithin;
+    this.view = null;
+    this.asked = false;
+    if (data.finishedList.epoch !== this.epoch) {
+      this.atEnd = false;
+      // the rows were replaced (a return to Home read them again): the list starts at the top
+      this.epoch = data.finishedList.epoch;
+      this.scroll = 0;
+    }
     backdrop(this);
     label(this, UI.pad, H.titleY, 'Tangerine Fisher', { size: UI.font.title, bold: true, originX: 0, color: UI.colors.onAccent });
     if (data.teaches) this.teacher(data); else this.student(data);
@@ -116,12 +165,10 @@ export class HomeScene extends Phaser.Scene {
     const rowX = H.leftX + H.rowInset;
     const rowW = H.columnW - 2 * H.rowInset;
     if (data.quizzes.length === 0) {
-      wrapText(this, H.leftX + H.columnW / 2, top + 140, 'No quiz yet. Create one with Edit quizzes.', rowW, { size: UI.font.body, color: UI.colors.muted });
+      wrapText(this, H.leftX + H.columnW / 2, top + 140, data.quizzesPage.page === 1 ? 'No quiz yet. Create one with Edit quizzes.' : 'No quizzes here.', rowW, { size: UI.font.body, color: UI.colors.muted });
     }
-    const pages = Math.max(1, Math.ceil(data.quizzes.length / H.maxQuizzes));
-    this.page = Math.min(this.page, pages - 1);
-    if (pages > 1) this.pager(data, pages);
-    data.quizzes.slice(this.page * H.maxQuizzes, (this.page + 1) * H.maxQuizzes).forEach((quiz, i) => {
+    this.pager(H.leftX, top, data.quizzesPage);
+    data.quizzes.slice(0, H.pageSize).forEach((quiz, i) => {
       const y = top + 70 + i * (UI.row.h + UI.row.gap);
       listRow(this, rowX, y, rowW);
       clipped(this, rowX + 20, y + 24, quiz.title, rowW - 280, { size: UI.font.small, typed: true, originX: 0 });
@@ -134,18 +181,7 @@ export class HomeScene extends Phaser.Scene {
     });
 
     this.column(H.rightX, top, 'Finished games');
-    const finishedX = H.rightX + H.rowInset;
-    if (data.finished.length === 0) {
-      wrapText(this, H.rightX + H.columnW / 2, top + 140, 'No finished game yet.', rowW, { size: UI.font.body, color: UI.colors.muted });
-    }
-    data.finished.slice(0, H.maxFinished).forEach((game, i) => {
-      const y = top + 70 + i * (UI.row.h + UI.row.gap);
-      listRow(this, finishedX, y, rowW);
-      clipped(this, finishedX + 20, y + 24, game.quizTitle, rowW - 200, { size: UI.font.small, typed: true, originX: 0 });
-      const facts = [formatDate(game.finishedAt), game.endedEarly ? 'ended early' : '', `${game.players} ${game.players === 1 ? 'player' : 'players'}`].filter(Boolean);
-      label(this, finishedX + 20, y + 52, facts.join('  ·  '), { size: 18, color: UI.colors.muted, originX: 0 });
-      button(this, finishedX + rowW - 20 - 80, y + UI.row.h / 2, 'Ranking', () => this.ranking(game), { w: 160, h: 52, size: UI.font.small, quiet: true, disabled: this.busy });
-    });
+    this.finishedList(data, top, rowW);
 
     button(this, UI.pad + UI.button.w / 2 - 20, H.commandY, 'Edit quizzes', () => bridgeOf(this).intent('editQuizzes'), { quiet: true });
     this.note(H.messageX, H.commandY, H.messageW, 0);
@@ -161,20 +197,148 @@ export class HomeScene extends Phaser.Scene {
     if (mine) button(this, right - 120 - 260, H.roomY + H.roomH / 2, 'Close room', () => this.askClose(room), { w: 240, h: 56, quiet: true, disabled: this.busy });
   }
 
-  /** "page 2 of 3" with Previous and Next, on the quizzes column's heading line. */
-  private pager(data: GameData, pages: number): void {
-    const top = data.room ? H.columnTopWithRoom : H.columnTop;
+  /**
+   * Previous and Next as two chevron buttons on a column's heading line, with no page text. Both are off while a read for
+   * the column is out or a call is; Previous on page 1 and Next with no next page are off. A column with one page has none.
+   * A press only tells the host: the page changes when the host writes it.
+   */
+  private pager(columnX: number, top: number, view: ColumnPage): void {
+    if (view.page === 1 && !view.hasNext && !view.failed) return;
     const y = top + 34;
-    const right = H.leftX + H.columnW - H.rowInset;
-    const turn = (by: number): void => {
-      this.page += by;
-      this.show(bridgeOf(this).data);
-    };
-    button(this, right - 45, y, 'Next', () => turn(1), { w: 90, h: 40, size: 18, quiet: true, disabled: this.page >= pages - 1 });
-    button(this, right - 145, y, 'Previous', () => turn(-1), { w: 90, h: 40, size: 18, quiet: true, disabled: this.page === 0 });
-    label(this, right - 210, y, `page ${this.page + 1} of ${pages}`, { size: 18, color: UI.colors.muted, originX: 1 });
+    const right = columnX + H.columnW - H.chevronRight;
+    const off = this.busy || view.busy;
+    const turn = (move: PageMove) => (): void => bridgeOf(this).intent('quizPage', move);
+    iconButton(this, right, y, H.chevron, 'right', turn('next'), 1, { plate: UI.colors.teal, disabled: off || !view.hasNext });
+    iconButton(this, right - H.chevronGap, y, H.chevron, 'left', turn('previous'), 1, { plate: UI.colors.teal, disabled: off || view.page === 1 });
+    if (view.failed) label(this, right - H.chevronGap - H.chevron / 2 - H.pagerFailGap, y, 'Could not load that page', { size: 18, color: UI.colors.danger, originX: 1 });
   }
 
+  /**
+   * The finished games: one list of every row the host holds, in a container clipped to the panel's list area and moved by
+   * `scroll`. A "Loading…" or "Could not load more." line ends it while a read for more is out or has failed. A thin thumb
+   * shows when the rows overflow. Its Ranking buttons take a press only inside the view and only if the press was not a drag.
+   */
+  private finishedList(data: GameData, top: number, rowW: number): void {
+    const x = H.rightX + H.rowInset;
+    const y = top + H.listTop;
+    const rows = data.finished;
+    const more = data.finishedList;
+    if (rows.length === 0) {
+      this.footer = '';
+      wrapText(this, H.rightX + H.columnW / 2, top + 140, 'No finished game yet.', rowW, { size: UI.font.body, color: UI.colors.muted });
+      return;
+    }
+    const step = UI.row.h + UI.row.gap;
+    const footer = more.busy ? 'Loading…' : more.failed ? 'Could not load more.' : '';
+    const content = rows.length * step - UI.row.gap + (footer ? H.footerH : 0);
+    const max = Math.max(0, content - H.listH);
+    this.scroll = Math.min(this.scroll, max);
+    // A closing line that appears or changes under a view already at the end moves the scroll to the new end, so it shows.
+    // The scroll is set here, not by `scrollTo`: moving it in code is not a scroll down and asks for nothing.
+    if (footer && footer !== this.footer && this.atEnd) this.scroll = max;
+    this.footer = footer;
+    const list = this.add.container(0, -this.scroll);
+    const put = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      list.add(o);
+      return o;
+    };
+    const rankings: Phaser.GameObjects.Container[] = [];
+    rows.forEach((game, i) => {
+      const ry = y + i * step;
+      put(listRow(this, x, ry, rowW));
+      put(clipped(this, x + 20, ry + 24, game.quizTitle, rowW - 200, { size: UI.font.small, typed: true, originX: 0 }));
+      const facts = [formatDate(game.finishedAt), game.endedEarly ? 'ended early' : '', `${game.players} ${game.players === 1 ? 'player' : 'players'}`].filter(Boolean);
+      put(label(this, x + 20, ry + 52, facts.join('  ·  '), { size: 18, color: UI.colors.muted, originX: 0 }));
+      const ranking: Phaser.GameObjects.Container = button(this, x + rowW - 20 - 80, ry + UI.row.h / 2, 'Ranking', () => this.ranking(game), {
+        w: 160, h: 52, size: UI.font.small, quiet: true, disabled: this.busy, guard: pointer => this.canPress(ranking, pointer),
+      });
+      rankings.push(put(ranking));
+    });
+    if (footer) put(label(this, x + rowW / 2, y + rows.length * step + H.footerGap, footer, { size: UI.font.small, color: more.failed ? UI.colors.danger : UI.colors.muted }));
+    clip(this, list, x, y, rowW, H.listH);
+    const thumb = scrollThumb(this, H.rightX + H.columnW - H.thumbInset - H.thumbW, y, H.listH, content);
+    thumb?.set(this.scroll);
+    this.view = { x, y, w: rowW, h: H.listH, max, list, thumb, rankings };
+    this.enableVisible();
+  }
+
+  /** Whether a press on a Ranking button counts: not after a drag, and only where the list shows (the pointer's place, or the button's own when none is given). */
+  private canPress(ranking: Phaser.GameObjects.Container, pointer?: Phaser.Input.Pointer): boolean {
+    const v = this.view;
+    if (!v || this.drag?.moved) return false;
+    if (pointer) return this.inList(pointer);
+    const mid = v.list.y + ranking.y;
+    return mid >= v.y && mid <= v.y + v.h;
+  }
+
+  /** Whether a pointer is over the list's view. */
+  private inList(pointer: Phaser.Input.Pointer): boolean {
+    const v = this.view;
+    if (!v) return false;
+    const p = stagePoint(this.cameras.main, pointer.x, pointer.y);
+    return p.x >= v.x && p.x <= v.x + v.w && p.y >= v.y && p.y <= v.y + v.h;
+  }
+
+  /** Switches the hit test of every Ranking button wholly out of the view off, so it shows no hand and takes nothing. A busy Home keeps them all off already. */
+  private enableVisible(): void {
+    const v = this.view;
+    if (!v || this.busy) return;
+    for (const b of v.rankings) {
+      if (!b.input) continue;
+      const top = v.list.y + b.y - b.height / 2;
+      b.input.enabled = top < v.y + v.h && top + b.height > v.y;
+    }
+  }
+
+  private pressDown(pointer: Phaser.Input.Pointer): void {
+    this.drag = this.view && this.inList(pointer) ? { id: pointer.id, y: stagePoint(this.cameras.main, pointer.x, pointer.y).y, from: this.scroll, moved: false } : null;
+  }
+
+  /** A press that moves more than `C.ui.home.dragPx` is a drag: the list follows it, and the button under it will not fire. */
+  private pressMove(pointer: Phaser.Input.Pointer): void {
+    const d = this.drag;
+    if (!d || d.id !== pointer.id) return;
+    if (!pointer.isDown) {
+      this.drag = null;
+      return;
+    }
+    const dy = stagePoint(this.cameras.main, pointer.x, pointer.y).y - d.y;
+    if (Math.abs(dy) > H.dragPx) d.moved = true;
+    if (d.moved) this.scrollTo(d.from - dy, dy < 0);
+  }
+
+  /** After the buttons' own release, which reads `moved`. */
+  private pressUp(): void {
+    this.drag = null;
+  }
+
+  private wheel(pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number): void {
+    if (!this.inList(pointer)) return;
+    const lines = (pointer.event as WheelEvent | undefined)?.deltaMode === 1 ? H.wheelLine : 1;
+    this.scrollTo(this.scroll + dy * lines, dy > 0);
+  }
+
+  /** Moves the list directly (no easing, whatever the motion setting), clamped at both ends. */
+  private scrollTo(to: number, down: boolean): void {
+    const v = this.view;
+    if (!v) return;
+    this.scroll = Math.min(Math.max(to, 0), v.max);
+    v.list.y = -this.scroll;
+    v.thumb?.set(this.scroll);
+    this.enableVisible();
+    if (down) this.askForMore();
+  }
+
+  /** Near the end of the rows, with more to read and no read out: asks the host, once for the data on the bridge. */
+  private askForMore(): void {
+    const v = this.view;
+    const more = bridgeOf(this).data.finishedList;
+    if (!v || this.asked || !more.hasMore || more.busy || this.scroll < v.max - H.moreWithin) return;
+    this.asked = true;
+    const visit = this.visit;
+    // a tick later: the host's answer redraws the scene, which must not happen inside the input event that got here
+    this.time.delayedCall(0, () => { if (visit === this.visit && !this.ended) bridgeOf(this).intent('finishedMore'); });
+  }
   private column(x: number, top: number, heading: string): void {
     panel(this, x, top, H.columnW, H.columnH);
     label(this, x + H.rowInset + 10, top + 34, heading, { size: UI.font.heading, bold: true, originX: 0 });

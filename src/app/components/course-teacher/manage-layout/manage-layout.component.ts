@@ -1,18 +1,10 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { ActivatedRoute, Router, RouterOutlet, NavigationEnd } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, of } from 'rxjs';
-import { catchError, filter } from 'rxjs/operators';
+import { filter } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  CourseService,
-  EnrollmentService,
-} from '../../../services';
-import {
-  CourseResponse,
-  EnrollmentResponse,
-  EnrollmentStatus,
-} from '../../../shared/models';
+import { CourseService } from '../../../services';
+import { CourseResponse } from '../../../shared/models';
 import {
   ButtonComponent,
   SkeletonComponent,
@@ -50,7 +42,6 @@ export class ManageLayoutComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly courseService = inject(CourseService);
-  private readonly enrollmentService = inject(EnrollmentService);
   private readonly toast = inject(ToastService);
 
   courseId = signal('');
@@ -58,7 +49,6 @@ export class ManageLayoutComponent implements OnInit {
   errorMessage = signal('');
 
   course = signal<CourseResponse | null>(null);
-  enrollments = signal<EnrollmentResponse[]>([]);
 
   sidebarOpen = signal(false);
 
@@ -72,7 +62,7 @@ export class ManageLayoutComponent implements OnInit {
   savingCourse = signal(false);
 
   pendingEnrollmentCount = computed(() =>
-    this.enrollments().filter(e => e.status === EnrollmentStatus.PENDING).length
+    this.course()?.pendingEnrollmentCount ?? 0
   );
 
   navItems = computed<SidebarNavItem[]>(() => [
@@ -150,7 +140,7 @@ export class ManageLayoutComponent implements OnInit {
       description: this.editCourseDescription().trim() || null,
     }).subscribe({
       next: updated => {
-        this.course.set(updated);
+        this.course.update(prev => ({ ...updated, pendingEnrollmentCount: prev?.pendingEnrollmentCount }));
         this.editingCourse.set(false);
         this.savingCourse.set(false);
         this.toast.success('Course updated');
@@ -174,13 +164,9 @@ export class ManageLayoutComponent implements OnInit {
     this.screenState.set('loading');
     this.errorMessage.set('');
 
-    forkJoin({
-      course: this.courseService.get(courseId),
-      enrollments: this.enrollmentService.listByCourse(courseId).pipe(catchError(() => of([]))),
-    }).subscribe({
-      next: ({ course, enrollments }) => {
+    this.courseService.get(courseId, 'pendingCount').subscribe({
+      next: course => {
         this.course.set(course);
-        this.enrollments.set(enrollments);
         this.screenState.set('loaded');
       },
       error: err => {

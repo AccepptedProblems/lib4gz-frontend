@@ -1,5 +1,5 @@
 import { FisherFinishedGame, FisherQuizSummary, FisherRanking, FisherRoom } from '../../../shared/models';
-import { Bridge, FisherCalls, GameData } from '../bridge';
+import { Bridge, FisherCalls, GameData, NO_MORE, ONE_PAGE } from '../bridge';
 
 /** For specs only: the signed-in person. */
 export const ME = { id: 'usr_me', name: 'Me' };
@@ -52,5 +52,5 @@ export function fakeCalls(): FisherCalls & { opens: OpenCall[]; closes: CloseCal
 
 /** For specs only: a loaded bridge over `calls`; a teacher unless `data` says otherwise. */
 export function fakeBridge(calls: FisherCalls, data: Partial<GameData> = {}): Bridge {
-  return new Bridge({ loading: false, error: null, user: ME, teaches: true, quizzes: [], finished: [], room: null, ...data }, calls);
+  return new Bridge({ loading: false, error: null, user: ME, teaches: true, quizzes: [], quizzesPage: ONE_PAGE, finished: [], finishedList: NO_MORE, room: null, ...data }, calls);
 }

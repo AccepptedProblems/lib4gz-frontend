@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { Observable, defer, of, throwError } from 'rxjs';
@@ -43,6 +43,27 @@ describe('TangerineFisherComponent calls', () => {
   let refreshReply: Observable<LoginResponse>;
   const refreshSession = jasmine.createSpy('refreshSession').and.callFake(() => refreshReply);
 
+  /** A paged answer. */
+  function page<T>(items: T[], nextCursor: string | null = null): { items: T[]; nextCursor: string | null } {
+    return { items, nextCursor };
+  }
+
+  /** The one pending read of a column: 6 quizzes or 12 finished games, and `cursor` (none for the first page). */
+  function read(path: 'quizzes' | 'rooms/finished', cursor: string | null = null): TestRequest {
+    const req = http.expectOne(r => r.method === 'GET' && r.url === `${GAME}/${path}`);
+    expect(req.request.params.get('limit')).toBe(path === 'quizzes' ? '6' : '12');
+    expect(req.request.params.get('cursor')).toBe(cursor);
+    return req;
+  }
+
+  /** A teacher's first load: both first pages, the quizzes with a next page, and no room. */
+  function teacherLoaded(quizNext: string | null = 'q2', finishedNext: string | null = 'f2'): void {
+    init();
+    read('quizzes').flush(page([quiz(1)], quizNext));
+    read('rooms/finished').flush(page([finishedGame(1)], finishedNext));
+    http.expectOne(OPEN).flush({ room: null });
+  }
+
   /** Runs `ngAfterViewInit`, which starts the first load. */
   function init(): void {
     fixture.detectChanges();
@@ -84,17 +105,19 @@ describe('TangerineFisherComponent calls', () => {
     clearTokens();
   });
 
-  it('loads a teacher\'s quizzes, finished games and open room together', fakeAsync(() => {
+  it('loads a teacher\'s first 6 quizzes and first 12 finished games, and the open room together', fakeAsync(() => {
     init();
     expect(host.bridge.data.loading).toBeTrue();
     expect(host.bridge.data.user).toEqual({ id: 'usr_me', name: 'Me' });
-    http.expectOne(`${GAME}/quizzes`).flush([quiz(1)]);
-    http.expectOne(`${GAME}/rooms/finished`).flush([finishedGame(1)]);
+    read('quizzes').flush(page([quiz(1)], 'q2'));
+    read('rooms/finished').flush(page([finishedGame(1)]));
     http.expectOne(OPEN).flush({ room: null });
     expect(host.bridge.data.loading).toBeFalse();
     expect(host.bridge.data.teaches).toBeTrue();
     expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_1']);
+    expect(host.bridge.data.quizzesPage).toEqual({ page: 1, hasNext: true, busy: false, failed: false });
     expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1']);
+    expect(host.bridge.data.finishedList).toEqual({ hasMore: false, busy: false, failed: false, epoch: 1 });
     expect(host.bridge.data.room).toBeNull();
     fixture.destroy();
   }));
@@ -104,6 +127,10 @@ describe('TangerineFisherComponent calls', () => {
     expect(host.bridge.data.teaches).toBeFalse();
     expect(host.bridge.data.room?.id).toBe('fgm_open');
     expect(host.bridge.data.quizzes).toEqual([]);
+    host.bridge.intent('quizPage', 'next');
+    host.bridge.intent('finishedMore');
+    host.bridge.intent('refreshHome');
+    http.expectNone(r => r.url.endsWith('/quizzes') || r.url.endsWith('/rooms/finished')); // a student has neither column
     fixture.destroy();
   }));
 
@@ -279,47 +306,228 @@ describe('TangerineFisherComponent calls', () => {
     }));
   });
 
-  describe('the refreshFinished intent', () => {
-    /** A teacher's first load, with `n` finished games. */
-    function teacherLoaded(n: number): void {
-      init();
-      http.expectOne(`${GAME}/quizzes`).flush([quiz(1)]);
-      http.expectOne(`${GAME}/rooms/finished`).flush(Array.from({ length: n }, (_, i) => finishedGame(i + 1)));
-      http.expectOne(OPEN).flush({ room: null });
-    }
-
-    it('reads a teacher\'s finished games again and writes the latest ask\'s answer, so Home after a game lists it', fakeAsync(() => {
-      teacherLoaded(0);
-      expect(host.bridge.data.finished).toEqual([]);
-      host.bridge.intent('refreshFinished');
-      host.bridge.intent('refreshFinished');
-      const [older, newer] = http.match(`${GAME}/rooms/finished`);
-      newer.flush([finishedGame(1), finishedGame(2)]);
-      older.flush([]);
-      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1', 'fgm_2']);
-      host.bridge.intent('refreshFinished');
-      http.expectOne(`${GAME}/rooms/finished`).flush('boom', { status: 500, statusText: 'Server Error' });
-      expect(host.bridge.data.finished.length).toBe(2); // a failed ask keeps the list
-      expect(host.bridge.data.error).toBeNull();
+  describe('the quizPage intent', () => {
+    it('go forward with the cursor the last page gave, and back by asking the server for that page again', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('quizPage', 'next');
+      expect(host.bridge.data.quizzesPage.busy).toBeTrue();
+      expect(host.bridge.data.quizzesPage.page).toBe(1); // the shown page stays until the answer
+      read('quizzes', 'q2').flush(page([quiz(7), quiz(8)], 'q3'));
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_7', 'fqz_8']);
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 2, hasNext: true, busy: false, failed: false });
+      host.bridge.intent('quizPage', 'next');
+      read('quizzes', 'q3').flush(page([quiz(9)]));
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 3, hasNext: false, busy: false, failed: false });
+      host.bridge.intent('quizPage', 'next'); // no next page: nothing is asked
+      host.bridge.intent('quizPage', 'previous');
+      read('quizzes', 'q2').flush(page([quiz(7), quiz(8)], 'q3'));
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 2, hasNext: true, busy: false, failed: false });
+      host.bridge.intent('quizPage', 'previous');
+      read('quizzes').flush(page([quiz(1)], 'q2'));
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_1']);
+      expect(host.bridge.data.quizzesPage.page).toBe(1);
+      host.bridge.intent('quizPage', 'previous'); // page 1: nothing is asked
       fixture.destroy();
     }));
 
-    it('drops an older ask\'s answer that lands after a retry loaded the list', fakeAsync(() => {
-      teacherLoaded(0);
-      host.bridge.intent('refreshFinished');
-      const older = http.expectOne(`${GAME}/rooms/finished`);
+    it('ignore a press while the quizzes\' read is out, so a double press neither skips a page nor sends twice', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('quizPage', 'next');
+      host.bridge.intent('quizPage', 'next');
+      host.bridge.intent('quizPage', 'previous');
+      const only = read('quizzes', 'q2');
+      only.flush(page([quiz(7)], 'q3'));
+      expect(host.bridge.data.quizzesPage.page).toBe(2);
+      host.bridge.intent('quizPage', 'next'); // the answer landed: the next press is heard
+      read('quizzes', 'q3').flush(page([quiz(9)]));
+      expect(host.bridge.data.quizzesPage.page).toBe(3);
+      fixture.destroy();
+    }));
+
+    it('keep the page shown, say the press failed, and ask the same cursor again on the next press', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('quizPage', 'next');
+      read('quizzes', 'q2').flush('boom', { status: 500, statusText: 'Server Error' });
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_1']);
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 1, hasNext: true, busy: false, failed: true });
+      expect(host.bridge.data.error).toBeNull();
+      host.bridge.intent('quizPage', 'next');
+      expect(host.bridge.data.quizzesPage.failed).toBeFalse();
+      read('quizzes', 'q2').flush(page([quiz(7)]));
+      expect(host.bridge.data.quizzesPage.page).toBe(2);
+      // a failed Previous leaves page 2 and its next page in place
+      host.bridge.intent('quizPage', 'previous');
+      read('quizzes').flush('boom', { status: 500, statusText: 'Server Error' });
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 2, hasNext: false, busy: false, failed: true });
+      host.bridge.intent('quizPage', 'previous');
+      read('quizzes').flush(page([quiz(1)], 'q2'));
+      expect(host.bridge.data.quizzesPage.page).toBe(1);
+      fixture.destroy();
+    }));
+  });
+
+  describe('the finishedMore intent', () => {
+    it('asks the next 12 with the held cursor and appends them, until there is no cursor', fakeAsync(() => {
+      teacherLoaded();
+      expect(host.bridge.data.finishedList).toEqual({ hasMore: true, busy: false, failed: false, epoch: 1 });
+      host.bridge.intent('finishedMore');
+      expect(host.bridge.data.finishedList.busy).toBeTrue();
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1']); // the rows stay until the answer
+      read('rooms/finished', 'f2').flush(page([finishedGame(2), finishedGame(3)], 'f3'));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1', 'fgm_2', 'fgm_3']);
+      expect(host.bridge.data.finishedList).toEqual({ hasMore: true, busy: false, failed: false, epoch: 1 });
+      host.bridge.intent('finishedMore');
+      read('rooms/finished', 'f3').flush(page([finishedGame(4)], null));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1', 'fgm_2', 'fgm_3', 'fgm_4']);
+      expect(host.bridge.data.finishedList.hasMore).toBeFalse();
+      host.bridge.intent('finishedMore'); // no cursor held: nothing is asked
+      fixture.destroy();
+    }));
+
+    it('is ignored while a read is out', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('finishedMore');
+      host.bridge.intent('finishedMore');
+      const only = read('rooms/finished', 'f2');
+      only.flush(page([finishedGame(2)], 'f3'));
+      host.bridge.intent('finishedMore'); // the answer landed: heard again
+      read('rooms/finished', 'f3').flush(page([finishedGame(3)]));
+      fixture.destroy();
+    }));
+
+    it('is ignored when the first load found no more games', fakeAsync(() => {
+      teacherLoaded('q2', null);
+      host.bridge.intent('finishedMore');
+      http.expectNone(r => r.url === `${GAME}/rooms/finished`);
+      fixture.destroy();
+    }));
+
+    it('does not append a game it already holds', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('finishedMore');
+      read('rooms/finished', 'f2').flush(page([finishedGame(1), finishedGame(2)], 'f3'));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1', 'fgm_2']);
+      fixture.destroy();
+    }));
+
+    it('keeps the rows and says it failed, then asks the same cursor again', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('finishedMore');
+      read('rooms/finished', 'f2').flush('boom', { status: 500, statusText: 'Server Error' });
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1']);
+      expect(host.bridge.data.finishedList).toEqual({ hasMore: true, busy: false, failed: true, epoch: 1 });
+      expect(host.bridge.data.error).toBeNull();
+      host.bridge.intent('finishedMore');
+      expect(host.bridge.data.finishedList).toEqual({ hasMore: true, busy: true, failed: false, epoch: 1 });
+      read('rooms/finished', 'f2').flush(page([finishedGame(2)]));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1', 'fgm_2']);
+      fixture.destroy();
+    }));
+
+    it('is overtaken by refreshHome: a late answer is dropped and the first rows stand', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('finishedMore');
+      const late = read('rooms/finished', 'f2');
+      host.bridge.intent('refreshHome');
+      const quizzes = read('quizzes');
+      const first = read('rooms/finished');
+      late.flush(page([finishedGame(2)], 'f3'));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1']);
+      first.flush(page([finishedGame(5), finishedGame(1)], 'f2'));
+      quizzes.flush(page([quiz(1)]));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_5', 'fgm_1']);
+      expect(host.bridge.data.finishedList).toEqual({ hasMore: true, busy: false, failed: false, epoch: 2 });
+      fixture.destroy();
+    }));
+
+    it('is ignored while the first batch of a refresh is out, and a late refresh failure keeps the rows', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('refreshHome');
+      const quizzes = read('quizzes');
+      const first = read('rooms/finished');
+      host.bridge.intent('finishedMore'); // the cursor is about to be replaced
+      http.expectNone(r => r.url === `${GAME}/rooms/finished`);
+      first.flush('boom', { status: 500, statusText: 'Server Error' });
+      quizzes.flush(page([quiz(1)]));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1']);
+      expect(host.bridge.data.finishedList.failed).toBeFalse();
+      fixture.destroy();
+    }));
+  });
+
+  describe('the refreshHome intent', () => {
+    it('reads the first page of the quizzes and the first 12 finished games again, from wherever they were, so Home after a game lists it', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('quizPage', 'next');
+      read('quizzes', 'q2').flush(page([quiz(7)], 'q3'));
+      host.bridge.intent('finishedMore');
+      read('rooms/finished', 'f2').flush(page([finishedGame(7)], 'f3'));
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1', 'fgm_7']);
+      host.bridge.intent('refreshHome');
+      read('quizzes').flush(page([quiz(1)], 'q2'));
+      read('rooms/finished').flush(page([finishedGame(9), finishedGame(1)], 'f2'));
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_1']);
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 1, hasNext: true, busy: false, failed: false });
+      // the rows are replaced, not added to, and the list is told with a new epoch
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_9', 'fgm_1']);
+      expect(host.bridge.data.finishedList).toEqual({ hasMore: true, busy: false, failed: false, epoch: 2 });
+      // the cursor starts over: more asks the new first batch's cursor
+      host.bridge.intent('finishedMore');
+      read('rooms/finished', 'f2').flush(page([finishedGame(7)]));
+      fixture.destroy();
+    }));
+
+    it('writes only the latest read\'s answer, and drops a press\'s answer that it overtook', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('quizPage', 'next');
+      const press = read('quizzes', 'q2');
+      host.bridge.intent('refreshHome');
+      const again = read('quizzes');
+      press.flush(page([quiz(7)], 'q3'));
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_1']);
+      again.flush(page([quiz(1), quiz(2)], 'q2'));
+      http.expectOne(r => r.url === `${GAME}/rooms/finished`).flush(page([]));
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_1', 'fqz_2']);
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 1, hasNext: true, busy: false, failed: false });
+      fixture.destroy();
+    }));
+
+    it('ignores a failed read and keeps the page and the rows shown, whichever page they were', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('quizPage', 'next');
+      read('quizzes', 'q2').flush(page([quiz(7)], 'q3'));
+      host.bridge.intent('refreshHome');
+      read('quizzes').flush('boom', { status: 500, statusText: 'Server Error' });
+      read('rooms/finished').flush('boom', { status: 500, statusText: 'Server Error' });
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_7']);
+      expect(host.bridge.data.quizzesPage).toEqual({ page: 2, hasNext: true, busy: false, failed: false });
+      expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1']);
+      expect(host.bridge.data.error).toBeNull();
+      // and Next still asks the cursor of the page after the one shown
+      host.bridge.intent('quizPage', 'next');
+      read('quizzes', 'q3').flush(page([quiz(9)]));
+      fixture.destroy();
+    }));
+
+    it('drops an older read\'s answer that lands after a retry loaded the first pages', fakeAsync(() => {
+      teacherLoaded();
+      host.bridge.intent('refreshHome');
+      const olderQuizzes = read('quizzes');
+      const olderFinished = read('rooms/finished');
       host.bridge.intent('retry');
-      http.expectOne(`${GAME}/quizzes`).flush([quiz(1)]);
-      http.expectOne(`${GAME}/rooms/finished`).flush([finishedGame(1), finishedGame(2)]);
+      read('quizzes').flush(page([quiz(1), quiz(2)]));
+      read('rooms/finished').flush(page([finishedGame(1), finishedGame(2)]));
       http.expectOne(OPEN).flush({ room: null });
-      older.flush([]);
+      olderQuizzes.flush(page([]));
+      olderFinished.flush(page([]));
+      expect(host.bridge.data.quizzes.map(q => q.id)).toEqual(['fqz_1', 'fqz_2']);
       expect(host.bridge.data.finished.map(g => g.id)).toEqual(['fgm_1', 'fgm_2']);
       fixture.destroy();
     }));
 
     it('asks nothing for a student', fakeAsync(() => {
       loaded(room('usr_t'));
-      host.bridge.intent('refreshFinished');
+      host.bridge.intent('refreshHome');
       http.expectNone(`${GAME}/rooms/finished`);
       fixture.destroy();
     }));

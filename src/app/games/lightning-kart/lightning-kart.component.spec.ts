@@ -17,7 +17,8 @@ const RACES = `${GAME}/races`;
 const BOARD = `${GAME}/leaderboard`;
 const WALLET = `${GAME}/wallet`;
 const LOOK = `${GAME}/look`;
-const QUESTIONS = `${environment.apiUrl}/v1/courses/crs_1/game-questions`;
+const COUNTS = `${environment.apiUrl}/v1/courses/crs_1/game-questions/counts`;
+const NO_COUNTS = { total: 0, modules: [] };
 const DEAL_FAILED = 'The race could not start. Check your connection and press START again.';
 const RACE: FinishedRace = { scope: 'mod_a', raceId: 'rce_1', finishMs: 183456 };
 const RESULT: RaceResultResponse = {
@@ -69,7 +70,7 @@ describe('LightningKartComponent calls', () => {
     fixture = TestBed.createComponent(LightningKartComponent);
     host = fixture.componentInstance as unknown as Host;
     host.bridge = new Bridge({
-      loading: false, error: null, questions: [], modules: [], user: { id: 'usr_me', name: 'Me' }, teaches: false,
+      loading: false, error: null, counts: { total: 0, modules: [] }, modules: [], user: { id: 'usr_me', name: 'Me' }, teaches: false,
       look: { characterId: 'chr_bolt', kartId: 'krt_classic' }, balance: 0, owned: [], draws: FRESH_DRAWS,
       leaderboard: null, leaderboardError: null, save: null, debug: null, track: null,
     }, {} as never);
@@ -265,12 +266,12 @@ describe('LightningKartComponent calls', () => {
     expect(host.bridge.data.save).toEqual({ raceId: 'rce_2', state: 'saved', result: { ...RESULT, id: 'rrs_2' } });
   });
 
-  it('loads the questions and the wallet together: the game opens only when both answer, a null look is the default look', () => {
+  it('loads the question counts and the wallet together: the game opens only when both answer, a null look is the default look', () => {
     host.bridge.set({ loading: true });
     host.load();
-    const questions = http.expectOne(QUESTIONS);
+    const counts = http.expectOne(COUNTS);
     const wallet = http.expectOne(WALLET);
-    questions.flush([]);
+    counts.flush(NO_COUNTS);
     expect(host.bridge.data.loading).withContext('the wallet is still out').toBeTrue();
     wallet.flush(walletBody(85, null));
     expect(host.bridge.data.loading).toBeFalse();
@@ -278,14 +279,21 @@ describe('LightningKartComponent calls', () => {
     expect(host.bridge.data.look).toEqual(DEFAULT_APPEARANCE);
 
     host.load();
-    http.expectOne(QUESTIONS).flush([]);
+    http.expectOne(COUNTS).flush(NO_COUNTS);
     http.expectOne(WALLET).flush(walletBody(90, { characterId: 'chr_rex', kartId: 'krt_tank' }));
     expect(host.bridge.data.look).toEqual({ characterId: 'chr_rex', kartId: 'krt_tank' });
   });
 
+  it('puts the counts on the bridge, not the questions', () => {
+    host.load();
+    http.expectOne(COUNTS).flush({ total: 7, modules: [{ moduleId: 'mod_a', count: 7 }] });
+    http.expectOne(WALLET).flush(walletBody(0, null));
+    expect(host.bridge.data.counts).toEqual({ total: 7, modules: [{ moduleId: 'mod_a', count: 7 }] });
+  });
+
   it('tells the game whether the person teaches the course when the data loads', () => {
     host.load();
-    http.expectOne(QUESTIONS).flush([]);
+    http.expectOne(COUNTS).flush(NO_COUNTS);
     http.expectOne(WALLET).flush(walletBody(0, null));
     expect(host.bridge.data.teaches).toBeTrue();
   });
@@ -300,7 +308,7 @@ describe('LightningKartComponent calls', () => {
 
   it('shows the error of either first call, the server\'s text for a refusal', () => {
     host.load();
-    http.expectOne(QUESTIONS).flush([]);
+    http.expectOne(COUNTS).flush(NO_COUNTS);
     http.expectOne(WALLET).flush({ errors: [{ reason: 'You need an active enrollment in this course to race' }] }, { status: 403, statusText: 'Forbidden' });
     expect(host.bridge.data.loading).toBeFalse();
     expect(host.bridge.data.error).toBe('You need an active enrollment in this course to race');
@@ -308,7 +316,7 @@ describe('LightningKartComponent calls', () => {
     host.load(); // Retry
     expect(host.bridge.data.error).toBeNull();
     const wallet = http.expectOne(WALLET);
-    http.expectOne(QUESTIONS).flush('boom', { status: 500, statusText: 'Server Error' });
+    http.expectOne(COUNTS).flush('boom', { status: 500, statusText: 'Server Error' });
     expect(wallet.cancelled).withContext('the wallet call stops with the failed one').toBeTrue();
     expect(host.bridge.data.error).toBe('Could not load the game.');
   });
@@ -326,7 +334,7 @@ describe('LightningKartComponent calls', () => {
   it('saves a look with a PUT, puts the reply on the bridge before it resolves, and a wallet that began earlier does not undo it', async () => {
     host.bridge.set({ balance: 50 });
     host.load();
-    const questions = http.expectOne(QUESTIONS);
+    const counts = http.expectOne(COUNTS);
     const old = http.expectOne(WALLET);
 
     const look = { characterId: 'chr_rex', kartId: 'krt_tank' };
@@ -338,7 +346,7 @@ describe('LightningKartComponent calls', () => {
     await saved;
     expect(host.bridge.data.look).toEqual(look);
 
-    questions.flush([]);
+    counts.flush(NO_COUNTS);
     old.flush(walletBody(60, null)); // read before the save
     expect(host.bridge.data.balance).toBe(60);
     expect(host.bridge.data.look).toEqual(look);
@@ -482,9 +490,9 @@ describe('LightningKartComponent calls', () => {
     const drawn = host.draw('character', 10);
     const req = http.expectOne(DRAWS);
     host.load(); // a finish saved meanwhile, say: this read is served after the draw on the server
-    const questions = http.expectOne(QUESTIONS);
+    const counts = http.expectOne(COUNTS);
     const early = http.expectOne(WALLET);
-    questions.flush([]);
+    counts.flush(NO_COUNTS);
     early.flush(walletBody(790, null, { owned: [...STARTERS, 'chr_ace'] }));
     req.flush({ ...reply, gold: 1000 }); // the draw's reply, older than that wallet, lands last
     await drawn;
@@ -504,13 +512,13 @@ describe('LightningKartComponent calls', () => {
   it('does not let a wallet read begun before a draw put the old balance, owned items and draws left back', async () => {
     host.bridge.set({ balance: 1000, owned: STARTERS });
     host.load();
-    const questions = http.expectOne(QUESTIONS);
+    const counts = http.expectOne(COUNTS);
     const old = http.expectOne(WALLET);
     const drawn = host.draw('character', 10);
     http.expectOne(DRAWS).flush(reply);
     await drawn;
 
-    questions.flush([]);
+    counts.flush(NO_COUNTS);
     old.flush(walletBody(1000, { characterId: 'chr_rex', kartId: 'krt_tank' })); // read before the draw
     expect(host.bridge.data.balance).toBe(790);
     expect(host.bridge.data.owned).toContain('chr_ace');
@@ -520,7 +528,7 @@ describe('LightningKartComponent calls', () => {
 
   it('takes the wallet\'s owned items and draws left on load and on a reload', () => {
     host.load();
-    http.expectOne(QUESTIONS).flush([]);
+    http.expectOne(COUNTS).flush(NO_COUNTS);
     http.expectOne(WALLET).flush(walletBody(5, null, { owned: [...STARTERS, 'krt_sunny'], draws: { character: { untilRare: 3, untilLegendary: 40 }, kart: { untilRare: 9, untilLegendary: 89 } } }));
     expect(host.bridge.data.owned).toEqual([...STARTERS, 'krt_sunny']);
     expect(host.bridge.data.draws.character).toEqual({ untilRare: 3, untilLegendary: 40 });

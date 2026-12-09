@@ -2,7 +2,7 @@
 
 Owns: everything that decides how anything looks, as drawings a scene composes and never draws. A
 scene imports one door per drawing: `fish.ts`, `sea.ts`, `angler.ts`, `hook.ts`, `octopus.ts`,
-`jelly.ts`, `net.ts`, `ui.ts` for the widgets and `confirm.ts` for the question asked before Close room. The `-draw` and `-catalogue` files behind a door
+`jelly.ts`, `net.ts`, `ui.ts` for the widgets, `scroll-thumb.ts` for the thumb of a scrolling list and `confirm.ts` for the question asked before Close room. The `-draw` and `-catalogue` files behind a door
 are not imported by scenes. `bake.ts`, `ink.ts`, `layers.ts` and `canvas-pool.ts` are the shared
 kit. `spec-recording.ts` is imported only by specs.
 

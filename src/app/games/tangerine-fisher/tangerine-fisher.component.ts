@@ -6,10 +6,11 @@ import Phaser from 'phaser';
 import { firstValueFrom, forkJoin, fromEvent, map, Observable, timeout } from 'rxjs';
 import { AuthService, FisherService } from '../../services';
 import { accessTokenMsLeft, getAccessToken, getRefreshToken } from '../../services/token-store';
-import { FisherRanking, FisherRoom } from '../../shared/models';
+import { CursorPage, FisherFinishedGame, FisherQuizSummary, FisherRanking, FisherRoom } from '../../shared/models';
 import { apiErrorMessage } from '../../shared/utils/api-error';
+import { CursorPager } from '../../shared/utils/cursor-pager';
 import { CourseLayoutComponent } from '../../components/course/course-layout/course-layout.component';
-import { Bridge, BRIDGE_KEY, GameData } from './bridge';
+import { Bridge, BRIDGE_KEY, ColumnPage, FinishedList, GameData, NO_MORE, ONE_PAGE, PageMove } from './bridge';
 import { C } from './constants';
 import { Device, DEVICE_KEY } from './device';
 import { TokenResult } from './engine/connection';
@@ -22,6 +23,39 @@ import { SCENES, SHEET_SCENES } from './scenes/index';
 import { DEMO_KEY, SHEET_KEY } from './scenes/keys';
 import { DEMO_ROOM, demoIsHost, demoMoment, demoRoomAfterCheck, demoToken, demoUser, demoVisitDeps } from './demo';
 import { attachVisits, VisitDeps, Visits } from './visit';
+
+/** What the host keeps for the quizzes column of Home: its cursors, which read is the latest, and what the scene was last told. */
+interface ColumnState {
+  pager: CursorPager;
+  /** Counts the reads; only the latest read's answer is written. */
+  ask: number;
+  /** A read is out: page presses are ignored until it lands. */
+  out: boolean;
+  /** Puts the pager back where the shown page is, when the read that moved it fails or is overtaken. */
+  undo: (() => void) | null;
+  /** The shown page, as last answered. */
+  shown: { page: number; hasNext: boolean };
+  failed: boolean;
+}
+
+function newColumn(): ColumnState {
+  return { pager: new CursorPager(), ask: 0, out: false, undo: null, shown: { page: 1, hasNext: false }, failed: false };
+}
+
+/** What the host keeps for Home's finished games list: the rows read so far and the cursor of the next batch. */
+interface FinishedState {
+  rows: FisherFinishedGame[];
+  /** The cursor of the next batch, or null when there is none. */
+  next: string | null;
+  /** Counts the reads; only the latest read's answer is written. */
+  ask: number;
+  /** Which read is out: the first batch (a load or a return to Home) or a further one. */
+  out: 'first' | 'more' | null;
+  /** The last further read failed. */
+  failed: boolean;
+  /** Counts the times the rows were replaced, so the scene knows to go back to the top. */
+  epoch: number;
+}
 
 /**
  * The one Angular host of Tangerine Fisher: a theater band the full width of the content area,
@@ -59,9 +93,10 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
   private roomWrites = 0;
   /** Counts `refreshRoom` asks; only the latest one's answer is written. */
   private roomAsks = 0;
-  /** Counts `refreshFinished` asks and writes of `data.finished`, the same way: a retry's load overtakes an older ask. */
-  private finishedAsks = 0;
-  private finishedWrites = 0;
+  /** Home's quizzes column, read 6 rows a page. */
+  private readonly quizzes = newColumn();
+  /** Home's finished games, one list that grows by 12 rows a read. */
+  private readonly finished: FinishedState = { rows: [], next: null, ask: 0, out: null, failed: false, epoch: 0 };
   /** `?demo=rounds&moment=…`: a scripted game on a fake socket, for pictures of the rounds; no server call at all. */
   private readonly demo = demoMoment(window.location.search);
   /** The game's visits to a room: the host closes the one in hand when the page goes, before the game is destroyed. */
@@ -77,7 +112,9 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
       user: { id: user?.id ?? '', name: user?.name ?? '' },
       teaches: this.layout.isTeacher(),
       quizzes: [],
+      quizzesPage: ONE_PAGE,
       finished: [],
+      finishedList: NO_MORE,
       room: null,
     }, {
       openRoom: quizId => this.zone.run(() => this.openRoom(quizId)),
@@ -87,7 +124,9 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
     });
     this.bridge.onIntent('retry', () => this.zone.run(() => this.load()));
     this.bridge.onIntent('refreshRoom', () => this.zone.run(() => this.refreshRoom()));
-    this.bridge.onIntent('refreshFinished', () => this.zone.run(() => this.refreshFinished()));
+    this.bridge.onIntent('refreshHome', () => this.zone.run(() => this.refreshHome()));
+    this.bridge.onIntent('quizPage', move => this.zone.run(() => this.readQuizzes(move)));
+    this.bridge.onIntent('finishedMore', () => this.zone.run(() => this.readFinished('more')));
     this.bridge.onIntent('editQuizzes', () => this.zone.run(() => this.editQuizzes()));
     this.bridge.onIntent('signIn', () => this.zone.run(() => void this.router.navigate(['/login'])));
     fromEvent(document, 'visibilitychange').pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.syncPoll());
@@ -96,7 +135,7 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
     if (demo) {
       // The rounds on a scripted socket: no load, no poll, no call of any kind; Boot goes straight to the lobby.
       this.bridge = new Bridge({
-        loading: false, error: null, user: demoUser(demo), teaches: demoIsHost(demo), quizzes: [], finished: [], room: DEMO_ROOM,
+        loading: false, error: null, user: demoUser(demo), teaches: demoIsHost(demo), quizzes: [], quizzesPage: ONE_PAGE, finished: [], finishedList: NO_MORE, room: DEMO_ROOM,
       }, {
         openRoom: () => Promise.reject('Not in the demo.'),
         closeRoom: () => Promise.reject('Not in the demo.'),
@@ -177,18 +216,134 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
       .subscribe({ next: ({ room }) => { if (this.roomWrites === writes && this.roomAsks === ask) this.put({ room }); }, error: () => undefined });
   }
 
+  /** Home is shown again: a teacher's first page of the quizzes and first batch of finished games, read once more. A failed ask is ignored. */
+  private refreshHome(): void {
+    this.readQuizzes('first');
+    this.readFinished('first');
+  }
+
+  /** One page of the quizzes, 6 rows, for a teacher. */
+  private fetchQuizzes(cursor: string | null): Observable<CursorPage<FisherQuizSummary>> {
+    return this.fisher.quizPage(this.layout.courseId(), C.ui.home.pageSize, cursor);
+  }
+
+  /** One batch of the finished games, 12 rows, for a teacher. */
+  private fetchFinished(cursor: string | null): Observable<CursorPage<FisherFinishedGame>> {
+    return this.fisher.finishedPage(this.layout.courseId(), C.ui.home.finishedBatch, cursor);
+  }
+
   /**
-   * A teacher's finished games, read again: only the latest ask's answer is written, and only if nothing else wrote the
-   * list meanwhile (a retry's load). A failed ask is ignored.
+   * Reads the next, the previous or the first page of the quizzes and writes it. A press while a read is out is ignored,
+   * so a quick double press neither skips a page nor shows an old one. The first page (a return to Home) overtakes any
+   * read out: only the latest read's answer is written. A failed press leaves the page shown and says so; a failed first
+   * page is ignored. A student has no column, so nothing is asked.
    */
-  private refreshFinished(): void {
+  private readQuizzes(move: PageMove | 'first'): void {
     if (!this.layout.isTeacher()) return;
-    const ask = ++this.finishedAsks;
-    const writes = this.finishedWrites;
-    this.fisher
-      .listFinished(this.layout.courseId())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: finished => { if (this.finishedAsks === ask && this.finishedWrites === writes) this.put({ finished }); }, error: () => undefined });
+    const state = this.quizzes;
+    if (move === 'first') {
+      state.undo?.();
+      state.undo = null;
+    } else if (state.out) {
+      return;
+    } else if (move === 'next' && state.pager.hasNext()) {
+      state.pager.next();
+      state.undo = () => state.pager.previous();
+    } else if (move === 'previous' && state.pager.hasPrevious()) {
+      state.pager.previous();
+      state.undo = () => state.pager.next();
+    } else {
+      return;
+    }
+    const ask = ++state.ask;
+    state.out = true;
+    state.failed = false;
+    this.put(this.quizzesPatch());
+    this.fetchQuizzes(move === 'first' ? null : state.pager.current()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: page => { if (state.ask === ask) this.put(this.quizzesLanded(ask, page, move === 'first')); },
+      error: () => {
+        if (state.ask !== ask) return;
+        state.out = false;
+        state.undo?.();
+        state.undo = null;
+        state.failed = move !== 'first';
+        this.put(this.quizzesPatch());
+      },
+    });
+  }
+
+  /**
+   * What an answer writes: the rows and where the pager stands, or nothing when a later read overtook it. The first
+   * page starts the pager over.
+   */
+  private quizzesLanded(ask: number, page: CursorPage<FisherQuizSummary>, first: boolean): Partial<GameData> {
+    const state = this.quizzes;
+    if (state.ask !== ask) return {};
+    state.out = false;
+    state.undo = null;
+    state.failed = false;
+    if (first) state.pager.reset();
+    state.pager.loaded(page.nextCursor ?? null);
+    state.shown = { page: state.pager.page(), hasNext: state.pager.hasNext() };
+    return this.quizzesPatch(page.items);
+  }
+
+  /** The bridge's keys for the quizzes: the page state, and the rows when there are new ones. */
+  private quizzesPatch(rows?: FisherQuizSummary[]): Partial<GameData> {
+    const state = this.quizzes;
+    const view: ColumnPage = { ...state.shown, busy: state.out, failed: state.failed };
+    return { quizzesPage: view, ...(rows ? { quizzes: rows } : {}) };
+  }
+
+  /**
+   * Reads the first batch of the finished games (a return to Home) and replaces the rows, or the next batch with the held
+   * cursor and appends. `more` is ignored while any read is out or when no cursor is held. The first batch overtakes a
+   * `more` out: only the latest read's answer is written. A failed `more` keeps the rows and says so; a failed first
+   * batch is ignored. A student has no list, so nothing is asked.
+   */
+  private readFinished(kind: 'first' | 'more'): void {
+    if (!this.layout.isTeacher()) return;
+    const state = this.finished;
+    if (kind === 'more') {
+      if (state.out || state.next === null) return;
+      state.failed = false;
+    }
+    const ask = ++state.ask;
+    state.out = kind;
+    if (kind === 'more') this.put(this.finishedPatch());
+    this.fetchFinished(kind === 'first' ? null : state.next).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: page => { if (state.ask === ask) this.put(this.finishedLanded(ask, page, kind === 'first')); },
+      error: () => {
+        if (state.ask !== ask) return;
+        state.out = null;
+        state.failed = kind === 'more';
+        this.put(this.finishedPatch());
+      },
+    });
+  }
+
+  /** What an answer writes: the first batch replaces the rows, a further one adds the games not held yet; nothing when overtaken. */
+  private finishedLanded(ask: number, page: CursorPage<FisherFinishedGame>, first: boolean): Partial<GameData> {
+    const state = this.finished;
+    if (state.ask !== ask) return {};
+    state.out = null;
+    state.failed = false;
+    state.next = page.nextCursor ?? null;
+    if (first) {
+      state.rows = page.items;
+      state.epoch++;
+    } else {
+      const held = new Set(state.rows.map(g => g.id));
+      state.rows = [...state.rows, ...page.items.filter(g => !held.has(g.id))];
+    }
+    return this.finishedPatch(true);
+  }
+
+  /** The bridge's keys for the finished games: their list state, and the rows when they changed. */
+  private finishedPatch(rows = false): Partial<GameData> {
+    const state = this.finished;
+    const list: FinishedList = { hasMore: state.next !== null, busy: state.out === 'more', failed: state.failed, epoch: state.epoch };
+    return { finishedList: list, ...(rows ? { finished: state.rows } : {}) };
   }
 
   /** Leaves the game for the course's quiz page. */
@@ -197,19 +352,33 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * The first load: a teacher's quizzes, the course's finished games and the open room; a
-   * student's open room alone. A failure shows Boot's error with Retry.
+   * The first load: a teacher's first page of quizzes and of finished games and the open room; a student's open room
+   * alone. A failure shows Boot's error with Retry. It overtakes any column read out.
    */
   private load(): void {
     this.put({ loading: true, error: null });
     const courseId = this.layout.courseId();
     const teaches = this.layout.isTeacher();
     const room = this.fisher.openRoomOf(courseId).pipe(map(open => open.room));
-    const loaded: Observable<Pick<GameData, 'quizzes' | 'finished' | 'room'>> = teaches
-      ? forkJoin({ quizzes: this.fisher.listQuizzes(courseId), finished: this.fisher.listFinished(courseId), room })
-      : room.pipe(map(room => ({ quizzes: [], finished: [], room })));
+    const quizzes = this.quizzes;
+    quizzes.undo?.();
+    quizzes.undo = null;
+    quizzes.out = false;
+    const quizzesAsk = ++quizzes.ask;
+    const finished = this.finished;
+    finished.out = null;
+    const finishedAsk = ++finished.ask;
+    const loaded: Observable<{ room: FisherRoom | null; quizzes?: CursorPage<FisherQuizSummary>; finished?: CursorPage<FisherFinishedGame> }> = teaches
+      ? forkJoin({ quizzes: this.fetchQuizzes(null), finished: this.fetchFinished(null), room })
+      : room.pipe(map(room => ({ room })));
     loaded.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: data => this.put({ loading: false, teaches, ...data }),
+      next: data => this.put({
+        loading: false,
+        teaches,
+        room: data.room,
+        ...(data.quizzes ? this.quizzesLanded(quizzesAsk, data.quizzes, true) : {}),
+        ...(data.finished ? this.finishedLanded(finishedAsk, data.finished, true) : {}),
+      }),
       error: err => this.put({ loading: false, error: apiErrorMessage(err, 'Could not load the game.') }),
     });
   }
@@ -217,7 +386,6 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
   /** Puts `patch` on the bridge, then starts or stops the poll to match. */
   private put(patch: Partial<GameData>): void {
     if ('room' in patch) this.roomWrites++;
-    if ('finished' in patch) this.finishedWrites++;
     this.bridge.set(patch);
     this.syncPoll();
   }

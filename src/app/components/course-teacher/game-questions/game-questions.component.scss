@@ -19,6 +19,7 @@
 .select-box-container--compact { height: 36px; min-width: 200px }
 
 .question-list { list-style: none; margin: 0; padding: 0 }
+.game-questions__more { margin-top: 16px }
 .question-list__item {
   display: flex; align-items: flex-start; gap: var(--spacing-xs);
   border-bottom: 1px solid var(--neutral-color-2);

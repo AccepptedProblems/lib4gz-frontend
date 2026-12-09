@@ -20,6 +20,9 @@
 .quiz-list__name { color: var(--text-primary-color); overflow-wrap: anywhere }
 .quiz-list__meta { color: var(--text-secondary-color) }
 
+.pager { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm) }
+.pager__buttons { display: flex; gap: var(--spacing-sm) }
+
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; min-height: 36px; padding: 0; flex-shrink: 0;

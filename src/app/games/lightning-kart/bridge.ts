@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { LeaderboardResponse, RaceAppearance, RaceDrawRequest, RaceDrawResult, RaceDrawsLeft, RaceQuestionResponse, RaceResultResponse } from '../../shared/models';
+import { LeaderboardResponse, RaceAppearance, RaceDrawRequest, RaceDrawResult, RaceDrawsLeft, GameQuestionCounts, RaceResultResponse } from '../../shared/models';
 
 /**
  * The one seam between Angular and the game. The host owns a Bridge, puts data on it, listens
@@ -56,8 +56,8 @@ export interface GameData {
   loading: boolean;
   /** The first load failed; the text is for people. Boot shows it with Retry. */
   error: string | null;
-  /** The bank, for Scope's counts only: a student's carry no options and no key. */
-  questions: RaceQuestionResponse[];
+  /** How many questions the bank holds, the course and each module: Scope's numbers. A module with none may be absent. */
+  counts: GameQuestionCounts;
   modules: GameModule[];
   user: { id: string; name: string };
   /** True when the person teaches this course: Scope offers a teacher "ADD QUESTIONS" on a row short of a race. */

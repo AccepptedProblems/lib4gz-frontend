@@ -245,6 +245,8 @@ export const C = {
       dangerHover: 0xdd4b4b,
       /** The navy of the icon buttons' plates. */
       navy: 0x0e2a47,
+      /** The ink of a disabled icon button's chevron. */
+      disabledInk: 0x7d93a8,
     },
     // `family` is the name the FontFace is registered under (public/fonts/); `stack` is what the canvas uses.
     font: { family: 'Oswald', stack: 'Oswald, "Arial Narrow", sans-serif', title: 64, heading: 36, body: 28, small: 22, button: 28 },
@@ -259,9 +261,34 @@ export const C = {
     row: { h: 72, gap: 8, radius: 14 },
     home: {
       titleY: 64,
-      /** At most this many quizzes and finished games are listed. */
-      maxQuizzes: 6,
-      maxFinished: 6,
+      /** Rows a page of the quizzes holds, and what the host asks the server for. */
+      pageSize: 6,
+      /** Finished games the host asks for at a time: the first batch and each further one. Six fit the panel. */
+      finishedBatch: 12,
+      /** The finished list's view under the heading: its top below the column's top, and its height (six rows fit). */
+      listTop: 70,
+      listH: 480,
+      /** The list asks for more when the view is within this many stage units of its end (one row and its gap). */
+      moreWithin: 80,
+      /** A press that moves more than this many stage units is a drag, not a tap. */
+      dragPx: 10,
+      /** The scroll thumb: its width, and its distance from the panel's right edge. */
+      thumbW: 6,
+      thumbInset: 9,
+      /** The thumb's least height and its opacity. */
+      thumbMinH: 36,
+      thumbAlpha: 0.6,
+      /** The "Loading…" or "Could not load more." line ending the finished list: its height, and its centre's drop below the last row. */
+      footerH: 48,
+      footerGap: 12,
+      /** A wheel in lines (deltaMode 1) moves this many stage units a line. */
+      wheelLine: 40,
+      /** The quizzes' Previous and Next icon buttons on the heading line: side, and the distance from the column's right edge to the Next one's centre and between the two. */
+      chevron: 52,
+      chevronRight: 46,
+      chevronGap: 60,
+      /** The pager's "Could not load that page": the gap between its right end and the left chevron's edge. */
+      pagerFailGap: 14,
       /** Two cream columns side by side: x of each panel and its width; the rows sit `rowInset` inside. */
       leftX: 40,
       rightX: 820,

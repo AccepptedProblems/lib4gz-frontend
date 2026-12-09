@@ -6,7 +6,7 @@ import { button, setupStage, wrapText } from './widgets';
 
 const UI = C.ui;
 
-/** "Loading…" until the host has the questions and modules; an error shows with Retry; then Home. */
+/** "Loading…" until the host has the question counts and modules; an error shows with Retry; then Home. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super(SCENE.boot);

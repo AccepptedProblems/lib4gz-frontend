@@ -35,16 +35,21 @@ describe('ManageLayoutComponent sidebar', () => {
   });
 
   /** Opens `url` and answers the layout's two loads; returns the labels of the sidebar rows, active one marked. */
-  async function rows(url: string): Promise<{ all: string[]; active: string[] }> {
+  async function rows(url: string, pendingEnrollmentCount?: number): Promise<{ all: string[]; active: string[]; badge: string | null }> {
     const done = harness.navigateByUrl(url);
     await new Promise(r => setTimeout(r));
     const http = TestBed.inject(HttpTestingController);
-    http.match(req => req.url.endsWith('/courses/crs_1') && req.method === 'GET').forEach(r => r.flush({ id: 'crs_1', title: 'Course' }));
-    http.match(req => req.url.includes('/enrollments')).forEach(r => r.flush([]));
+    http.match(req => req.url.endsWith('/courses/crs_1') && req.method === 'GET').forEach(r => {
+      expect(r.request.params.get('expand')).toBe('pendingCount');
+      r.flush({ id: 'crs_1', title: 'Course', pendingEnrollmentCount });
+    });
+    http.expectNone(req => req.url.includes('/enrollments'));
     await done;
     harness.detectChanges();
     const items = Array.from<HTMLElement>(harness.routeNativeElement!.closest('body')!.querySelectorAll('.nav-item'));
+    const enrollmentRow = items.find(i => i.querySelector('.nav-item__label')!.textContent!.trim() === 'Enrollment')!;
     return {
+      badge: enrollmentRow.querySelector('.nav-item__badge')?.textContent?.trim() ?? null,
       all: items.map(i => i.querySelector('.nav-item__label')!.textContent!.trim()),
       active: items.filter(i => i.getAttribute('aria-current') === 'page').map(i => i.querySelector('.nav-item__label')!.textContent!.trim()),
     };
@@ -64,5 +69,35 @@ describe('ManageLayoutComponent sidebar', () => {
   it('leaves Game Questions and Course Material as the only active row on their own pages', async () => {
     expect((await rows('/course/crs_1/manage/game-questions')).active).toEqual(['Game Questions']);
     expect((await rows('/course/crs_1/manage/material')).active).toEqual(['Course Material']);
+  });
+
+  it('asks for the course with the pending count, and shows its number on the Enrollment row', async () => {
+    const r = await rows('/course/crs_1/manage/material', 4);
+    expect(r.badge).toBe('4');
+  });
+
+  it('shows no badge at zero or when the number is unknown', async () => {
+    expect((await rows('/course/crs_1/manage/material', 0)).badge).toBeNull();
+    expect((await rows('/course/crs_1/manage/game-questions')).badge).toBeNull();
+  });
+
+  it('keeps the badge when a course edit saves', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const done = harness.navigateByUrl('/course/crs_1/manage/material', ManageLayoutComponent);
+    await new Promise(r => setTimeout(r));
+    http.match(req => req.url.endsWith('/courses/crs_1') && req.method === 'GET')
+      .forEach(r => r.flush({ id: 'crs_1', title: 'Course', pendingEnrollmentCount: 3 }));
+    const layout = await done;
+    layout.startEditCourse();
+    layout.editCourseTitle.set('Renamed');
+    layout.saveEditCourse();
+    // the update's answer carries no pendingEnrollmentCount
+    http.expectOne(req => req.url.endsWith('/courses/crs_1') && req.method === 'PATCH')
+      .flush({ id: 'crs_1', title: 'Renamed' });
+    harness.detectChanges();
+    const items = Array.from<HTMLElement>(harness.routeNativeElement!.closest('body')!.querySelectorAll('.nav-item'));
+    const row = items.find(i => i.querySelector('.nav-item__label')!.textContent!.trim() === 'Enrollment')!;
+    expect(layout.course()!.title).toBe('Renamed');
+    expect(row.querySelector('.nav-item__badge')?.textContent?.trim()).toBe('3');
   });
 });

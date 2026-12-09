@@ -31,8 +31,11 @@ export class CourseService {
     );
   }
 
-  get(id: string): Observable<CourseResponse> {
-    return this.http.get<CourseResponse>(`${this.baseUrl}/${id}`);
+  /** Never cached. `expand: 'pendingCount'` adds `pendingEnrollmentCount` for a teacher of the course. */
+  get(id: string, expand?: 'pendingCount'): Observable<CourseResponse> {
+    let params = new HttpParams();
+    if (expand) params = params.set('expand', expand);
+    return this.http.get<CourseResponse>(`${this.baseUrl}/${id}`, { params });
   }
 
   update(id: string, request: UpdateCourseRequest): Observable<CourseResponse> {

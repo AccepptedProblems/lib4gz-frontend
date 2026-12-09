@@ -48,6 +48,16 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
 - `roleGuard` always returns true. Gate the UI with `AuthService.hasRole`; only the server
   enforces roles.
 
+## Paged lists
+
+- A paged call returns `CursorPage<T>` (`{ items, nextCursor }`) and always sends `limit`.
+  `cursor` is left out for the first page. The cursor is opaque: never read or build one.
+- Empty, null and blank options (`cursor`, `status`, `q`, `moduleId`) are left off the wire.
+- `shared/utils/cursor-pager.ts` keeps the cursor of each page visited; going back asks the
+  server again with the remembered cursor. It holds no rows.
+- `CourseService.get(id, 'pendingCount')` is never cached and adds `pendingEnrollmentCount`
+  for a teacher of the course.
+
 ## Client cache (`course-cache.service.ts`)
 
 - Cached reads: the syllabus always; a lesson, a summary, a lesson's exercise list and a
@@ -80,6 +90,6 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
 
 Specs: `auth.service.spec.ts`, `course-cache.service.spec.ts`,
 `registration-flow.service.spec.ts`, `race.service.spec.ts` (the race calls' method, path and
-body, the bank's four calls (list, add, change one, delete one), the draw call and the wallet's
+body, the bank's calls (the page and counts reads, add, change one, delete one), the draw call and the wallet's
 owned items and draws left), `fisher.service.spec.ts` (every Tangerine Fisher call's method, path and
-body). The other services have none.
+body), `enrollment.service.spec.ts` (the paged read only). The other services have none.

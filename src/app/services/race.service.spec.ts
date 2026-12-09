@@ -49,15 +49,6 @@ describe('RaceService', () => {
     const board = http.expectOne(r => r.url === BOARD);
     expect(board.request.params.get('moduleId')).toBe('mod_a');
     board.flush({ rows: [], mine: null });
-    service.listQuestions('crs_1').subscribe();
-    http.expectOne(BANK).flush([]);
-  });
-
-  it('reads the bank with a GET', () => {
-    service.listQuestions('crs_1').subscribe();
-    const req = http.expectOne(BANK);
-    expect(req.request.method).toBe('GET');
-    req.flush([]);
   });
 
   it('adds questions with a POST of the module and the questions', () => {
@@ -120,5 +111,39 @@ describe('RaceService', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual(look);
     req.flush(look);
+  });
+
+  it('pages the bank with a limit only on the first page', () => {
+    let got: unknown;
+    service.questionPage('crs_1', { limit: 50 }).subscribe(r => got = r);
+    const req = http.expectOne(r => r.url === BANK);
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('limit')).toBe('50');
+    expect(req.request.params.has('cursor')).toBeFalse();
+    expect(req.request.params.has('moduleId')).toBeFalse();
+    req.flush({ items: [], nextCursor: 'c2' });
+    expect(got).toEqual({ items: [], nextCursor: 'c2' });
+  });
+
+  it('pages the bank with a cursor and a module, leaving out empty ones', () => {
+    service.questionPage('crs_1', { limit: 50, cursor: 'c2', moduleId: 'mod_a' }).subscribe();
+    const req = http.expectOne(r => r.url === BANK);
+    expect(req.request.params.get('cursor')).toBe('c2');
+    expect(req.request.params.get('moduleId')).toBe('mod_a');
+    req.flush({ items: [], nextCursor: null });
+    service.questionPage('crs_1', { limit: 50, cursor: null, moduleId: null }).subscribe();
+    const req2 = http.expectOne(r => r.url === BANK);
+    expect(req2.request.params.has('cursor')).toBeFalse();
+    expect(req2.request.params.has('moduleId')).toBeFalse();
+    req2.flush({ items: [], nextCursor: null });
+  });
+
+  it('reads the question counts with a GET', () => {
+    let got: unknown;
+    service.questionCounts('crs_1').subscribe(r => got = r);
+    const req = http.expectOne(`${BANK}/counts`);
+    expect(req.request.method).toBe('GET');
+    req.flush({ total: 3, modules: [{ moduleId: 'mod_a', count: 3 }] });
+    expect(got).toEqual({ total: 3, modules: [{ moduleId: 'mod_a', count: 3 }] });
   });
 });

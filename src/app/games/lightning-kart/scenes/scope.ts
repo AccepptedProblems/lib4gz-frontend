@@ -46,11 +46,11 @@ export class ScopeScene extends Phaser.Scene {
   /** Every scope with its bank's count, the whole course first; the server decides every answer. */
   choices(): ScopeChoice[] {
     const bridge = bridgeOf(this);
-    const { questions, modules } = bridge.data;
+    const { counts, modules } = bridge.data;
     const checker = serverChecker(bridge.calls);
     return [
-      { scope: 'course', name: 'Whole course', count: questions.length, checker },
-      ...modules.map(m => ({ scope: m.id, name: m.title, count: questions.filter(q => q.moduleId === m.id).length, checker })),
+      { scope: 'course', name: 'Whole course', count: counts.total, checker },
+      ...modules.map(m => ({ scope: m.id, name: m.title, count: counts.modules.find(c => c.moduleId === m.id)?.count ?? 0, checker })),
     ];
   }
 

@@ -1,14 +1,18 @@
-import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
+import { Component, inject, signal, OnInit, DestroyRef } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, of } from 'rxjs';
+import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
 import {
+  CourseService,
   EnrollmentService,
 } from '../../../../services';
 import {
   EnrollmentResponse,
   EnrollmentStatus,
   EnrollmentRole,
+  CursorPage,
 } from '../../../../shared/models';
 import {
   ButtonComponent,
@@ -20,6 +24,7 @@ import {
 } from '../../../../shared/components';
 import { ToastService } from '../../../../shared/components/toast/toast.component';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
+import { CursorPager } from '../../../../shared/utils/cursor-pager';
 
 @Component({
   selector: 'app-enrollment-management',
@@ -38,25 +43,44 @@ import { apiErrorMessage } from '../../../../shared/utils/api-error';
 export class EnrollmentManagementComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly courseService = inject(CourseService);
   private readonly enrollmentService = inject(EnrollmentService);
   private readonly toast = inject(ToastService);
 
-  readonly Math = Math;
   readonly EnrollmentStatus = EnrollmentStatus;
   readonly EnrollmentRole = EnrollmentRole;
 
   // Self-loading
   courseId = signal('');
   enrollments = signal<EnrollmentResponse[]>([]);
+  /** True until the first answer (or failure) arrives; later reads keep the screen and set `refreshing`. */
   loading = signal(true);
-  /** The first load's failure, in words for the teacher; empty while all is well. */
+  refreshing = signal(false);
+  /** The last read's failure, in words for the teacher; empty while all is well. */
   loadError = signal('');
+  /** Why Next or Previous failed: the rows of the page still shown stay, with the pager usable. */
+  pageError = signal('');
 
   // Filter / pagination state
+  /** What the box shows right now; the server hears `query` 300 ms after the last keystroke. */
   search = signal('');
+  private query = signal('');
   statusFilter = signal<string>('All');
-  page = signal(1);
+  pageNumber = signal(1);
+  hasNext = signal(false);
+  hasPrevious = signal(false);
+  /** Waiting requests, from the course read; null while unknown. */
+  pendingCount = signal<number | null>(null);
   readonly pageSize = 20;
+
+  private readonly pager = new CursorPager();
+  private readonly load$ = new Subject<void>();
+  private readonly count$ = new Subject<void>();
+  private readonly search$ = new Subject<string>();
+  /** Puts the pager back on the shown page when the read that moved it fails. */
+  private undo: (() => void) | null = null;
+  /** The next cursor the shown page came with; Previous's undo puts it back. */
+  private shownNext: string | null = null;
 
   // Delete dialog
   deleteDialogOpen = signal(false);
@@ -70,87 +94,138 @@ export class EnrollmentManagementComponent implements OnInit {
   roleChangeTarget = signal<EnrollmentRole>(EnrollmentRole.LEARNER);
   changingRole = signal(false);
 
-  // Computed
-  pendingRequestCount = computed(() => {
-    return this.enrollments().filter(e => e.status === EnrollmentStatus.PENDING).length;
-  });
-
-  filteredEnrollments = computed(() => {
-    let list = this.enrollments();
-    const searchTerm = this.search().toLowerCase().trim();
-    const status = this.statusFilter();
-
-    if (searchTerm) {
-      list = list.filter(e =>
-        e.user.name.toLowerCase().includes(searchTerm) ||
-        e.user.email.toLowerCase().includes(searchTerm)
-      );
-    }
-    if (status !== 'All') {
-      list = list.filter(e => e.status === status);
-    }
-    return [...list].sort((a, b) => {
-      const aPending = a.status === EnrollmentStatus.PENDING ? 0 : 1;
-      const bPending = b.status === EnrollmentStatus.PENDING ? 0 : 1;
-      return aPending - bPending;
-    });
-  });
-
-  paginatedEnrollments = computed(() => {
-    const all = this.filteredEnrollments();
-    const start = (this.page() - 1) * this.pageSize;
-    return all.slice(start, start + this.pageSize);
-  });
-
-  totalPages = computed(() => Math.ceil(this.filteredEnrollments().length / this.pageSize) || 1);
-
   ngOnInit(): void {
+    // switchMap drops the answer of an older search, tag or page when a newer read has started.
+    this.load$.pipe(
+      switchMap(() => {
+        const status = this.statusFilter();
+        return this.enrollmentService.page(this.courseId(), {
+          limit: this.pageSize,
+          cursor: this.pager.current(),
+          status: status === 'All' ? null : [status as EnrollmentStatus],
+          q: this.query(),
+        }).pipe(
+          map(page => ({ page }) as { page?: CursorPage<EnrollmentResponse>; error?: unknown }),
+          catchError(error => of({ error } as { page?: CursorPage<EnrollmentResponse>; error?: unknown })),
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(result => {
+      this.loading.set(false);
+      this.refreshing.set(false);
+      if (!result.page) {
+        if (this.undo) {
+          this.undo();
+          this.undo = null;
+          this.syncPager();
+          this.pageError.set(apiErrorMessage(result.error, 'Could not load that page. Please try again.'));
+          return;
+        }
+        this.loadError.set(apiErrorMessage(result.error, 'Failed to load the enrollments. Please try again.'));
+        return;
+      }
+      this.undo = null;
+      if (result.page.items.length === 0 && this.pager.page() > 1) {
+        this.pager.previous();
+        this.read();
+        return;
+      }
+      this.loadError.set('');
+      this.shownNext = result.page.nextCursor ?? null;
+      this.pager.loaded(this.shownNext);
+      this.enrollments.set(result.page.items);
+      this.syncPager();
+    });
+
+    this.count$.pipe(
+      switchMap(() => this.courseService.get(this.courseId(), 'pendingCount').pipe(catchError(() => EMPTY))),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(course => this.pendingCount.set(course.pendingEnrollmentCount ?? null));
+
+    this.search$.pipe(
+      debounceTime(300),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(q => {
+      if (q.trim() === this.query().trim()) return;
+      this.query.set(q);
+      this.pager.reset();
+      this.read();
+    });
+
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const id = params.get('id');
       if (id && id !== this.courseId()) {
         this.courseId.set(id);
-        this.loadEnrollments(id);
+        this.loading.set(true);
+        this.pager.reset();
+        this.read();
+        this.count$.next();
       }
     });
   }
 
-  private loadEnrollments(courseId: string): void {
-    this.loading.set(true);
+  private read(): void {
+    this.refreshing.set(true);
     this.loadError.set('');
-    this.enrollmentService.listByCourse(courseId).subscribe({
-      next: enrollments => {
-        this.enrollments.set(enrollments);
-        this.loading.set(false);
-      },
-      error: err => {
-        this.loadError.set(apiErrorMessage(err, 'Failed to load the enrollments. Please try again.'));
-        this.loading.set(false);
-      },
-    });
+    this.pageError.set('');
+    this.undo = null;
+    this.load$.next();
+  }
+
+  private syncPager(): void {
+    this.pageNumber.set(this.pager.page());
+    this.hasNext.set(this.pager.hasNext());
+    this.hasPrevious.set(this.pager.hasPrevious());
   }
 
   retryLoad(): void {
-    this.loadEnrollments(this.courseId());
+    this.read();
   }
 
-  // ── Filter actions ─────────────────────────────────────────────────
+  // ── Filter and page actions ────────────────────────────────────────
   onSearchChange(event: Event): void {
-    this.search.set((event.target as HTMLInputElement).value);
-    this.page.set(1);
+    const value = (event.target as HTMLInputElement).value;
+    this.search.set(value);
+    this.search$.next(value);
   }
 
   onChipFilter(value: string): void {
+    if (value === this.statusFilter()) return;
     this.statusFilter.set(value);
-    this.page.set(1);
+    this.pager.reset();
+    this.read();
+  }
+
+  nextPage(): void {
+    if (this.refreshing() || !this.pager.hasNext()) return;
+    this.pager.next();
+    this.syncPager();
+    this.read();
+    this.undo = () => this.pager.previous();
+  }
+
+  previousPage(): void {
+    if (this.refreshing() || !this.pager.hasPrevious()) return;
+    this.pager.previous();
+    this.syncPager();
+    this.read();
+    this.undo = () => {
+      this.pager.next();
+      this.pager.loaded(this.shownNext);
+    };
+  }
+
+  /** Reads the shown page again; `count` also reads the waiting number again. */
+  private refresh(count: boolean): void {
+    this.read();
+    if (count) this.count$.next();
   }
 
   // ── Enrollment actions ─────────────────────────────────────────────
   approveEnrollment(enrollment: EnrollmentResponse): void {
     this.enrollmentService.approve(enrollment.id).subscribe({
-      next: updated => {
-        this.enrollments.update(list =>
-          list.map(e => e.id === updated.id ? updated : e)
-        );
+      next: () => {
+        this.refresh(true);
         this.toast.success('Enrollment approved');
       },
       error: () => this.toast.error('Failed to approve enrollment'),
@@ -159,10 +234,8 @@ export class EnrollmentManagementComponent implements OnInit {
 
   rejectEnrollment(enrollment: EnrollmentResponse): void {
     this.enrollmentService.reject(enrollment.id).subscribe({
-      next: updated => {
-        this.enrollments.update(list =>
-          list.map(e => e.id === updated.id ? updated : e)
-        );
+      next: () => {
+        this.refresh(true);
         this.toast.success('Enrollment rejected');
       },
       error: () => this.toast.error('Failed to reject enrollment'),
@@ -186,12 +259,10 @@ export class EnrollmentManagementComponent implements OnInit {
     if (!enrollment) return;
     this.changingRole.set(true);
     this.enrollmentService.update(enrollment.id, { role: this.roleChangeTarget() }).subscribe({
-      next: updated => {
+      next: () => {
         this.roleDialogOpen.set(false);
         this.changingRole.set(false);
-        this.enrollments.update(list =>
-          list.map(e => e.id === updated.id ? updated : e)
-        );
+        this.refresh(false);
         this.toast.success(`Role changed to ${this.roleChangeTarget()}`);
       },
       error: () => {
@@ -219,7 +290,7 @@ export class EnrollmentManagementComponent implements OnInit {
       next: () => {
         this.deleteDialogOpen.set(false);
         this.deleting.set(false);
-        this.enrollments.update(list => list.filter(e => e.id !== id));
+        this.refresh(true);
         this.toast.success('Enrollment removed');
       },
       error: () => {

@@ -29,8 +29,8 @@ What the product does: `../docs/README.md`. Contract with the backend: `../CLAUD
 - Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the auth and
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
   the profile screen, the course's Games page, the exercise editor's Fast Create sheet, the course material
-  screen's reorder and delete dialogs and its failed first load, the failed first load of the
-  enrolment screen, the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
+  screen's reorder and delete dialogs and its failed first load, the enrolment screen's paging and
+  failed first load, the cursor pager, the enrollment service's paged read, the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
   the game host's calls, Tangerine Fisher's service, host calls, home, lobby, round and ranking screens (Phaser on the Canvas renderer), the race track geometry, the race engine, the mode 7 view and the
   race scene (WebGL launcher only), the game's scene flow (Phaser on the Canvas renderer), every
   character and kart drawing, Tangerine Fisher's drawings and its contact sheet switch. The rest of
@@ -52,6 +52,12 @@ What the product does: `../docs/README.md`. Contract with the backend: `../CLAUD
   quiz with a paste typed in the centre box, so its Add and Clear show),
   `empty-fast` (the same after pressing the list's Fast Create), `title-failed` (a refused rename with its Retry) and
   `notice` (a refused delete: its sentence on the page with Dismiss).
+- `node scripts/fisher-home.mjs <folder> [first|second]`, after `npm run build`, saves pictures of Tangerine Fisher's
+  home as a teacher sees it the same way, each moment at 1600 by 900 and at a phone's 800 by 450 held sideways: `first`
+  (the quizzes on page 1 with the chevron pager, and the finished games list at its top: 12 loaded, 6 in view, the scroll
+  thumb showing) and `second` (after pressing the quizzes' Next chevron, and after scrolling the finished list to its end
+  with wheel events through the DevTools Protocol, so the next batch has loaded). It waits for the fixtures to
+  answer the paged requests plus a short settle time, and fails on any `/api/` call it has no fixture for.
 
 ## Deploy
 

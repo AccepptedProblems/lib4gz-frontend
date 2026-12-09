@@ -9,7 +9,6 @@ import {
   CourseService,
   ModuleService,
   LessonService,
-  EnrollmentService,
   ExerciseService,
   SubmissionService,
 } from '../../../services';
@@ -18,8 +17,6 @@ import {
   ModuleResponse,
   LessonResponse,
   ExerciseResponse,
-  EnrollmentResponse,
-  EnrollmentStatus,
   SubmissionResponse,
   SubmissionStatus,
 } from '../../../shared/models';
@@ -89,7 +86,6 @@ export class CourseManagementComponent implements OnInit {
   private readonly courseService = inject(CourseService);
   private readonly moduleService = inject(ModuleService);
   private readonly lessonService = inject(LessonService);
-  private readonly enrollmentService = inject(EnrollmentService);
   private readonly exerciseService = inject(ExerciseService);
   private readonly submissionService = inject(SubmissionService);
   private readonly toast = inject(ToastService);
@@ -107,7 +103,6 @@ export class CourseManagementComponent implements OnInit {
   // Data
   course = signal<CourseResponse | null>(null);
   modulesWithLessons = signal<ModuleWithLessons[]>([]);
-  enrollments = signal<EnrollmentResponse[]>([]);
   submissions = signal<SubmissionWithExercise[]>([]);
   submissionsLoaded = signal(false);
   submissionsLoading = signal(false);
@@ -158,7 +153,7 @@ export class CourseManagementComponent implements OnInit {
 
   // Computed: pending enrollment count for badge
   pendingEnrollmentCount = computed(() =>
-    this.enrollments().filter(e => e.status === EnrollmentStatus.PENDING).length
+    this.course()?.pendingEnrollmentCount ?? 0
   );
 
   // Computed: sidebar nav items
@@ -516,17 +511,6 @@ export class CourseManagementComponent implements OnInit {
     this.toast.error(msg);
   }
 
-  // ── Enrollment events (from child) ──────────────────────────────
-  onEnrollmentUpdated(updated: EnrollmentResponse): void {
-    this.enrollments.update(list =>
-      list.map(e => e.id === updated.id ? updated : e)
-    );
-  }
-
-  onEnrollmentRemoved(enrollmentId: string): void {
-    this.enrollments.update(list => list.filter(e => e.id !== enrollmentId));
-  }
-
   // ── Submission filters ───────────────────────────────────────────
   setSubmissionExerciseFilter(event: Event): void {
     this.submissionExerciseFilter.set((event.target as HTMLSelectElement).value);
@@ -565,13 +549,11 @@ export class CourseManagementComponent implements OnInit {
     this.errorMessage.set('');
 
     forkJoin({
-      course: this.courseService.get(courseId),
+      course: this.courseService.get(courseId, 'pendingCount'),
       modules: this.moduleService.listByCourse(courseId),
-      enrollments: this.enrollmentService.listByCourse(courseId).pipe(catchError(() => of([]))),
     }).subscribe({
-      next: ({ course, modules, enrollments }) => {
+      next: ({ course, modules }) => {
         this.course.set(course);
-        this.enrollments.set(enrollments);
 
         const sorted = [...modules].sort((a, b) => a.orderIndex - b.orderIndex);
         const modulesWithLessons: ModuleWithLessons[] = sorted.map((m, i) => ({

@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, forkJoin, tap } from 'rxjs';
 import { FisherService, ModuleService, RaceService } from '../../../services';
-import { FisherQuestionKind, ModuleResponse, RaceQuestionResponse } from '../../../shared/models';
+import { FisherQuestionKind, GameQuestionCounts, ModuleResponse, RaceQuestionResponse } from '../../../shared/models';
 import { ButtonComponent, DialogComponent, SideSheetComponent, SkeletonComponent } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { CHOICE_OPTIONS, MAX_QUESTIONS, titleFault } from './fisher-quiz-limits';
@@ -22,6 +22,9 @@ import { readQuizPaste } from './fisher-quiz-paste';
 
 type ScreenState = 'loading' | 'loaded' | 'error';
 type PickerState = 'loading' | 'loaded' | 'error';
+
+/** How many bank questions the picker asks for at a time. */
+const BANK_PAGE_SIZE = 20;
 
 /** The quiet time after the last change to a question before it is sent. */
 export const SAVE_DELAY_MS = 800;
@@ -173,16 +176,25 @@ export class FisherQuizEditorComponent implements OnInit {
   pickerError = signal('');
   copying = signal(false);
   modules = signal<ModuleResponse[]>([]);
+  /** The open module's questions loaded so far. */
   bank = signal<RaceQuestionResponse[]>([]);
-  /** Ticked bank ids, in the order they were ticked: the order the copies are placed in. */
+  bankCounts = signal<GameQuestionCounts>({ total: 0, modules: [] });
+  bankModuleId = signal('');
+  bankNextCursor = signal<string | null>(null);
+  bankState = signal<PickerState>('loaded');
+  bankLoadingMore = signal(false);
+  /** Ticked bank ids from every module, in the order they were ticked: the order the copies are placed in. */
   picked = signal<string[]>([]);
   /** Counts the picker's openings: a copy's answer acts on the sheet only while the one it was sent from is open. */
   private pickerSession = 0;
+  /** Each read of the bank's modules and counts, and each read of a module's pages, takes a number; an older answer is dropped. */
+  private bankToken = 0;
+  private pageToken = 0;
   placesLeft = computed(() => Math.max(0, MAX_QUESTIONS - this.entries().length));
-  /** The bank by module, in the modules' order; a module with no questions is left out. */
-  groups = computed(() => this.modules()
-    .map(m => ({ module: m, questions: this.bank().filter(q => q.moduleId === m.id) }))
-    .filter(g => g.questions.length > 0));
+  /** One choice per module with how many questions it holds. */
+  bankChoices = computed(() => this.modules().map(m => ({
+    id: m.id, label: `${m.title} · ${this.bankCounts().modules.find(c => c.moduleId === m.id)?.count ?? 0}`,
+  })));
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -764,23 +776,88 @@ export class FisherQuizEditorComponent implements OnInit {
     this.loadBank();
   }
 
-  loadBank(): void {
+  /** Reads the modules and the counts, then the first page of the open module (kept when `keep`, else the first module that has questions). */
+  loadBank(keep = false): void {
+    const token = ++this.bankToken;
+    this.pageToken++;
     this.pickerState.set('loading');
     this.pickerLoadError.set('');
     forkJoin({
       modules: this.moduleService.listByCourse(this.courseId()),
-      questions: this.raceService.listQuestions(this.courseId()),
+      counts: this.raceService.questionCounts(this.courseId()),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ modules, questions }) => {
+      next: ({ modules, counts }) => {
+        if (token !== this.bankToken) return;
         this.modules.set(modules);
-        this.bank.set(questions);
+        this.bankCounts.set(counts);
+        const current = this.bankModuleId();
+        const withQuestions = modules.find(m => (counts.modules.find(c => c.moduleId === m.id)?.count ?? 0) > 0);
+        this.bankModuleId.set(keep && modules.some(m => m.id === current) ? current : (withQuestions ?? modules[0])?.id ?? '');
         this.pickerState.set('loaded');
+        this.loadBankPage();
       },
       error: err => {
+        if (token !== this.bankToken) return;
         this.pickerLoadError.set(apiErrorMessage(err, 'Could not load the game questions. Check the connection and retry.'));
         this.pickerState.set('error');
       },
     });
+  }
+
+  pickBankModule(id: string): void {
+    if (id === this.bankModuleId()) return;
+    this.bankModuleId.set(id);
+    this.loadBankPage();
+  }
+
+  /** Drops the rows shown and asks for the open module's first page. The ticks stay. */
+  loadBankPage(): void {
+    const token = ++this.pageToken;
+    const moduleId = this.bankModuleId();
+    this.bank.set([]);
+    this.bankNextCursor.set(null);
+    this.bankLoadingMore.set(false);
+    if (!moduleId) {
+      this.bankState.set('loaded');
+      return;
+    }
+    this.bankState.set('loading');
+    this.raceService.questionPage(this.courseId(), { limit: BANK_PAGE_SIZE, moduleId })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: page => {
+          if (token !== this.pageToken) return;
+          this.bank.set(page.items);
+          this.bankNextCursor.set(page.nextCursor);
+          this.bankState.set('loaded');
+        },
+        error: err => {
+          if (token !== this.pageToken) return;
+          this.pickerLoadError.set(apiErrorMessage(err, 'Could not load the game questions. Check the connection and retry.'));
+          this.bankState.set('error');
+        },
+      });
+  }
+
+  loadMoreBank(): void {
+    const cursor = this.bankNextCursor();
+    if (!cursor || this.bankLoadingMore() || this.bankState() !== 'loaded') return;
+    const token = this.pageToken;
+    this.bankLoadingMore.set(true);
+    this.pickerError.set('');
+    this.raceService.questionPage(this.courseId(), { limit: BANK_PAGE_SIZE, cursor, moduleId: this.bankModuleId() })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: page => {
+          if (token !== this.pageToken) return;
+          this.bank.update(rows => [...rows, ...page.items]);
+          this.bankNextCursor.set(page.nextCursor);
+          this.bankLoadingMore.set(false);
+        },
+        error: err => {
+          if (token !== this.pageToken) return;
+          this.bankLoadingMore.set(false);
+          this.pickerError.set(apiErrorMessage(err, 'Could not load more questions. Check the connection and retry.'));
+        },
+      });
   }
 
   /** Always closes; a copy already sent still lands, or fails on the page, in the queue. */
@@ -845,11 +922,13 @@ export class FisherQuizEditorComponent implements OnInit {
             this.notCopied.set(n);
             this.notice('copy', `${why} ${n === 1 ? '1 question was' : `${n} questions were`} not copied.`);
           } else {
-            this.pickerError.set(why);
             if (err instanceof HttpErrorResponse && err.status === 404) {
-              // A ticked question is gone from the bank: read the bank again and start the ticks over.
+              // A ticked question is gone from the bank: read the counts and the open module again and start the ticks over.
+              this.pickerError.set(`${why} Your ticks were cleared. Pick again.`);
               this.picked.set([]);
-              this.loadBank();
+              this.loadBank(true);
+            } else {
+              this.pickerError.set(why);
             }
           }
           return EMPTY;

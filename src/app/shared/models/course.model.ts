@@ -33,6 +33,8 @@ export interface CourseResponse {
   // Caller's progress, server-derived from submissions. Present on enrolled
   // listings (GET /v1/users/me/courses) and the syllabus; null elsewhere.
   progress?: CourseProgressResponse | null;
+  // Only with `expand=pendingCount`: a number for a teacher of the course, null or absent otherwise.
+  pendingEnrollmentCount?: number | null;
 }
 
 /**

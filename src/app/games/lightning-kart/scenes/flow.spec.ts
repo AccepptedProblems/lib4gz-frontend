@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { RaceDrawResult, RaceQuestionResponse } from '../../../shared/models';
+import { RaceDrawResult } from '../../../shared/models';
 import { Bridge, BRIDGE_KEY, DATA_CHANGED, FinishedRace, GameData, RaceSave } from '../bridge';
 import { C } from '../engine/constants';
 import { CHARACTERS, characterOf, KARTS, kartOf } from '../look/catalogue';
@@ -15,11 +15,6 @@ import { ScopeScene } from './scope';
 import { SCENES } from './index';
 import { SpecClock } from '../testing/spec-clock';
 import { card, dealtRace, FRESH_DRAWS, fakeCalls, keyChecker, RIGHT, STARTERS } from '../testing/fake-calls';
-
-/** A bank question as a student gets it: no options, no key. */
-function question(id: number, moduleId: string): RaceQuestionResponse {
-  return { id: `rqn_${id}`, courseId: 'crs_1', moduleId, content: `Q${id}?`, options: [], correctIndex: null, orderIndex: id, createdAt: 0, updatedAt: 0 };
-}
 
 /** Result's line when the server counted one more wrong answer than the game listed. */
 const UNSEEN_ONE = 'One answer reached the server after your screen moved on. The server\'s count is the one that is saved.';
@@ -51,13 +46,11 @@ const FIRST_BURST_MS = C.ui.fx.resultSlideMs + C.ui.result.perfect.popMs / 2;
 
 /** A headless game with every scene behind a fake bridge whose calls the spec settles: a big scope that can race, a small one that cannot. */
 function headlessGame(type: number = Phaser.HEADLESS): { game: Phaser.Game; bridge: Bridge; calls: ReturnType<typeof fakeCalls> } {
-  const big = Array.from({ length: C.minQuestions }, (_, i) => question(i, 'mod_big'));
-  const small = Array.from({ length: C.minQuestions - 1 }, (_, i) => question(100 + i, 'mod_small'));
   const calls = fakeCalls();
   const bridge = new Bridge({
     loading: false,
     error: null,
-    questions: [...big, ...small],
+    counts: { total: 2 * C.minQuestions - 1, modules: [{ moduleId: 'mod_big', count: C.minQuestions }, { moduleId: 'mod_small', count: C.minQuestions - 1 }] },
     modules: [{ id: 'mod_big', title: 'Big' }, { id: 'mod_small', title: 'Small' }],
     user: { id: 'usr_me', name: 'Me' },
     teaches: false,
@@ -116,6 +109,9 @@ describe('lightning kart flow', () => {
     game.scene.start(SCENE.scope);
     await until(() => game.scene.isActive(SCENE.scope), 'Scope');
     const scope = game.scene.getScene(SCENE.scope) as ScopeScene;
+    expect(scope.choices().map(c => [c.scope, c.count])).toEqual([
+      ['course', 2 * C.minQuestions - 1], ['mod_big', C.minQuestions], ['mod_small', C.minQuestions - 1],
+    ]);
     scope.pick('mod_small');
     await play(100);
     expect(game.scene.isActive(SCENE.scope)).toBeTrue();
@@ -664,6 +660,17 @@ describe('lightning kart menus', () => {
       offAgain();
     } finally {
       bridge.set({ teaches: false, modules: bridge.data.modules.filter(m => m.id !== 'mod_long') });
+    }
+  });
+
+  it('shows 0 on Scope for a module the counts leave out, and refuses it', async () => {
+    try {
+      bridge.set({ modules: [...bridge.data.modules, { id: 'mod_none', title: 'Nothing' }] });
+      const scope = await show(SCENE.scope) as ScopeScene;
+      expect(scope.choices().find(c => c.scope === 'mod_none')!.count).toBe(0);
+      expect(texts(scope)).toContain('Nothing · 0   needs 6');
+    } finally {
+      bridge.set({ modules: bridge.data.modules.filter(m => m.id !== 'mod_none') });
     }
   });
 

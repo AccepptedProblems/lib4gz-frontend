@@ -29,7 +29,6 @@ describe('FisherService', () => {
 
   afterEach(() => http.verify());
 
-  it('lists quizzes with a GET', () => call(() => service.listQuizzes('crs_1'), 'GET', 'quizzes', null, []));
   it('creates a quiz with a POST of the title', () => call(() => service.createQuiz('crs_1', 'Week 1'), 'POST', 'quizzes', { title: 'Week 1' }));
   it('reads a quiz with a GET', () => call(() => service.getQuiz('crs_1', 'fqz_1'), 'GET', 'quizzes/fqz_1', null));
   it('renames a quiz with a PUT of the title', () => call(() => service.renameQuiz('crs_1', 'fqz_1', 'New'), 'PUT', 'quizzes/fqz_1', { title: 'New' }));
@@ -42,6 +41,35 @@ describe('FisherService', () => {
   it('opens a room with a POST of the quiz id', () => call(() => service.openRoom('crs_1', 'fqz_1'), 'POST', 'rooms', { quizId: 'fqz_1' }));
   it('reads the open room with a GET', () => call(() => service.openRoomOf('crs_1'), 'GET', 'rooms/open', null, { room: null }));
   it('closes a room with a DELETE', () => call(() => service.closeRoom('crs_1', 'fgm_1'), 'DELETE', 'rooms/fgm_1', null));
-  it('lists finished games with a GET', () => call(() => service.listFinished('crs_1'), 'GET', 'rooms/finished', null, []));
   it('reads a ranking with a GET', () => call(() => service.ranking('crs_1', 'fgm_1'), 'GET', 'rooms/fgm_1/ranking', null));
+
+  it('pages quizzes with a limit and no cursor on the first page', () => {
+    let got: unknown;
+    service.quizPage('crs_1', 20).subscribe(r => got = r);
+    const req = http.expectOne(r => r.url === `${GAME}/quizzes`);
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('limit')).toBe('20');
+    expect(req.request.params.has('cursor')).toBeFalse();
+    req.flush({ items: [], nextCursor: 'c2' });
+    expect(got).toEqual({ items: [], nextCursor: 'c2' });
+  });
+  it('pages quizzes with the cursor', () => {
+    service.quizPage('crs_1', 20, 'c2').subscribe();
+    const req = http.expectOne(r => r.url === `${GAME}/quizzes`);
+    expect(req.request.params.get('cursor')).toBe('c2');
+    req.flush({ items: [], nextCursor: null });
+  });
+  it('pages finished games with a limit and a cursor', () => {
+    service.finishedPage('crs_1', 10, 'c9').subscribe();
+    const req = http.expectOne(r => r.url === `${GAME}/rooms/finished`);
+    expect(req.request.params.get('limit')).toBe('10');
+    expect(req.request.params.get('cursor')).toBe('c9');
+    req.flush({ items: [], nextCursor: null });
+  });
+  it('pages finished games without a cursor on the first page', () => {
+    service.finishedPage('crs_1', 10, null).subscribe();
+    const req = http.expectOne(r => r.url === `${GAME}/rooms/finished`);
+    expect(req.request.params.has('cursor')).toBeFalse();
+    req.flush({ items: [], nextCursor: null });
+  });
 });

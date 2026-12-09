@@ -42,7 +42,7 @@
           (valueChange)="bulkText.set($event)"
         />
         <div class="bulk-add__row">
-          <lib-button variant="primary" size="md" [isLoading]="busy()" [disabled]="!bulkText().trim()" (buttonClick)="addQuestions()">
+          <lib-button variant="primary" size="md" [isLoading]="busy()" [disabled]="!bulkText().trim() || listState() === 'loading' || loadingMore()" (buttonClick)="addQuestions()">
             Add
           </lib-button>
           <lib-button variant="secondary" size="md" (buttonClick)="copyAiPrompt()">
@@ -63,9 +63,17 @@
       </section>
 
 
-      @if (rows().length === 0) {
-        <p class="text-body-medium game-questions__muted">No game questions in {{ moduleTitle() }} yet. Paste some above.</p>
+      @if (listState() === 'loading') {
+        <div role="status" aria-label="Loading questions...">
+          <lib-skeleton width="100%" height="80px" variant="rect" />
+        </div>
+      } @else if (listState() === 'error') {
+        <p class="game-questions__error" role="alert">{{ listError() }}</p>
+        <lib-button variant="secondary" (buttonClick)="loadFirstPage()">Retry</lib-button>
       } @else {
+        @if (rows().length === 0 && !nextCursor()) {
+        <p class="text-body-medium game-questions__muted">No game questions in {{ moduleTitle() }} yet. Paste some above.</p>
+        }
         <ul class="question-list">
           @for (row of rows(); track row.id) {
             <li class="question-list__item">
@@ -80,6 +88,11 @@
             </li>
           }
         </ul>
+        @if (nextCursor()) {
+          <div class="game-questions__more">
+            <lib-button variant="secondary" [isLoading]="loadingMore()" [disabled]="busy()" (buttonClick)="loadMore()">Load more</lib-button>
+          </div>
+        }
       }
     }
   </div>

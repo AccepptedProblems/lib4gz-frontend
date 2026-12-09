@@ -93,7 +93,7 @@ this folder.
   user model carries neither; the server's account replies still hold an old look, which
   nothing here reads. The wallet also carries the ids the person owns in the course, the
   starters included, and the draws left until each guarantee per tab. The first load waits
-  for the questions and the wallet together, and a failure of either shows Boot's error with
+  for the question counts and the wallet together, and a failure of either shows Boot's error with
   Retry. The host reloads the wallet after every saved finish, with or without a result,
   after a failed look save, since a time-out may have saved it, and after a failed draw. A
   wallet reply that began before the last saved look leaves the look alone and takes the
@@ -110,10 +110,11 @@ this folder.
   the two guarantees, for display and for the game's own not-enough-gold check before a draw
   is sent. The server alone decides a draw and its price. A stale price can refuse, on the
   device, a draw the server would allow. A change to one needs the same change to the other. The refunds are not in `C.draw`: a result carries its own.
-- No answer key is in the browser during a race: a student's question list has no options and
-  a null `correctIndex` (Scope only counts it). The finish reply's `answerKey` is null except
-  at the first questions the server judged wrong, for Result's missed list alone; a teacher's
-  question list carries the bank's.
+- The bridge carries question counts only (`counts`: the course total and one per module, a module
+  with none may be absent, read as 0), from `questionCounts`; Scope is its only reader. The race's
+  questions come from its own start call. No answer key is in the browser during a race. The
+  finish reply's `answerKey` is null except at the first questions the server judged wrong, for
+  Result's missed list alone.
 
 **Dev switches**
 

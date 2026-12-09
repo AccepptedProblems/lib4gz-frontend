@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { RaceQuestionResponse } from '../../../shared/models';
 import { Bridge, BRIDGE_KEY } from '../bridge';
 import { C } from '../engine/constants';
 import { hasWebGL } from '../render/mode7';
@@ -13,10 +12,6 @@ import { ReadyScene } from './ready';
 import { SCENES } from './index';
 import { SpecClock } from '../testing/spec-clock';
 import { FRESH_DRAWS, fakeCalls, keyChecker, STARTERS } from '../testing/fake-calls';
-
-function question(id: number): RaceQuestionResponse {
-  return { id: `rqn_${id}`, courseId: 'crs_1', moduleId: 'mod_1', content: `Q${id}?`, options: [], correctIndex: null, orderIndex: id, createdAt: 0, updatedAt: 0 };
-}
 
 const clock = new SpecClock();
 const { step, until, play } = clock;
@@ -75,7 +70,7 @@ describe('ready scene loading in WebGL', () => {
     calls.autoDeal = true;
     const bridge = new Bridge({
       loading: false, error: null,
-      questions: Array.from({ length: C.minQuestions }, (_, i) => question(i)),
+      counts: { total: C.minQuestions, modules: [] },
       modules: [{ id: 'mod_1', title: 'One' }],
       user: { id: 'usr_me', name: 'Me' }, teaches: false,
       look: { characterId: 'chr_rex', kartId: 'krt_rocket' },
@@ -106,7 +101,7 @@ describe('ready scene loading in WebGL', () => {
   /** Ready on its own, as Scope starts it; returns the scene and its insides. */
   async function ready(): Promise<{ scene: ReadyScene; inside: Inside }> {
     for (const s of game.scene.getScenes(true)) game.scene.stop(s.scene.key);
-    game.scene.start(SCENE.ready, { scope: 'course', name: 'Course', count: (game.registry.get(BRIDGE_KEY) as Bridge).data.questions.length, checker: keyChecker() });
+    game.scene.start(SCENE.ready, { scope: 'course', name: 'Course', count: (game.registry.get(BRIDGE_KEY) as Bridge).data.counts.total, checker: keyChecker() });
     await until(() => game.scene.isActive(SCENE.ready), 'Ready');
     await step();
     const scene = game.scene.getScene(SCENE.ready) as ReadyScene;

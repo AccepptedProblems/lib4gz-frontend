@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
+  CursorPage,
   FisherFinishedGame,
   FisherOpenRoom,
   FisherQuestion,
@@ -12,6 +13,12 @@ import {
   FisherRanking,
   FisherRoom,
 } from '../shared/models';
+
+function pageParams(limit: number, cursor?: string | null): HttpParams {
+  let params = new HttpParams().set('limit', limit);
+  if (cursor) params = params.set('cursor', cursor);
+  return params;
+}
 
 /** Tangerine Fisher's REST calls: quizzes, rooms and rankings. The live game itself runs on a WebSocket, not here. Nothing is cached. */
 @Injectable({ providedIn: 'root' })
@@ -23,9 +30,9 @@ export class FisherService {
     return `${this.apiUrl}/v1/courses/${courseId}/games/tangerine-fisher`;
   }
 
-  /** The course's quizzes, latest change first. Teacher only. */
-  listQuizzes(courseId: string): Observable<FisherQuizSummary[]> {
-    return this.http.get<FisherQuizSummary[]>(`${this.base(courseId)}/quizzes`);
+  /** One page of the course's quizzes, latest change first. Teacher only. */
+  quizPage(courseId: string, limit: number, cursor?: string | null): Observable<CursorPage<FisherQuizSummary>> {
+    return this.http.get<CursorPage<FisherQuizSummary>>(`${this.base(courseId)}/quizzes`, { params: pageParams(limit, cursor) });
   }
 
   createQuiz(courseId: string, title: string): Observable<FisherQuiz> {
@@ -85,9 +92,9 @@ export class FisherService {
     return this.http.delete<void>(`${this.base(courseId)}/rooms/${roomId}`);
   }
 
-  /** Up to 20 finished games of the course, newest first. Teacher only. */
-  listFinished(courseId: string): Observable<FisherFinishedGame[]> {
-    return this.http.get<FisherFinishedGame[]>(`${this.base(courseId)}/rooms/finished`);
+  /** One page of the course's finished games, newest first. Teacher only. */
+  finishedPage(courseId: string, limit: number, cursor?: string | null): Observable<CursorPage<FisherFinishedGame>> {
+    return this.http.get<CursorPage<FisherFinishedGame>>(`${this.base(courseId)}/rooms/finished`, { params: pageParams(limit, cursor) });
   }
 
   /** A finished game's ranking. Teacher only. */

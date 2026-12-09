@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   AddGameQuestionsRequest,
+  CursorPage,
+  GameQuestionCounts,
   FinishRaceRequest,
   LeaderboardResponse,
   RaceAnswerRequest,
@@ -25,10 +27,24 @@ export class RaceService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = environment.apiUrl;
 
-  /** The course's game questions. A student gets no options and no key: enough to count a scope's questions. */
-  listQuestions(courseId: string): Observable<RaceQuestionResponse[]> {
-    return this.http.get<RaceQuestionResponse[]>(
-      `${this.apiUrl}/v1/courses/${courseId}/game-questions`
+  /** One page of the course's game questions, optionally of one module. A student gets no options and no key. */
+  questionPage(
+    courseId: string,
+    opts: { limit: number; cursor?: string | null; moduleId?: string | null }
+  ): Observable<CursorPage<RaceQuestionResponse>> {
+    let params = new HttpParams().set('limit', opts.limit);
+    if (opts.cursor) params = params.set('cursor', opts.cursor);
+    if (opts.moduleId) params = params.set('moduleId', opts.moduleId);
+    return this.http.get<CursorPage<RaceQuestionResponse>>(
+      `${this.apiUrl}/v1/courses/${courseId}/game-questions`,
+      { params }
+    );
+  }
+
+  /** The course's question total and the count per module. A module with none may be absent. */
+  questionCounts(courseId: string): Observable<GameQuestionCounts> {
+    return this.http.get<GameQuestionCounts>(
+      `${this.apiUrl}/v1/courses/${courseId}/game-questions/counts`
     );
   }
 

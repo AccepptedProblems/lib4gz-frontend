@@ -5,10 +5,11 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { GameQuestionsComponent } from './game-questions.component';
 import { environment } from '../../../../environments/environment';
-import { ModuleResponse, RaceQuestionResponse } from '../../../shared/models';
+import { GameQuestionCounts, ModuleResponse, RaceQuestionResponse } from '../../../shared/models';
 
 const COURSE = 'crs_1';
 const BANK_URL = `${environment.apiUrl}/v1/courses/${COURSE}/game-questions`;
+const COUNTS_URL = `${BANK_URL}/counts`;
 const MODULES_URL = `${environment.apiUrl}/v1/courses/${COURSE}/modules`;
 
 const PASTE = `1. Capital of France?
@@ -55,12 +56,37 @@ describe('GameQuestionsComponent', () => {
     fixture.detectChanges();
   }
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    // A write re-reads the counts; the specs that do not look at that let it go unanswered.
+    httpMock.match(r => r.url === COUNTS_URL).forEach(r => { if (!r.cancelled) r.flush({ total: 0, modules: [] }); });
+    httpMock.verify();
+  });
 
-  /** Answers the two loads that ngOnInit issued. */
+  /** The bank the fake server holds: the pages and the counts are cut from it. */
+  let bank: RaceQuestionResponse[] = [];
+
+  function countsOf(questions: RaceQuestionResponse[]): GameQuestionCounts {
+    const per = new Map<string, number>();
+    questions.forEach(q => per.set(q.moduleId, (per.get(q.moduleId) ?? 0) + 1));
+    return { total: questions.length, modules: Array.from(per, ([moduleId, count]) => ({ moduleId, count })) };
+  }
+
+  function pageReq(): TestRequest {
+    return httpMock.expectOne(r => r.method === 'GET' && r.url === BANK_URL);
+  }
+
+  /** Answers the page request of the picked module with the whole of its questions in `bank`. */
+  function answerPage(req: TestRequest = pageReq()): void {
+    req.flush({ items: bank.filter(q => q.moduleId === req.request.params.get('moduleId')), nextCursor: null });
+    fixture.detectChanges();
+  }
+
+  /** Answers the loads ngOnInit issued: the modules, the counts, and the first page of the picked module. */
   function load(questions: RaceQuestionResponse[] = [], modules = [module('mod_a', 'Module A'), module('mod_b', 'Module B')]): void {
+    bank = questions;
     httpMock.expectOne(MODULES_URL).flush(modules);
-    httpMock.expectOne(BANK_URL).flush(questions);
+    httpMock.expectOne(COUNTS_URL).flush(countsOf(questions));
+    if (modules.length > 0) answerPage();
     fixture.detectChanges();
   }
 
@@ -75,11 +101,12 @@ describe('GameQuestionsComponent', () => {
     fixture.detectChanges();
   }
 
-  function pick(moduleId: string): void {
+  function pick(moduleId: string, answer = true): void {
     const select = el.querySelector<HTMLSelectElement>('#module-picker')!;
     select.value = moduleId;
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
+    if (answer) answerPage();
   }
 
   function status(): string {
@@ -163,6 +190,245 @@ describe('GameQuestionsComponent', () => {
     });
   });
 
+  describe('pages', () => {
+    const many = (n: number, moduleId = 'mod_a') => Array.from({ length: n }, (_, i) => question(`${moduleId}_${i}`, moduleId, `${moduleId} ${i}`));
+
+    /** Opens the page with a first page of 20 and a cursor after it. */
+    function openWithMore(): void {
+      open();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 45, modules: [{ moduleId: 'mod_a', count: 45 }] });
+      pageReq().flush({ items: many(20), nextCursor: 'cur_1' });
+      fixture.detectChanges();
+    }
+
+    it('asks for the first 20 of the picked module, and of the ?module= landing', () => {
+      open({ module: 'mod_b' });
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 0, modules: [] });
+      const req = pageReq();
+      expect(req.request.params.get('limit')).toBe('20');
+      expect(req.request.params.get('moduleId')).toBe('mod_b');
+      expect(req.request.params.has('cursor')).toBeFalse();
+      req.flush({ items: [], nextCursor: null });
+    });
+
+    it('takes the labels from the counts read, a module missing from them as zero', () => {
+      openWithMore();
+      expect(Array.from(el.querySelectorAll('#module-picker option')).map(o => o.textContent!.trim()))
+        .toEqual(['Module A · 45', 'Module B · 0']);
+    });
+
+    it('resets the list and asks again for the module on a change of module', () => {
+      openWithMore();
+      expect(contents().length).toBe(20);
+      pick('mod_b', false);
+      expect(contents()).withContext('the old rows go at once').toEqual([]);
+      const req = pageReq();
+      expect(req.request.params.get('moduleId')).toBe('mod_b');
+      expect(req.request.params.has('cursor')).toBeFalse();
+      req.flush({ items: [question('b1', 'mod_b', 'Bee')], nextCursor: null });
+      fixture.detectChanges();
+      expect(contents()).toEqual(['Bee']);
+      expect(el.textContent).not.toContain('Load more');
+    });
+
+    it('sends the cursor on Load more and appends the next page', () => {
+      openWithMore();
+      buttonNamed('Load more', el).click();
+      fixture.detectChanges();
+      const req = pageReq();
+      expect(req.request.params.get('cursor')).toBe('cur_1');
+      expect(req.request.params.get('moduleId')).toBe('mod_a');
+      expect(req.request.params.get('limit')).toBe('20');
+      req.flush({ items: many(20).map(q => ({ ...q, id: `${q.id}_p2`, content: `${q.content} p2` })), nextCursor: null });
+      fixture.detectChanges();
+      expect(contents().length).toBe(40);
+      expect(contents()[20]).toBe('mod_a 0 p2');
+      expect(el.textContent).withContext('no cursor, no button').not.toContain('Load more');
+    });
+
+    it('hides Load more when the first page has no next cursor', () => {
+      open();
+      load(many(3));
+      expect(contents().length).toBe(3);
+      expect(el.textContent).not.toContain('Load more');
+    });
+
+    it('drops the answer of a module that is no longer picked', () => {
+      open();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 0, modules: [] });
+      const first = pageReq();
+      fixture.detectChanges();
+      pick('mod_b', false);
+      const second = pageReq();
+      second.flush({ items: [question('b1', 'mod_b', 'Bee')], nextCursor: null });
+      first.flush({ items: [question('a1', 'mod_a', 'Ay')], nextCursor: 'old' });
+      fixture.detectChanges();
+      expect(component.moduleId()).toBe('mod_b');
+      expect(contents()).toEqual(['Bee']);
+      expect(component.nextCursor()).toBeNull();
+    });
+
+    it('drops a Load more answer that lands after a change of module', () => {
+      openWithMore();
+      buttonNamed('Load more', el).click();
+      const more = pageReq();
+      pick('mod_b', false);
+      pageReq().flush({ items: [question('b1', 'mod_b', 'Bee')], nextCursor: null });
+      more.flush({ items: many(20, 'late'), nextCursor: 'x' });
+      fixture.detectChanges();
+      expect(contents()).toEqual(['Bee']);
+    });
+
+    it('says a failed first page and asks again on Retry', () => {
+      open();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 1, modules: [{ moduleId: 'mod_a', count: 1 }] });
+      fail(pageReq(), 503, 'The server is busy.');
+      expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('The server is busy.');
+      buttonNamed('Retry', el).click();
+      fixture.detectChanges();
+      pageReq().flush({ items: [question('q1', 'mod_a', 'One')], nextCursor: null });
+      fixture.detectChanges();
+      expect(contents()).toEqual(['One']);
+    });
+
+    it('keeps the loaded rows and says so when Load more fails', () => {
+      openWithMore();
+      buttonNamed('Load more', el).click();
+      fail(pageReq(), 503, 'The server is busy.');
+      expect(contents().length).toBe(20);
+      expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('The server is busy.');
+      expect(el.textContent).toContain('Load more');
+    });
+
+    it('shows an added question at once when every page is loaded', () => {
+      open();
+      load([question('q0', 'mod_a', 'Old')]);
+      paste('1. New?\na) x\n*b) y');
+      httpMock.expectOne(r => r.method === 'POST' && r.url === BANK_URL).flush([question('n1', 'mod_a', 'New?')]);
+      fixture.detectChanges();
+      expect(contents()).toEqual(['Old', 'New?']);
+    });
+
+    it('leaves an added question to its page while more pages remain, and counts it', () => {
+      openWithMore();
+      paste('1. New?\na) x\n*b) y');
+      httpMock.expectOne(r => r.method === 'POST' && r.url === BANK_URL).flush([question('n1', 'mod_a', 'New?')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 46, modules: [{ moduleId: 'mod_a', count: 46 }] });
+      fixture.detectChanges();
+      expect(contents().length).toBe(20);
+      expect(el.querySelector('#module-picker option')!.textContent!.trim()).toBe('Module A · 46');
+    });
+
+    it('keeps Load more when every loaded row is gone but a cursor is held, and loads the rest', () => {
+      openWithMore();
+      component.rows.set([]);
+      fixture.detectChanges();
+      expect(el.textContent).not.toContain('No game questions in');
+      buttonNamed('Load more', el).click();
+      const req = pageReq();
+      expect(req.request.params.get('cursor')).toBe('cur_1');
+      req.flush({ items: many(5, 'mod_a').map(q => ({ ...q, id: `${q.id}_p2` })), nextCursor: null });
+      fixture.detectChanges();
+      expect(contents().length).toBe(5);
+    });
+
+    it('says the module has no questions only when none is loaded and no cursor is held', () => {
+      open();
+      load([]);
+      expect(el.textContent).toContain('No game questions in Module A yet.');
+      expect(el.textContent).not.toContain('Load more');
+    });
+
+    it('sends no Add while a Load more is out', () => {
+      openWithMore();
+      buttonNamed('Load more', el).click();
+      fixture.detectChanges();
+      component.bulkText.set('1. New?\na) x\n*b) y');
+      fixture.detectChanges();
+      expect(buttonNamed('Add', el).disabled).toBeTrue();
+      component.addQuestions();
+      httpMock.expectNone(r => r.method === 'POST');
+      pageReq().flush({ items: [], nextCursor: null });
+    });
+
+    it('sends no Load more while an Add is out', () => {
+      openWithMore();
+      paste('1. New?\na) x\n*b) y');
+      const post = httpMock.expectOne(r => r.method === 'POST' && r.url === BANK_URL);
+      expect(buttonNamed('Load more', el).disabled).toBeTrue();
+      component.loadMore();
+      httpMock.expectNone(r => r.method === 'GET' && r.url === BANK_URL);
+      post.flush([question('n1', 'mod_a', 'New?')]);
+    });
+
+    it('reads the counts again after a delete, and the next page still follows the cursor', () => {
+      openWithMore();
+      el.querySelector<HTMLButtonElement>('button.icon-btn--danger')!.click();
+      fixture.detectChanges();
+      buttonNamed('Delete', document).click();
+      httpMock.expectOne(r => r.method === 'DELETE').flush(null, { status: 204, statusText: 'No Content' });
+      httpMock.expectOne(COUNTS_URL).flush({ total: 44, modules: [{ moduleId: 'mod_a', count: 44 }] });
+      fixture.detectChanges();
+      expect(contents().length).toBe(19);
+      expect(el.querySelector('#module-picker option')!.textContent!.trim()).toBe('Module A · 44');
+      buttonNamed('Load more', el).click();
+      expect(pageReq().request.params.get('cursor')).toBe('cur_1');
+    });
+  });
+
+  describe('a change or a delete while a Load more is out', () => {
+    const many = (n: number, from = 0) => Array.from({ length: n }, (_, i) => question(`mod_a_${from + i}`, 'mod_a', `mod_a ${from + i}`));
+    const page2 = () => ({ items: many(5, 20), nextCursor: null });
+
+    function openWithMoreOut(): TestRequest {
+      open();
+      httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A'), module('mod_b', 'Module B')]);
+      httpMock.expectOne(COUNTS_URL).flush({ total: 25, modules: [{ moduleId: 'mod_a', count: 25 }] });
+      pageReq().flush({ items: many(20), nextCursor: 'cur_1' });
+      fixture.detectChanges();
+      buttonNamed('Load more', el).click();
+      fixture.detectChanges();
+      return pageReq();
+    }
+
+    for (const order of ['write first', 'page first']) {
+      it(`Done goes through, and the rows are right when the answers land ${order}`, () => {
+        const more = openWithMoreOut();
+        openRow(0);
+        component.setDraftContent('Edited');
+        fixture.detectChanges();
+        buttonNamed('Done').click();
+        const put = httpMock.expectOne(r => r.method === 'PUT' && r.url === `${BANK_URL}/mod_a_0`);
+        const answerPut = (): void => { put.flush({ ...question('mod_a_0', 'mod_a', 'Edited') }); fixture.detectChanges(); };
+        const answerMore = (): void => { more.flush(page2()); fixture.detectChanges(); };
+        if (order === 'write first') { answerPut(); answerMore(); } else { answerMore(); answerPut(); }
+        expect(contents().length).toBe(25);
+        expect(contents()[0]).toBe('Edited');
+        expect(contents()[24]).toBe('mod_a 24');
+        expect(document.querySelector('.side-sheet')).toBeNull();
+      });
+
+      it(`Delete goes through, and the row stays gone when the answers land ${order}`, () => {
+        const more = openWithMoreOut();
+        el.querySelector<HTMLButtonElement>('button.icon-btn--danger')!.click();
+        fixture.detectChanges();
+        buttonNamed('Delete', document).click();
+        const del = httpMock.expectOne(r => r.method === 'DELETE' && r.url === `${BANK_URL}/mod_a_0`);
+        const answerDel = (): void => { del.flush(null, { status: 204, statusText: 'No Content' }); fixture.detectChanges(); };
+        const answerMore = (): void => { more.flush(page2()); fixture.detectChanges(); };
+        if (order === 'write first') { answerDel(); answerMore(); } else { answerMore(); answerDel(); }
+        expect(contents().length).toBe(24);
+        expect(contents()).not.toContain('mod_a 0');
+        expect(contents()[0]).toBe('mod_a 1');
+        expect(contents()[23]).toBe('mod_a 24');
+      });
+    }
+  });
+
   describe('Add', () => {
     it('sends one call with the picked module and the good questions, then the reply joins the bank', () => {
       open();
@@ -177,7 +443,7 @@ describe('GameQuestionsComponent', () => {
           { content: 'Largest planet?', options: ['Mars', 'Jupiter'], correctIndex: 1 },
         ],
       });
-      expect(component.bank().length).withContext('nothing joins before the server answers').toBe(1);
+      expect(component.rows().length).withContext('nothing joins before the server answers').toBe(1);
       expect(component.bulkText()).withContext('the box waits too').toContain('Capital of France?');
 
       post.flush([
@@ -190,6 +456,9 @@ describe('GameQuestionsComponent', () => {
       expect(component.bulkText()).toBe('');
       expect(status()).toBe('Added 2 questions to Module A.');
       expect(el.querySelector('.add-warning')).toBeNull();
+      // The count follows the add: it is read again from the server.
+      httpMock.expectOne(COUNTS_URL).flush({ total: 3, modules: [{ moduleId: 'mod_a', count: 3 }] });
+      fixture.detectChanges();
       expect(el.querySelector('#module-picker option')!.textContent!.trim()).toBe('Module A · 3');
     });
 
@@ -241,7 +510,7 @@ c) three`);
 
       expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('A question has too many options.');
       expect(component.bulkText()).toBe(PASTE);
-      expect(component.bank()).toEqual([]);
+      expect(component.rows()).toEqual([]);
       expect(status()).toBe('');
     });
 
@@ -275,7 +544,7 @@ c) three`);
         '1 question has fewer than 2 options and was not added.',
         '1 question has an empty option and was not added.',
       ]);
-      expect(component.bank()).toEqual([]);
+      expect(component.rows()).toEqual([]);
       expect(status()).toBe('No question was added.');
     });
 
@@ -290,7 +559,7 @@ c) three`);
       expect(component.bulkText()).toBe(text);
       paste(component.bulkText());
       expect(component.bulkText()).toBe(text);
-      expect(component.bank()).toEqual([]);
+      expect(component.rows()).toEqual([]);
     });
 
     it('says nothing was added when the paste holds no numbered question', () => {
@@ -429,9 +698,10 @@ c) three`);
       buttonNamed('Retry', el).click();
       fixture.detectChanges();
       expect(el.querySelector('[role="status"]')).not.toBeNull();
+      bank = [question('q1', 'mod_a', 'One')];
       httpMock.expectOne(MODULES_URL).flush([module('mod_a', 'Module A')]);
-      httpMock.match(BANK_URL).find(r => !r.cancelled)!.flush([question('q1', 'mod_a', 'One')]);
-      fixture.detectChanges();
+      httpMock.match(COUNTS_URL).find(r => !r.cancelled)!.flush(countsOf(bank));
+      answerPage();
       expect(contents()).toEqual(['One']);
     });
   });
@@ -448,7 +718,7 @@ c) three`);
 
       buttonNamed('Cancel').click();
       fixture.detectChanges();
-      expect(component.bank()[0].options).toEqual(['x', 'y', 'z']);
+      expect(component.rows()[0].options).toEqual(['x', 'y', 'z']);
       expect(document.querySelector('.side-sheet')).toBeNull();
     });
 
@@ -477,7 +747,7 @@ c) three`);
       put.flush({ ...question('q1', 'mod_a', 'One', ['x', 'yes', 'maybe']), correctIndex: 1 });
       fixture.detectChanges();
       expect(document.querySelector('.side-sheet')).toBeNull();
-      expect(component.bank()[0]).toEqual({ id: 'q1', moduleId: 'mod_a', content: 'One', options: ['x', 'yes', 'maybe'], correctIndex: 1 });
+      expect(component.rows()[0]).toEqual({ id: 'q1', moduleId: 'mod_a', content: 'One', options: ['x', 'yes', 'maybe'], correctIndex: 1 });
       expect(el.querySelector('.question-list__answer')?.textContent?.trim()).toBe('yes');
       expect(status()).toBe('Question saved.');
     });
@@ -492,7 +762,7 @@ c) three`);
 
       expect(document.querySelector('.side-sheet')).not.toBeNull();
       expect(document.querySelector('.drawer [role="alert"]')?.textContent?.trim()).toBe('That module is not in this course.');
-      expect(component.bank()[0].content).toBe('One');
+      expect(component.rows()[0].content).toBe('One');
 
       // pressing Done again sends again
       buttonNamed('Done').click();
@@ -514,6 +784,9 @@ c) three`);
 
       expect(contents()).toEqual(['Two']);
       expect(status()).toBe('Moved to Module B.');
+      bank = [question('q1', 'mod_b', 'One'), question('q2', 'mod_a', 'Two')];
+      httpMock.expectOne(COUNTS_URL).flush(countsOf(bank));
+      fixture.detectChanges();
       expect(el.querySelector('#module-picker option')!.textContent!.trim()).toBe('Module A · 1');
       pick('mod_b');
       expect(contents()).toEqual(['One']);

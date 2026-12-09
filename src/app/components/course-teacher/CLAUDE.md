@@ -38,11 +38,20 @@ Editing them changes nothing on screen.
   paste box, rebuilt and renumbered from 1. A question with more than `MAX_OPTIONS` options and
   its mark inside the first four is cut to four and added. Those four constants copy the
   backend's, and `MAX_OPTIONS` the length of the game's `C.ui.cards.fill`.
-- The page has no Save, no header Cancel and no unsaved-changes dialog. It holds the bank from
-  the GET and changes it only after the server answers: an Add is one POST for the picked
-  module, the drawer's Done is one PUT, a delete is one DELETE after the dialog. A 404 on a
-  delete or on Done removes the row. One `busy` flag locks Add, Done, delete, the paste box, the
-  picker and the drawer's closing while a call is out.
+- The page has no Save, no header Cancel and no unsaved-changes dialog. It holds the picked
+  module's loaded rows and changes them only after the server answers: an Add is one POST for
+  the picked module, the drawer's Done is one PUT, a delete is one DELETE after the dialog. A 404
+  on a delete or on Done removes the row. One `busy` flag locks Add, Done, delete, the paste box,
+  the picker and the drawer's closing while a call is out.
+- The list is the picked module's rows only: the first 20 on every module change (a `?module=`
+  landing too), then Load more appends 20 while a cursor is held; there is no Previous. The
+  picker's labels come from `questionCounts`, read again after every Add, delete, move to another
+  module and 404 on a row; a failed re-read leaves the labels. An Add's rows join the list only
+  when no cursor is held (every page loaded); otherwise they show when their page loads. A delete
+  or move removes the row locally and renumbers nothing. A page answer for a module no longer picked is dropped (a token per list). Add waits
+  while the first page loads or a Load more is out, and Load more waits while a write is out. Done and Delete do not wait for a Load more:
+  the cursor is the last row's sort values and rows are matched by id. With no row
+  loaded and a cursor held, the list shows Load more, not the empty message.
 - The module picker scopes both the list and the paste; `?module=<id>` picks the module first.
 - A stored question with five or six options shows them all in the drawer and cannot be saved
   until it has four. Done runs the same text, option and length checks before it sends: empty
@@ -69,8 +78,16 @@ Editing them changes nothing on screen.
 - The delete dialogs for a module, lesson or exercise read the item with
   `?expand=submissionCount` and keep Delete disabled until that count arrives or fails. Their
   sentences come from `shared/utils/delete-warning.ts`.
-- The quiz list page has no Save: a create, rename and delete is one call behind `busy`, and the list
-  changes after the server answers.
+- The enrollment screen loads its own list, 20 a page, in the server's order (newest request first), with Previous and Next
+  and no total. The state tag sends one `status`; All sends none. The search box is sent 300 ms after the last keystroke.
+  A search or tag change returns to the first page. Approve, reject, a role change and a removal read the shown page again;
+  approve, reject and a removal also read the course again with `pendingCount` for the Pending tag's number. An emptied page
+  that is not the first steps back one page. A failed Next or Previous undoes the move, keeps the rows and shows the error.
+- The quiz list page has no Save: a create and a delete is one call behind `busy`, and the list changes after the
+  server answers. It reads 20 quizzes a page, in the server's order, with Previous and Next and no total
+  (`CursorPager`; no pager while everything fits on one page). A delete reads the shown page again, and a page left
+  empty that is not the first steps back one page. A create opens the new quiz, so it reads nothing. A failed
+  first read shows the error with Retry; a failed later read keeps the rows and puts the pager back.
 - The quiz editor holds every question on the page and the server follows. A question is sent only
   when `formFault` (`fisher-question-form.ts`) finds nothing: `SAVE_DELAY_MS` (800) after its last
   change, when another question is chosen, and when the page is left. An unfinished one is never sent.
@@ -124,12 +141,14 @@ Editing them changes nothing on screen.
   4 options, 1 to 10 accepted answers, 50 questions, and time 5 to 120 with 20 by default. The pages
   refuse a broken rule before sending, in the server's own sentence, and still show the server's
   sentence when it refuses anyway. A change to one needs the same change to the other.
-- A 404 on a copy, while its sheet is open, reads the bank again and clears the ticks.
+- A 404 on a copy, while its sheet is open, reads the counts and the open module's first page again, clears the ticks and says so.
 - The quiz editor's cards drag only by their handle, and the arrow keys on a handle move a card. The
   list is a column, and under 768 px a horizontal strip, so the drop list's orientation follows a
   media query.
-- The quiz editor's picker copies bank questions in with one call through the queue, in the order
-  ticked. A bank question without exactly four options is greyed with its reason; ticking stops at the
+- The quiz editor's picker reads nothing of the bank until it opens. It then reads the modules and
+  `questionCounts` and shows one module at a time (the first with questions), 20 a page with Load more.
+  Ticks are kept by id across Load more and module changes; the copy sends every tick, in the order
+  ticked. It copies bank questions in with one call through the queue. A bank question without exactly four options is greyed with its reason; ticking stops at the
   places left (50 less the questions on the page).
 - The quiz editor's Fast Create reads one paste for both kinds through `splitNumbered` and
   `parseMultipleChoiceBlock` of `shared/utils/fast-create.ts`, in `fisher-quiz-paste.ts`. A block with
@@ -150,7 +169,7 @@ Editing them changes nothing on screen.
 
 ## Gotchas
 
-- The sidebar's pending-requests badge is the layout's own copy, loaded once. It does not
+- The sidebar's pending-requests badge is the layout's own number from the course read (`pendingCount`), loaded once. It does not
   change when the enrollment screen approves or rejects.
 - The exercise editor's unsaved-changes warning covers the Cancel button and closing the tab.
   Breadcrumb links and the browser's Back button leave silently. The game questions page has
@@ -164,7 +183,7 @@ Editing them changes nothing on screen.
 ## Verify
 
 Seven screens have specs: the quiz list, the quiz editor, the manage layout, game questions, the
-exercise editor, course material and enrolment. The quiz list's covers every call, each refusal and the title limit. The quiz editor's
+exercise editor, course material and enrolment. The quiz list's covers every call, each refusal, the title limit, Previous and Next, and the re-read after a delete. The quiz editor's
 (with its parts, the queue, the checks and the paste reader) covers the 800 ms delay, the order of calls, a change during a
 save, a failed save and its Retry, an unfinished question never sent, leaving and closing the tab, reorder with an unsaved
 question and its rollback, the real drag and the arrow keys, Duplicate, Delete saved and never saved, a delete racing its add
@@ -182,4 +201,4 @@ is out and the failed first load. The exercise editor's covers Fast Create alone
 hint, the prompt copy, the placeholder, saving with no correct answer, the radio toggle. Course
 material's covers reorder (the request, a drop in place, the lock, the rollback, real pointer
 drags on the handle and the title, the arrow keys, an add during a save), the module and lesson
-delete dialogs and a failed first load. Enrolment's covers a failed first load alone.
+delete dialogs and a failed first load. Enrolment's covers a failed first load and Retry, each tag's `status`, the Pending number and its hiding, Next and Previous with their cursors, the debounced search returning to page one, approve, reject and removal re-reading page and count, an emptied page stepping back, and a stale answer dropped. The manage layout's also covers the badge's number from the course read.

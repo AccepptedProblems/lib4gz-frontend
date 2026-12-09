@@ -157,7 +157,7 @@ describe('race scene in WebGL', () => {
     window.addEventListener('error', onError);
     const bridge = new Bridge({
       loading: false, error: null,
-      questions: [], // the bank feeds Scope only
+      counts: { total: 0, modules: [] }, // the counts feed Scope only
       modules: [{ id: 'mod_1', title: 'One' }],
       user: { id: 'usr_me', name: 'Me' }, teaches: false,
       look: { characterId: 'chr_rex', kartId: 'krt_rocket' },
@@ -1185,7 +1185,7 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
   beforeEach(() => {
     const bridge = new Bridge({
       loading: false, error: null,
-      questions: [], // the bank feeds Scope only
+      counts: { total: 0, modules: [] }, // the counts feed Scope only
       modules: [{ id: 'mod_1', title: 'One' }],
       user: { id: 'usr_me', name: 'Me' }, teaches: false,
       look: { characterId: 'chr_rex', kartId: 'krt_rocket' },

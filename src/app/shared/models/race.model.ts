@@ -169,3 +169,9 @@ export interface LeaderboardResponse {
   /** The caller's own best in the scope, or null when they have not finished a race there. */
   mine: LeaderboardRow | null;
 }
+
+/** Question counts of a course: all of them and one per module that has any. A module with none may be absent. */
+export interface GameQuestionCounts {
+  total: number;
+  modules: { moduleId: string; count: number }[];
+}

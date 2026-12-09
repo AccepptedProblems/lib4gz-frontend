@@ -63,7 +63,7 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
     this.bridge = new Bridge({
       loading: true,
       error: null,
-      questions: [],
+      counts: { total: 0, modules: [] },
       modules: [],
       user: { id: user?.id ?? '', name: user?.name ?? '' },
       teaches: this.layout.isTeacher(),
@@ -130,21 +130,21 @@ export class LightningKartComponent implements AfterViewInit, OnDestroy {
     void this.router.navigate(['/course', this.layout.courseId(), 'manage', 'game-questions'], scope === 'course' ? {} : { queryParams: { module: scope } });
   }
 
-  /** The questions and the wallet, together: a failure of either shows Boot's error with Retry. */
+  /** The question counts and the wallet, together: a failure of either shows Boot's error with Retry. */
   private load(): void {
     this.bridge.set({ loading: true, error: null });
     const looks = this.looks;
     const drawn = this.drawn;
     this.walletReads++;
     forkJoin({
-      questions: this.raceService.listQuestions(this.layout.courseId()),
+      counts: this.raceService.questionCounts(this.layout.courseId()),
       wallet: this.raceService.wallet(this.layout.courseId()),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ questions, wallet }) => {
+        next: ({ counts, wallet }) => {
           const modules = this.layout.modulesWithLessons().map(({ module }) => ({ id: module.id, title: module.title }));
-          this.bridge.set({ loading: false, questions, modules, teaches: this.layout.isTeacher(), ...this.fromWallet(wallet, looks, drawn) });
+          this.bridge.set({ loading: false, counts, modules, teaches: this.layout.isTeacher(), ...this.fromWallet(wallet, looks, drawn) });
         },
         error: err => this.bridge.set({ loading: false, error: apiErrorMessage(err, 'Could not load the game.') }),
       });
