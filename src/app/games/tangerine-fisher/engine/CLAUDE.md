@@ -13,13 +13,14 @@ folders are in the `CLAUDE.md` one folder up.
   visibility and the room check are all given to `LiveConnection` (`LiveOptions`).
   `fakes.ts` is imported only by specs.
 - `wire.ts` is a hand-kept copy of the backend's LiveMessages.kt and LiveProtocol.kt (in its
-  fisher/live folder) and of the plan's Live messages tables. A message or close code
-  changed there needs the same change here. The guard drops an unknown `t` or a wrong shape
+  fisher/live folder), message names, fields and close codes. A change to one needs the same
+  change to the other, shipped together. The guard drops an unknown `t` or a wrong shape
   and counts it in `LiveConnection.ignored`; it lets an added field through.
 - `cases.json` is kept twice, byte for byte, with the backend's
   `../lib4gz/src/test/resources/fisher/cases.json`. Never edit one side alone. `swim.ts` keeps the
   backend's forms: `Math.sqrt(dx * dx + dy * dy)`, not `Math.hypot`, and the whole-number
-  points, not a float `round`. `slotPoint` copies the plan's Slots row: the server sends no slots.
+  points, not a float `round`. `slotPoint` copies the backend's slot formula (`FisherProperties`), x = 125 + 150 × (slot mod 10),
+  y = 560 + 110 × (slot div 10): the server sends no slots.
 - Every time in the game is the server's. Screens read `serverNow()`, never their own clock.
   `LiveOptions.now` is the browser's monotonic clock, for timers and the offset only. It may stand
   still while the device sleeps, socket open or not, so the clock's estimate starts again, dropping
@@ -38,7 +39,7 @@ folders are in the `CLAUDE.md` one folder up.
   with the `until` of the break held. While a hook question is open, lead-in included, a player's
   `swims` hold their own fish alone; a fish with no swim sits at its slot. A hook question and a
   break put every fish held back on its slot; a fill question keeps the swims.
-- `canTap` is the server's Taps row: a point in the lobby, a break, a lead-in and an open question of
+- `canTap` copies which taps the server takes: a point in the lobby, a break, a lead-in and an open question of
   either kind; a hook only in an open hook question; nothing in a reveal or a pause. An open hook
   question takes neither once my answer is locked, so a fish that bit stays on its hook.
 - A snapshot's `break` may be absent (a server from before the break); in phase `break` it must be

@@ -1,12 +1,15 @@
 # games/tangerine-fisher
 
 Owns: the Tangerine Fisher game at a course's `games/tangerine-fisher` address, a live class
-quiz drawn by Phaser 3 inside one Angular host. Today it has Boot, Home, the Lobby, the rounds
+quiz drawn by Phaser 3 inside one Angular host. It has Boot, Home, the Lobby, the rounds
 (`Round`, its drawings in `RoundStage`) with its menu (`scenes/round-menu.ts`: the standings, Quit, and the host's
 Pause, Resume and End game), the final ranking (`Ranking`),
 the cover for a phone held upright (`Sideways`), the drawings in `look/` (the fish, the sea, the anglers, the
 hooks with their tags, the octopus, the jellyfish, the net), the contact sheet, a scripted demo of the rounds,
 and in `engine/` the live connection and the room's state, which the screens reach through a visit (`visit.ts`).
+
+Kept in both repositories: `../contracts/tangerine-fisher.md`, a path from this repository's
+root. Read it before changing a number, an id, a limit, a message or the slug here.
 
 ## Rules
 
@@ -57,7 +60,7 @@ and in `engine/` the live connection and the room's state, which the screens rea
   registry (`SHEET_KEY`). In that mode the host makes no server call at all (no load, no poll) and the
   scene sets `document.documentElement.dataset['fisherSheet']` to `ready` once it has drawn a few
   frames (screen 2 waits for the jellyfish school's fade). `scripts/fisher-sheet.mjs <out.png> [1|2]` in
-  the repository saves a screen as a picture; later drawings join the sheet. Screen 2 shows each group in a
+  the repository saves a screen as a picture. Screen 2 shows each group in a
   scaled Container (array order), except its last four panels, which put the objects straight on the scene at
   their `LAYER` depths and show each through a camera of its own.
 
@@ -212,8 +215,9 @@ and in `engine/` the live connection and the room's state, which the screens rea
   ends in that pause, so its line reads "Break" with no number (`breakCounts`). A fish in
   `break.slimed` that an octopus holds from the reveal is spat out over `C.round.spitMs` from the break's first frame;
   one with no octopus (a join mid-break) only shows its slime, which `question.slimed` keeps through the next question.
-- The swim area the school covers is `C.round.swim`, a copy of the plan's Fixed numbers: the server does not
-  send it.
+- The swim area the school covers is `C.round.swim` (x 20 to 1580, y 200 to 880 sea units), a copy of the
+  backend's swim bounds in `FisherProperties`: the server does not send it, and clamps a tap outside it. The sea's
+  size, speed and hooks are the server's and arrive in `joined`; `C.lobby.maxPlayers` copies `max-players`.
 - The typing bar shows while `live.canAnswer()` and the game is not covered for being held upright. What became
   of my answer is the engine's alone (`live.myAnswer()`): the line says "sending…" until the server's word and
   "sent" only after it; the scene keeps no copy. When the bar is taken away with nothing of mine taken or on its

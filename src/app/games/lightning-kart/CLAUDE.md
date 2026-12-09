@@ -3,6 +3,9 @@
 Owns: the Lightning Kart game at a course's `games/lightning-kart` address, a Phaser 3 game
 inside one Angular host.
 
+Kept in both repositories: `../contracts/lightning-kart.md`, a path from this repository's
+root. Read it before changing a number, an id, a limit or a price here.
+
 ## Map
 
 This file holds the rules that cross the game's folders. Each folder below has its own

@@ -3,7 +3,8 @@
 The web app for Lib4GZ, a learning platform for small teaching groups. Angular 19
 (standalone components, signals), TypeScript 5.5, SCSS, hosted on Firebase.
 
-What the product does: `../docs/README.md`. Contract with the backend: `../CLAUDE.md`.
+What the product does: `../docs/README.md`. Contract with the backend: `../CLAUDE.md`, and
+each game's in `../contracts/`.
 
 ## Run
 
