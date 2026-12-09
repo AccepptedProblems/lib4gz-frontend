@@ -111,8 +111,11 @@ describe('readQuizPaste', () => {
   it('reads nothing from an empty or unnumbered paste, and says it read no question', () => {
     expect(readQuizPaste('', 50)).toEqual({ added: [], kept: '', warnings: [], read: 0 });
     // Nothing read, nothing warned: the page says how to number. The box keeps it all.
-    expect(readQuizPaste('Câu 1: Thủ đô của Việt Nam là ___.\n= Hà Nội', 50))
-      .toEqual({ added: [], kept: 'Câu 1: Thủ đô của Việt Nam là ___.\n= Hà Nội', warnings: [], read: 0 });
+    expect(readQuizPaste('Thủ đô của Việt Nam là ___.\n= Hà Nội', 50))
+      .toEqual({ added: [], kept: 'Thủ đô của Việt Nam là ___.\n= Hà Nội', warnings: [], read: 0 });
+    // "Câu 1:" numbers a question as "1." does.
+    const cau = readQuizPaste('Câu 1: Thủ đô của Việt Nam là ___.\n= Hà Nội', 50);
+    expect([cau.read, cau.added.length, cau.kept, cau.warnings]).toEqual([1, 1, '', []]);
     expect(readQuizPaste('1. A ___\n= a\n\n2. no blank\n= b', 50).read).toBe(2);
   });
 

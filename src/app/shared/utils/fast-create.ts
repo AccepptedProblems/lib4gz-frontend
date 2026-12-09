@@ -21,17 +21,38 @@ export const WARN_TOO_MANY_OPTIONS = `Only the first ${MAX_OPTIONS} options are 
 export const WARN_TOO_FEW_OPTIONS = `Fewer than ${MIN_OPTIONS} options`;
 export const WARN_NO_CORRECT = 'No correct answer marked';
 
-const NUMBERED = /^\s*(\d+)\s*[.)]\s*/;
+/**
+ * What starts a question on the teacher pages: `1.` `1)`, or a word and a number with `:` `.` or `)`
+ * after it (`Câu 1:` `Cau 1.` `Question 1)` `Q1.` `Bài 1:` `Bai 1.`, capitals ignored, space before the
+ * number optional). `Câu` and `Bài` match in both Unicode forms, precomposed (U+00E2, U+00E0) and
+ * decomposed (a + U+0302, a + U+0300). A colon counts only after a word. A dot followed at once by a
+ * digit (`3.14`, `1.5`, `Câu 1.5`) is a decimal, not a question number, so that line continues the
+ * question above; `)` and `:` have no such rule (`1)2+2=?` and `Câu 1:5+3=?` start a question).
+ */
+const NUMBERED =
+  /^\s*(?:(?:c(?:\u00e2|a\u0302?)u|question|q|b(?:\u00e0|a\u0300?)i)\s*\d+\s*(?:[):]|\.(?!\d))|\d+\s*(?:\)|\.(?!\d)))\s*/iu;
+/** What starts an answer on the student's Fast Fill: only `1.` or `1)`. `1.5` is answer 5 to question 1. */
+const ANSWER_NUMBERED = /^\s*(\d+)\s*[.)]\s*/;
 const CODE_FENCE = /^\s*```/;
 /** `a)` `a.` `A)` `A.`, optionally preceded by `*` marking the correct option. */
 const OPTION = /^\s*(\*)?\s*([a-fA-F])\s*[.)]\s*/;
 
 /**
- * Split text into numbered items. A line starting with `1.` or `1)` opens a new item;
- * other lines continue the item above. Lines before the first numbered line and code
- * fences are dropped. Each item is returned trimmed, with its number prefix removed.
+ * Split a teacher's paste into questions. A line starting with `1.`, `1)`, `Câu 1:`, `Question 1:`,
+ * `Q1.` or `Bài 1:` (capitals ignored) opens a new item; other lines continue the item above. Lines
+ * before the first numbered line and code fences are dropped. Each item is returned trimmed, with
+ * its number prefix removed.
  */
 export function splitNumbered(text: string): string[] {
+  return splitBy(NUMBERED, text);
+}
+
+/** Split a student's pasted answers: only `1.` or `1)` opens an item. Otherwise as `splitNumbered`. */
+export function splitAnswers(text: string): string[] {
+  return splitBy(ANSWER_NUMBERED, text);
+}
+
+function splitBy(numbered: RegExp, text: string): string[] {
   if (!text.trim()) return [];
 
   const result: string[] = [];
@@ -39,7 +60,7 @@ export function splitNumbered(text: string): string[] {
 
   for (const line of text.split('\n')) {
     if (CODE_FENCE.test(line)) continue;
-    const match = NUMBERED.exec(line);
+    const match = numbered.exec(line);
     if (match) {
       if (current) flush(current, result);
       current = [line.slice(match[0].length)];
@@ -53,7 +74,8 @@ export function splitNumbered(text: string): string[] {
 
 /**
  * The lines `splitNumbered` does not read, exactly as typed and in order: every line before the first
- * numbered line (blank ones at either end left out), then the code fences after it.
+ * line that starts a question (`1.`, `Câu 1:` and the other forms it reads; blank ones at either end
+ * left out), then the code fences after it.
  */
 export function unreadLines(text: string): string[] {
   const unread: string[] = [];

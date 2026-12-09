@@ -1897,7 +1897,7 @@ describe('FisherQuizEditorComponent', () => {
     it('keeps a paste with no numbered line exactly in the box, and says how to number', fakeAsync(() => {
       load([]);
       const box = el.querySelector('.empty app-fisher-fast-create')!;
-      const text = 'Câu 1: Thủ đô của Việt Nam là ___.\n= Hà Nội';
+      const text = 'Thủ đô của Việt Nam là ___.\n= Hà Nội';
       paste(text, box);
       addButton(box).click();
       fixture.detectChanges();

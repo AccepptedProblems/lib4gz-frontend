@@ -2,6 +2,10 @@
 
 Owns: the teacher's area under `/course/:id/manage`.
 
+Kept in both repositories: the bank's limits in `../contracts/lightning-kart.md`, the quiz
+limits in `../contracts/tangerine-fisher.md`, both paths from this repository's root. Read the
+one that applies before changing a limit here.
+
 Live screens: `manage-layout/`, `course-material/`,
 `course-management/lesson-detail-management/`, `course-management/enrollment-management/`,
 `exercise-editor/`, `game-questions/` (the course's bank of questions for every game, a sidebar item of the
@@ -26,9 +30,11 @@ Editing them changes nothing on screen.
   copy that shares each `meta` object. Always replace `meta`; a change made in place is
   not sent.
 - Saving an edit is two calls, the exercise then the question changes, with no rollback.
-- Fast Create parses through `shared/utils/fast-create.ts`, shared with Fast Fill in
-  `components/course/exercise-attempt/`. The prompt it copies lives in
-  `shared/utils/fast-create-prompts.ts` and must describe the format that parser reads.
+- Fast Create parses through `shared/utils/fast-create.ts`. Fast Fill in
+  `components/course/exercise-attempt/` uses the same file but its own rule, `splitAnswers`:
+  only `1.` and `1)` start an answer there, and a change to `NUMBERED` does not reach it.
+  The prompt Fast Create copies lives in `shared/utils/fast-create-prompts.ts` and must
+  describe the format that parser reads.
 - A multiple-choice question may have no correct option. The radio toggles off when the
   marked option is clicked again, and nothing pre-marks the first option.
 - The game questions page reuses that parser but refuses a question, one by one, with a

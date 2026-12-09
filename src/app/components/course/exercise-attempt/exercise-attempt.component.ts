@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService, CourseService, ExerciseService, LessonService, ProgressService, SubmissionService } from '../../../services';
 import { ToastService } from '../../../shared/components/toast/toast.component';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
-import { splitNumbered } from '../../../shared/utils/fast-create';
+import { splitAnswers } from '../../../shared/utils/fast-create';
 import {
   ExerciseResponse,
   QuestionResponse,
@@ -509,6 +509,6 @@ export class ExerciseAttemptComponent implements OnInit {
   }
 
   private parseAnswers(text: string): string[] {
-    return splitNumbered(text);
+    return splitAnswers(text);
   }
 }
