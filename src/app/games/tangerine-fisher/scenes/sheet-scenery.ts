@@ -124,8 +124,8 @@ function octopi(scene: Phaser.Scene, add: Add, text: Text): void {
   const specs: { x: number; pose: OctopusPose; streak: number | null; caption: string; k: number }[] = [
     { x: 62, pose: 'arriving', streak: null, caption: 'arriving', k: 0.4 },
     { x: 190, pose: 'holding', streak: 0, caption: 'holds 1x', k: 0.4 },
-    { x: 350, pose: 'holding', streak: 10, caption: 'holds 3x', k: 0.16 },
-    { x: 520, pose: 'spitting', streak: 5, caption: 'spits out 2x', k: 0.26 },
+    { x: 350, pose: 'holding', streak: 6, caption: 'holds 3x', k: 0.16 },
+    { x: 520, pose: 'spitting', streak: 3, caption: 'spits out 2x', k: 0.26 },
   ];
   for (const s of specs) {
     const o = createOctopus(scene);
@@ -136,7 +136,7 @@ function octopi(scene: Phaser.Scene, add: Add, text: Text): void {
     const items: Live[] = [o];
     let fish: Fish | null = null;
     if (s.streak !== null) {
-      fish = createFish(scene, s.streak === 10 ? 'koi' : s.streak === 5 ? 'tangerine' : 'angel');
+      fish = createFish(scene, s.streak === 6 ? 'koi' : s.streak === 3 ? 'tangerine' : 'angel');
       fish.setState({ name: '', streak: s.streak, slimed: s.pose === 'spitting' });
       if (s.pose === 'spitting') {
         // half out of the mouth, turned along the way out
@@ -286,9 +286,9 @@ function layers(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void 
     items.push(h);
   });
   const own = createFish(scene, 'clown');
-  own.setState({ name: 'Lan', streak: 10 });
+  own.setState({ name: 'Lan', streak: 6 });
   own.setPosition(HOOKS[1].x + 20, HOOKS[1].y + 120);
-  own.object.setDepth(LAYER.own + depthOf(10));
+  own.object.setDepth(LAYER.own + depthOf(6));
   own.label.setDepth(LAYER.ownLabel);
   put(own.object, own.label);
   items.push(own);
@@ -325,9 +325,9 @@ function hookRow(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void
     return a;
   });
   const fish = createFish(scene, 'clown');
-  fish.setState({ name: 'Lan', streak: 10 });
+  fish.setState({ name: 'Lan', streak: 6 });
   fish.setPosition(HOOKS[2].x + 10, HOOKS[2].y + 40);
-  fish.object.setDepth(LAYER.own + depthOf(10));
+  fish.object.setDepth(LAYER.own + depthOf(6));
   fish.label.setDepth(LAYER.ownLabel);
   put(fish.object, fish.label);
   items.push(fish);

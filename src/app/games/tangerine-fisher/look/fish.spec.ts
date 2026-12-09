@@ -68,9 +68,9 @@ describe('look/fish', () => {
     expect(new Set(FISH.map(f => f.name)).size).toBe(8);
   });
 
-  it('draws every fish at fatness 0, 5 and 10, with the rainbow and with slime', () => {
+  it('draws every fish at fatness 0, 3 and 6, with the rainbow and with slime', () => {
     for (const id of FISH_IDS) {
-      for (const state of [{ streak: 0 }, { streak: 5 }, { streak: 10 }, { streak: 3, rainbow: true }, { streak: 3, slimed: true }]) {
+      for (const state of [{ streak: 0 }, { streak: 3 }, { streak: 6 }, { streak: 4, rainbow: true }, { streak: 4, slimed: true }]) {
         const p = probe(id, state);
         const at = `${id} ${JSON.stringify(state)}`;
         expect(p.body.calls.length).withContext(at).toBeGreaterThan(10);
@@ -100,7 +100,7 @@ describe('look/fish', () => {
     }
   });
 
-  it('swells taller and rounder at every step from 0 to 10', () => {
+  it('swells taller and rounder at every step from 0 to the top fatness', () => {
     for (const id of FISH_IDS) {
       const p = probe(id);
       let last = { h: 0, round: 0 };
@@ -112,8 +112,8 @@ describe('look/fish', () => {
         expect(now.round).withContext(`${id} ${streak} rounder`).toBeGreaterThan(last.round);
         last = now;
       }
-      expect(last.round).withContext(`${id} at 10`).toBeGreaterThan(0.75); // a plump oval
-      expect(fatnessOf(25)).toBe(10);
+      expect(last.round).withContext(`${id} at the top`).toBeGreaterThan(0.75); // a plump oval
+      expect(fatnessOf(25)).toBe(6);
       p.fish.destroy();
     }
   });
@@ -165,7 +165,7 @@ describe('look/fish', () => {
     }
   });
 
-  it('draws a fish 1 + 0.2 f times as long as the plain one, growing at every step, and at least as fast in height', () => {
+  it('draws a fish 1 + f / 3 times as long as the plain one: twice at 3, three times at 6, growing at every step, and at least as fast in height', () => {
     for (const id of FISH_IDS) {
       const p = probe(id);
       const plain = drawn(p);
@@ -175,7 +175,7 @@ describe('look/fish', () => {
         p.fish.setState({ streak });
         const b = drawn(p);
         const [w, h] = [b.right - b.left, b.bottom - b.top];
-        const factor = 1 + 0.2 * streak;
+        const factor = 1 + streak / 3;
         expect(w / (w0 * factor)).withContext(`${id} ${streak} length ${w.toFixed(1)} against ${(w0 * factor).toFixed(1)}`).toBeGreaterThan(0.97);
         expect(w / (w0 * factor)).withContext(`${id} ${streak} length ${w.toFixed(1)} against ${(w0 * factor).toFixed(1)}`).toBeLessThan(1.03);
         expect(w).withContext(`${id} ${streak} longer`).toBeGreaterThan(last.w);
@@ -189,13 +189,13 @@ describe('look/fish', () => {
 
   it('gives smaller fish the higher depth', () => {
     for (let s = 1; s <= 12; s++) expect(depthOf(s)).toBeLessThanOrEqual(depthOf(s - 1));
-    expect(depthOf(0)).toBeGreaterThan(depthOf(10));
-    expect(depthOf(25)).toBe(depthOf(10));
+    expect(depthOf(0)).toBeGreaterThan(depthOf(6));
+    expect(depthOf(25)).toBe(depthOf(6));
   });
 
   it('holds the name 1 to 2 units above its own fish, whatever the fish does', () => {
     for (const id of FISH_IDS) {
-      for (const streak of [0, 5, 10]) {
+      for (const streak of [0, 3, 6]) {
         const p = probe(id, { name: 'Ngọc Ánh', streak });
         const name = union(texts(p).map(t => t.getBounds()));
         const gap = reach(p).top - name.bottom;
@@ -257,7 +257,7 @@ describe('look/fish', () => {
       expect([...tailFills(plain)].every(c => own.includes(c))).withContext(id).toBeTrue();
       expect(typeof texts(plain)[0].style.color).toBe('string');
       const rainbow = probe(id, { rainbow: true });
-      for (const streak of [0, 5, 10]) {
+      for (const streak of [0, 3, 6]) {
         rainbow.fish.setState({ streak });
         expect(tailFills(rainbow).size).withContext(`${id} ${streak}`).toBeGreaterThanOrEqual(5); // at least five bands
       }
@@ -279,13 +279,16 @@ describe('look/fish', () => {
     b.fish.destroy();
   });
 
-  it('adds the title "Vuyp" from a streak of 5 and "Pro" from 10, and none below 5', () => {
-    expect(titleOf(4)).toBeNull();
+  it('adds the title "Vuyp" from a streak of 3 and "Pro" from 6, and none below 3', () => {
+    expect(titleOf(2)).toBeNull();
+    expect(titleOf(3)).toBe('Vuyp');
+    expect(titleOf(5)).toBe('Vuyp');
+    expect(titleOf(6)).toBe('Pro');
     const p = probe('clown', { name: 'Lan' });
     const shown = (): string[] => texts(p).map(t => t.text);
     for (let streak = 0; streak <= 12; streak++) {
       p.fish.setState({ streak });
-      const want = streak >= 10 ? 'Pro' : streak >= 5 ? 'Vuyp' : null;
+      const want = streak >= 6 ? 'Pro' : streak >= 3 ? 'Vuyp' : null;
       expect(shown()).withContext(`streak ${streak}`).toEqual(want ? ['Lan', want] : ['Lan']);
     }
     p.fish.destroy();
@@ -339,13 +342,13 @@ describe('look/fish', () => {
     p.fish.destroy();
   });
 
-  it('grows spots, peel dots and whiskers with the fish: a mark at fatness 10 is three times its size at 0', () => {
+  it('grows spots, peel dots and whiskers with the fish: a mark at fatness 6 is three times its size at 0', () => {
     const dots: [string, string][] = [['tangerine', 'peel'], ['puffer', 'spot'], ['guppy', 'spot']];
     for (const [id, key] of dots) {
       const colour = lookOf(id).colors[key];
       const first = (p: Probe): Box => p.body.calls.find(c => c.name === 'fillCircle' && c.colour === colour)!.box;
       const small = probe(id, { streak: 0 });
-      const big = probe(id, { streak: 10 });
+      const big = probe(id, { streak: 6 });
       const [a, b] = [first(small), first(big)];
       expect((b.right - b.left) / (a.right - a.left)).withContext(`${id} dot`).toBeGreaterThan(2.85);
       expect((b.right - b.left) / (a.right - a.left)).withContext(`${id} dot`).toBeLessThan(3.15);
@@ -395,6 +398,8 @@ describe('look/fish', () => {
     expect(big.fish.label.scaleX).toBe(1);
     // the reach above the fish scales with it, the one unit of air does not
     expect(big.fish.label.y - 400).toBeCloseTo((gap + 1) / 3 - 1, 6);
+    expect(sizeOf(3)).toBeCloseTo(2, 9);
+    expect(sizeOf(6)).toBeCloseTo(3, 9);
     expect(sizeOf(10)).toBeCloseTo(3, 9);
     small.fish.destroy();
     big.fish.destroy();

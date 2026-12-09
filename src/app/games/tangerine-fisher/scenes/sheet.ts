@@ -24,9 +24,9 @@ const COLUMNS: { caption: string; streak: number; rainbow?: boolean; slimed?: bo
   { caption: 'Slime (fat 0)', streak: 0, slimed: true },
 ];
 
-/** The growth strip: fatness 0, 5 and 10 side by side, every one drawn at this share of its true size. */
+/** The growth strip: fatness 0, 3 and 6 side by side, every one drawn at this share of its true size. */
 const STRIP_SCALE = 1 / 3;
-const STRIP_FATNESS = [0, 5, 10];
+const STRIP_FATNESS = [0, 3, 6];
 /** The row whose strip is packed so the fish overlap: the smaller is drawn on top of the bigger. */
 const OVERLAP_ROW = 2;
 
@@ -53,7 +53,7 @@ function fishScreen(scene: Phaser.Scene): Live[] {
   const rowH = 97;
   const head = { size: UI.font.small, color: UI.colors.onAccent, bold: true };
   COLUMNS.forEach((c, i) => label(scene, left + i * gap, 50, c.caption, { ...head, size: 20 }));
-  label(scene, stripLeft + stripGap, 36, 'Growth 0 / 5 / 10', head);
+  label(scene, stripLeft + stripGap, 36, 'Growth 0 / 3 / 6', head);
   label(scene, stripLeft + stripGap, 62, `all at ${Math.round(STRIP_SCALE * 100)}% of true size`, { ...head, size: UI.font.small * 0.8 });
   FISH_IDS.forEach((id, row) => {
     const y = top + row * rowH;
@@ -74,11 +74,11 @@ function fishScreen(scene: Phaser.Scene): Live[] {
     });
   });
 
-  // One fish at its true size at a streak of 10 beside a plain one, each on its own slot.
+  // One fish at its true size at a streak of 6 beside a plain one, each on its own slot.
   const right = UI.stage.w * BLOCK + 40;
   label(scene, right + 440, 36, 'True size against a slot (150 by 110)', head);
-  label(scene, right + 440, 62, 'a plain fish and the streak-10 "Pro"', { ...head, size: UI.font.small * 0.8 });
-  const pair: [number, number, string][] = [[right + 140, 0, 'Plain, fat 0'], [right + 530, 10, 'Streak 10, fat 10 (true size)']];
+  label(scene, right + 440, 62, 'a plain fish and the streak-6 "Pro"', { ...head, size: UI.font.small * 0.8 });
+  const pair: [number, number, string][] = [[right + 140, 0, 'Plain, fat 0'], [right + 530, 6, 'Streak 6, fat 6 (true size)']];
   pair.forEach(([x, streak, caption]) => {
     plate(scene, x - C.fish.box.w / 2, 300 - C.fish.box.h / 2, C.fish.box.w, C.fish.box.h, 0xffffff, 0.16);
     label(scene, x, 442, caption, { size: UI.font.small, color: UI.colors.onAccent });
@@ -87,12 +87,12 @@ function fishScreen(scene: Phaser.Scene): Live[] {
     fish.setPosition(x, 300);
     put(scene, fish, streak);
   });
-  label(scene, right + 340, 490, 'More fish at streak 10, true size', { size: UI.font.small, color: UI.colors.onAccent });
+  label(scene, right + 340, 490, 'More fish at streak 6, true size', { size: UI.font.small, color: UI.colors.onAccent });
   [['clown', right + 160], ['puffer', right + 530]].forEach(([id, x], i) => {
     const fish = keep(createFish(scene, id as string));
-    fish.setState({ name: NAMES[i], streak: 10, rainbow: i === 1 });
+    fish.setState({ name: NAMES[i], streak: 6, rainbow: i === 1 });
     fish.setPosition(x as number, 640);
-    put(scene, fish, 10);
+    put(scene, fish, 6);
   });
   // every fish against the real sea's two ends: the water at the waterline and at the seabed
   const strip = [{ y: 806, color: WATER.surface, caption: 'surface' }, { y: 850, color: WATER.deep, caption: 'seabed' }];

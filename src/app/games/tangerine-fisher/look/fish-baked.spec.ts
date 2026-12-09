@@ -82,7 +82,7 @@ describe('look/fish baked', () => {
 
   const fishKeys = (): string[] => scene.textures.getTextureKeys().filter(k => k.startsWith('fish')).sort();
 
-  it('frees what a fish no longer needs: climbing from fatness 0 to 10 and back, with the rainbow and slime on and off, leaves only the current state\'s textures', () => {
+  it('frees what a fish no longer needs: climbing from fatness 0 to the top and back, with the rainbow and slime on and off, leaves only the current state\'s textures', () => {
     const fish = createFish(scene, 'koi');
     scene.add.existing(fish.object);
     const shown = (): void => {
@@ -95,12 +95,12 @@ describe('look/fish baked', () => {
     };
     fish.setState({ name: 'Ánh', streak: 0 });
     expect(fishKeys()).toEqual(['fish-tail:koi:0:own', 'fish:koi:0']);
-    for (let streak = 1; streak <= 10; streak++) {
+    for (let streak = 1; streak <= C.fish.maxFatness; streak++) {
       fish.setState({ streak, rainbow: streak % 2 === 0, slimed: streak % 3 === 0 });
       for (let step = 0; step < 4; step++) fish.tick(step * C.fish.rainbowMs, true);
       shown();
     }
-    for (let streak = 9; streak >= 0; streak--) {
+    for (let streak = C.fish.maxFatness - 1; streak >= 0; streak--) {
       fish.setState({ streak, rainbow: streak % 2 === 1, slimed: false });
       fish.tick(3 * C.fish.rainbowMs, true);
       shown();
@@ -151,11 +151,11 @@ describe('look/fish baked', () => {
       fish.destroy();
     };
     for (const id of FISH_IDS) {
-      for (let fat = 0; fat <= 10; fat++) {
+      for (let fat = 0; fat <= C.fish.maxFatness; fat++) {
         check(id, fat, {}, 1);
         check(id, fat, { slimed: true }, 1);
       }
-      for (const fat of [0, 5, 10]) check(id, fat, { rainbow: true }, 1);
+      for (const fat of [0, 3, 6]) check(id, fat, { rainbow: true }, 1);
       check(id, 4, { slimed: true }, 1.5);
     }
     expect(short).toEqual([]);
@@ -164,13 +164,13 @@ describe('look/fish baked', () => {
   it('keeps a texture two fish share until both let go, and removes nothing while it is shown', () => {
     const a = createFish(scene, 'betta');
     const b = createFish(scene, 'betta');
-    a.setState({ streak: 7 });
-    b.setState({ streak: 7 });
-    expect(fishKeys()).toContain('fish:betta:7');
+    a.setState({ streak: 5 });
+    b.setState({ streak: 5 });
+    expect(fishKeys()).toContain('fish:betta:5');
     a.setState({ streak: 2 });
-    expect(fishKeys()).toContain('fish:betta:7'); // b still shows it
+    expect(fishKeys()).toContain('fish:betta:5'); // b still shows it
     b.setState({ streak: 2 });
-    expect(fishKeys()).not.toContain('fish:betta:7');
+    expect(fishKeys()).not.toContain('fish:betta:5');
     expect(fishKeys()).toContain('fish:betta:2');
     a.destroy();
     expect(fishKeys()).toContain('fish:betta:2');
@@ -304,7 +304,7 @@ describe('look/fish baked', () => {
     const own = new SpecClock();
     await own.take(next);
     const scene = next.scene.getScene('Bake');
-    const fish = FISH_IDS.flatMap(id => [0, 5, 10].map(streak => {
+    const fish = FISH_IDS.flatMap(id => [0, 3, 6].map(streak => {
       const f = createFish(scene, id);
       f.setState({ name: 'Ngọc Ánh', streak });
       scene.add.existing(f.object);

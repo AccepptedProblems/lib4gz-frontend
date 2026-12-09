@@ -18,9 +18,9 @@ kit. `spec-recording.ts` is imported only by specs.
   tangerine.
 - A fish is data in `fish-catalogue.ts` and one drawing in `fish-draw.ts`. Every part is
   anchored to the body by `[u, v, dx, dy]`, so a fatter body carries its fins. Fatness is
-  `min(streak, 10)`; there are no separate drawings per size.
+  `min(streak, C.fish.maxFatness)`, 6; there are no separate drawings per size.
 - Size law: a fish of fatness f is `1 + C.fish.grow * f` times as long and tall as the plain one
-  (1 : 2 : 3 at 0, 5, 10), `growth(f)` in `fish-draw.ts`. The factor lives only in `C.fish.grow`.
+  (1 : 2 : 3 at 0, 3, 6), `growth(f)` in `fish-draw.ts`. The factor lives only in `C.fish.grow`.
   Body length, fins, tails, spikes, eyes and goo all scale by it; line widths do not. The reshape
   (a rounder body, the belly dropping) adds only to the height. `look.len` is the plain body
   length and does not change with fatness. Every fish is shown at `C.fish.scale` (0.8) of its
@@ -86,7 +86,7 @@ kit. `spec-recording.ts` is imported only by specs.
   uses only the Graphics calls the spec recorder handles. What runs every frame is a transform
   (position, scale, rotation, alpha, a swapped texture). Text is made with `safeText`, which drops
   opaque pooled canvases first.
-- Depths are `LAYER` in `layers.ts`, back to front: sea, angler, fish (`depthOf`, 0 to 10), octopus,
+- Depths are `LAYER` in `layers.ts`, back to front: sea, angler, fish (`depthOf`, 0 to 6), octopus,
   label, net, school, line, hook, mark, own fish (`LAYER.own + depthOf`), own octopus, own label, tag. The
   school hides every fish and name under it, and never a hook, its tag, an angler's line or the player's
   own fish and name. A scene puts every object directly on its display list at the depth the drawing

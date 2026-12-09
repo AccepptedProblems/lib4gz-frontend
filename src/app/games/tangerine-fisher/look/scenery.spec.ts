@@ -1162,7 +1162,7 @@ describe('look/scenery', () => {
         const own = foot(mi);
         expect(own.left).toBeGreaterThanOrEqual(pack.left - 1);
         expect(own.right).toBeLessThanOrEqual(pack.right + 1);
-        // own fish is drawn at LAYER.own + depthOf, above every other fish (0 to 10) and the mesh, with its ring just under it
+        // own fish is drawn at LAYER.own + depthOf, above every other fish (0 to `C.fish.maxFatness`) and the mesh, with its ring just under it
         expect(LAYER.own + depthOf(items[mi].size === 3 ? 10 : 0)).toBeGreaterThan(LAYER.net);
         expect(LAYER.mark).toBeGreaterThan(LAYER.net);
         expect(LAYER.mark).toBeLessThan(LAYER.own);

@@ -8,7 +8,7 @@ export const LAYER = {
   sea: -100,
   /** The anglers' bodies and rods. */
   angler: -50,
-  /** Every fish, by `depthOf`: 0 to 10. A fish's name sits at `label`. */
+  /** Every fish, by `depthOf`: 0 to `C.fish.maxFatness`. A fish's name sits at `label`. */
   fish: 0,
   /** The octopus: over the fish it holds, which shows through it. */
   octopus: 15,
@@ -26,7 +26,7 @@ export const LAYER = {
   mark: 38,
   /** The player's own fish: `own + depthOf(streak)`, above the school and the hooks. */
   own: 40,
-  /** An octopus that holds the player's own fish: above that fish (up to `own + 10`), below its name and every tag. Any other octopus is at `octopus`. */
+  /** An octopus that holds the player's own fish: above that fish (up to `own + C.fish.maxFatness`), below its name and every tag. Any other octopus is at `octopus`. */
   ownOctopus: 52,
   /** The player's own fish's name. */
   ownLabel: 55,

@@ -52,11 +52,11 @@ export const C = {
   /** The fish: what look/fish.ts draws. */
   fish: {
     /** Fatness is the streak, up to this. */
-    maxFatness: 10,
+    maxFatness: 6,
     /** The titles a streak earns, longest streak last. Display text only: the server sends the streak. */
-    titles: [{ from: 5, text: 'Vuyp' }, { from: 10, text: 'Pro' }] as { from: number; text: string }[],
-    /** A fish of fatness f is drawn `1 + grow * f` times as long and tall as the plain one: 1 : 2 : 3 at fatness 0, 5, 10. The one home of the growth. */
-    grow: 0.2,
+    titles: [{ from: 3, text: 'Vuyp' }, { from: 6, text: 'Pro' }] as { from: number; text: string }[],
+    /** A fish of fatness f is drawn `1 + grow * f` times as long and tall as the plain one: 1 : 2 : 3 at fatness 0, 3, 6 (owner, 2026-12-09). The one home of the growth. */
+    grow: 1 / 3,
     /** The most pixels per stage unit any texture is baked at. The game's pixel ratio is capped at `ui.maxPixelRatio` (1.25), so this never binds today: it only bounds memory if that cap is raised. */
     bakePx: 2,
     /** The box the plain fish with its name fits, centred on its position: a sea slot is 150 across and 110 down. Bigger fish overlap their neighbours by design. */

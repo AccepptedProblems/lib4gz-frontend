@@ -35,20 +35,20 @@ export interface FishLook {
   /** Shown to people: may change. */
   name: string;
   colors: Record<string, number>;
-  /** Body length (the same at every fatness before the growth) and half height at fatness 0 and at fatness 10. */
+  /** Body length (the same at every fatness before the growth) and half height at fatness 0 and at the top fatness (`C.fish.maxFatness`). */
   len: number;
   half: [number, number];
   /** The profile `u^a (1-u)^b` from nose to tail joint; `neck` is how thick the joint stays. */
   shape: { a: number; b: number; neck: number };
   /** 0 round, 1 a diamond: the angel. A diamond rounds out as the fish fattens. */
   diamond?: number;
-  /** How far the belly hangs below the back at fatness 10. */
+  /** How far the belly hangs below the back at the top fatness. */
   drop: number;
   behind: Part[];
   tail: Part[];
   front: Part[];
   marks: Mark[];
-  /** Eye place, and its radius at fatness 0 and 10. */
+  /** Eye place, and its radius at fatness 0 and at the top fatness. */
   eye: { u: number; v: number; r: [number, number] };
   mouth: 'smile' | 'o';
   /** Short spikes all round: the puffer. */

@@ -63,7 +63,7 @@ export function fishName(id: string): string {
   return lookOf(id).name;
 }
 
-/** 0 to 10: the streak, capped. */
+/** 0 to `C.fish.maxFatness`: the streak, capped. */
 export function fatnessOf(streak: number): number {
   return Math.max(0, Math.min(F.maxFatness, Math.floor(streak) || 0));
 }

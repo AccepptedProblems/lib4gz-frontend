@@ -52,7 +52,7 @@ export interface Shape {
 const US = Array.from({ length: 25 }, (_, i) => (1 - Math.cos((Math.PI * i) / 24)) / 2);
 const shapes = new Map<string, Shape>();
 
-/** The shape of `look` at fatness `fat` (0 to 10). Memoised: a shape never changes. */
+/** The shape of `look` at fatness `fat` (0 to `C.fish.maxFatness`). Memoised: a shape never changes. */
 export function shapeOf(look: FishLook, fat: number): Shape {
   const key = `${look.id}:${fat}`;
   let s = shapes.get(key);
