@@ -25,17 +25,29 @@
     <div class="answers__grid">
       @for (o of f.options; track $index; let i = $index) {
         <div class="answer" [class.answer--right]="i === f.correctIndex">
-          <label class="answer__mark">
-            <input type="radio" name="right-answer" class="answer__radio" [checked]="i === f.correctIndex"
-              [attr.aria-label]="'Answer ' + (i + 1) + ' is right'" (change)="markRight(i)" />
-            <span class="answer__no" aria-hidden="true">{{ i + 1 }}</span>
-            <span class="answer__right text-body-small" aria-hidden="true">{{ i === f.correctIndex ? 'Right' : '' }}</span>
-          </label>
+          <div class="answer__head">
+            <label class="answer__mark">
+              <input type="radio" name="right-answer" class="answer__radio" [checked]="i === f.correctIndex"
+                [attr.aria-label]="'Answer ' + (i + 1) + ' is right'" (change)="markRight(i)" />
+              <span class="answer__no" aria-hidden="true">{{ i + 1 }}</span>
+              <span class="answer__right text-body-small" aria-hidden="true">{{ i === f.correctIndex ? 'Right' : '' }}</span>
+            </label>
+            @if (f.options.length > minOptions) {
+              <button type="button" class="icon-btn" [attr.aria-label]="'Remove answer ' + (i + 1)" (click)="removeOption(i)">
+                <span class="material-icons" aria-hidden="true">close</span>
+              </button>
+            }
+          </div>
           <input type="text" class="answer__input" [value]="o" [placeholder]="'Answer ' + (i + 1)"
             [attr.aria-label]="'Answer ' + (i + 1)" (input)="setOption(i, $any($event.target).value)" />
         </div>
       }
     </div>
+    @if (f.options.length < maxOptions) {
+      <button type="button" class="answers__add text-label-large" (click)="addOption()">
+        <span class="material-icons" aria-hidden="true">add</span>Add answer
+      </button>
+    }
     @if (faultOf('options')) { <p id="fault-options" class="fault text-body-small">{{ faultOf('options') }}</p> }
   </fieldset>
 } @else {

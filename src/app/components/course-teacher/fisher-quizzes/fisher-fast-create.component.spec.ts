@@ -31,6 +31,7 @@ describe('FisherFastCreateComponent', () => {
     expect(box.placeholder).toContain('= Hà Nội | Ha Noi');
     expect(box.getAttribute('aria-label')).toBe('Paste a numbered question list');
     expect(el.querySelector('.fast__hint')!.textContent).toContain('a line starting with =');
+    expect(el.querySelector('.fast__hint')!.textContent).toContain('two to four options a) to d)');
     box.value = '1. A ___\n= a';
     box.dispatchEvent(new Event('input'));
     expect(texts).toEqual(['1. A ___\n= a']);

@@ -1,6 +1,7 @@
 import { Swim, slotPoint } from './swim';
 import {
-  BreakMsg, ClockMsg, CountMsg, Phase, Point, QuestionMsg, RankRow, RevealMsg, RosterEntry, Sea, ServerMessage, SwimMsg, TapTarget, tapShape,
+  BreakMsg, ClockMsg, CountMsg, Phase, Point, QuestionMsg, RankRow, RevealMsg, RosterEntry, Sea, ServerMessage, SwimMsg, TapTarget, spotUsed,
+  tapShape,
 } from './wire';
 
 /** Why a visit to a room is over. Only `unreachable` offers a retry. */
@@ -47,7 +48,10 @@ export interface RoomState {
   /** Points, streak and place by id, roster or not: a reveal or a ranking may name someone the roster does not. */
   scores: Readonly<Record<string, Score>>;
   phase: Phase | null;
-  /** The current question as sent: options in hook order, `opensAt` when its clock starts. Stays through its reveal. */
+  /**
+   * The current question as sent: options in hook-spot order with null at an unused spot, `opensAt` when its clock
+   * starts. Stays through its reveal.
+   */
   question: QuestionMsg | null;
   /** The latest swim of every fish I may see, by player id. A fish with none sits at its slot (`slotPoint`). */
   swims: Readonly<Record<string, Swim>>;
@@ -238,8 +242,9 @@ export function phaseAt(s: RoomState, now: number): Phase | null {
 /**
  * Whether the server would take a tap from me at server time `now`: a well-formed target (`tapShape`, a hook within
  * the sea's hooks). A point in the lobby, a break, a lead-in and an open question of either kind; a hook only in an
- * open hook question. A hook question is open from its clock's start until its time is up or my answer is locked,
- * for a point too: a fish that bit stays on its hook. Nothing in a reveal or a pause.
+ * open hook question, and only at a spot it uses (the server drops the rest). A hook question is open from its
+ * clock's start until its time is up or my answer is locked, for a point too: a fish that bit stays on its hook.
+ * Nothing in a reveal or a pause.
  */
 export function canTap(s: RoomState, now: number, target: TapTarget): boolean {
   if (s.status.kind !== 'in-room' || s.watching || s.me === null) return false;
@@ -251,6 +256,7 @@ export function canTap(s: RoomState, now: number, target: TapTarget): boolean {
   const q = s.question;
   if (q === null || phase !== 'question') return false;
   if (q.kind === 'fill') return !hook;
+  if ('hook' in shape && !spotUsed(q, shape.hook)) return false;
   return !s.answered && now >= q.opensAt && now < q.opensAt + q.clockMs;
 }
 

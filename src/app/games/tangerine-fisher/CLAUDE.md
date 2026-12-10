@@ -206,9 +206,13 @@ root. Read it before changing a number, an id, a limit, a message or the slug he
   it) and in an octopus: places the scene eases it toward. After a change of phase or of an octopus's hold it swims
   to an exact place at `C.round.catchUp.perMs` and keeps to it once there: the break and a hook question put every
   fish back on its slot, and nothing jumps. A tap sends a hook only while a hook question's clock runs, when it lands
-  within `C.round.hookHit` sea units of a hook's point (the nearest) or on its tag where it shows; anywhere else in the
-  water, and in the lobby, a break, a lead-in (the hooks are not cast yet) or a net question, a point. The engine
-  sends only what the server takes (`canTap`).
+  within `C.round.hookHit` sea units of a used hook's point (the nearest) or on its tag where it shows; anywhere else in the
+  water, a resting angler's spot included, and in the lobby, a break, a lead-in (the hooks are not cast yet) or a net
+  question, a point. The engine sends only what the server takes (`canTap`).
+- A hook question uses all four hook spots, the first three or the middle two (`usedHooks` in `engine/wire.ts`); its
+  `options` hold null at an unused spot, and `spotUsed` is the one test of a spot. At an unused spot the stage shows no
+  hook and no tag and its angler stays `idle`, from the lead-in through the reveal and on a rejoin; the asker asks
+  there all the same. The tags keep the room `hookRoom` gives with all four hooks.
 - A break (`break` phase) is open sea: no hook, school, net or question strip; every fish and its swims seen,
   `break.rainbow` and `break.slimed`, and one quiet line, "Next question in N", counted to `break.until`. The server
   does not say a Pause is set: after a reveal with `nextAt` null before a question that is not the last, the break
@@ -312,7 +316,8 @@ Run from the repository root as its `CLAUDE.md` says. Specs:
   the game's destroy leaving nothing behind, a join mid-question, mid-reveal and in a pause, a reveal with no next
   moment, and a saved ranking from Home. Then the host and the edges: the menu by the gear and Esc over a game that
   runs on, closed by its close, the scrim and Esc, a player's Quit against the host's Pause, Resume, Quit and End
-  game, the bar under it, a class of 30 and of 3; a watching host's screen;
+  game, the bar under it, a class of 30 and of 3; a watching host's screen; a question of two and of three answers (the
+  resting anglers and their asker, a tap at a resting spot, a rejoin mid-question and mid-reveal, a watching host);
   Reconnecting with Back; another tab and every other final state; the phone held upright; an early end;
   reduced motion. And: a press on the gear, End game or Quit held through a redraw or made in the frame that drew it, an answer in flight across a reconnect, a refusal not matched to it, the phase latched
   through a clock stepped back, a room closed under the bar, a tap on a moved tag, the ranking's order and medals, a

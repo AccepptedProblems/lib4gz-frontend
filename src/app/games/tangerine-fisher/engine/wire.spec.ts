@@ -61,6 +61,43 @@ describe('parseServer', () => {
     expect(parseServer(json(joined('usr_me', { phase: 'lobby', break: { t: 'break' } as never })))).toBeNull();
   });
 
+  it('takes a choice\'s options as four places in only the three patterns: all four, the first three, the middle two', () => {
+    for (const options of [['a', 'b', 'c', 'd'], ['a', 'b', 'c', null], [null, 'a', 'b', null]]) {
+      const q = question(1, { options });
+      expect(parseServer(json(q))).withContext(json(options)).toEqual(q as never);
+      const j = joined('usr_me', { phase: 'question', question: q });
+      expect(parseServer(json(j))).withContext(`snapshot ${json(options)}`).toEqual(j as never);
+    }
+  });
+
+  it('refuses every other choice: another pattern of nulls, another length, another type', () => {
+    const N = null;
+    const bad: unknown[] = [
+      // another pattern of four places
+      [N, N, N, N], ['a', N, N, N], [N, 'a', N, N], [N, N, 'a', N], [N, N, N, 'a'],
+      ['a', 'b', N, N], ['a', N, 'b', N], ['a', N, N, 'b'], [N, 'a', N, 'b'], [N, N, 'a', 'b'],
+      [N, 'a', 'b', 'c'], ['a', N, 'b', 'c'], ['a', 'b', N, 'c'],
+      // another length
+      [], ['a'], ['a', 'b'], ['a', 'b', 'c'], [N, 'a', 'b'], ['a', 'b', 'c', 'd', 'e'], [N, 'a', 'b', N, N], ['a', 'b', 'c', N, N],
+      // another type, at a used spot or an unused one
+      ['a', 'b', 'c', 4], [N, 'a', 2, N], [N, 'a', 'b', 0], [false, 'a', 'b', N], [N, {}, 'b', N], [N, ['a'], 'b', N], ['a', 'b', 'c', []],
+      'abcd', { 0: 'a', 1: 'b' }, null, 4,
+    ];
+    for (const options of bad) {
+      expect(parseServer(json(question(1, { options: options as never })))).withContext(json(options)).toBeNull();
+      expect(parseServer(json(joined('usr_me', { phase: 'question', question: question(1, { options: options as never }) })))).withContext(`snapshot ${json(options)}`).toBeNull();
+    }
+  });
+
+  it('keeps a fill question\'s shape: no options, or strings only, never a null', () => {
+    expect(parseServer(json(fill(1)))).toEqual(fill(1) as never);
+    expect(parseServer(json({ ...fill(1), options: ['a'] }))).not.toBeNull();
+    for (const options of [[null, 'a', 'b', null], [null], ['a', null], null]) {
+      expect(parseServer(json({ ...fill(1), options }))).withContext(json(options)).toBeNull();
+      expect(parseServer(json(joined('usr_me', { phase: 'question', question: { ...fill(1), options } as never })))).withContext(`snapshot ${json(options)}`).toBeNull();
+    }
+  });
+
   it('lets through a field the server adds later', () => {
     expect(parseServer(json({ t: 'pong', now: 1, extra: true }))).not.toBeNull();
   });

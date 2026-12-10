@@ -164,7 +164,7 @@ describe('TangerineFisherComponent demo of the rounds', () => {
     delete document.documentElement.dataset['fisherDemo'];
   });
 
-  for (const moment of ['net-play', 'room-closed', 'break', 'menu-player-30']) {
+  for (const moment of ['net-play', 'room-closed', 'break', 'menu-player-30', 'hook-two-reveal', 'hook-three-play']) {
     it(`plays ${moment} to its ready mark with no HTTP call and no real socket`, async () => {
       window.history.replaceState(null, '', `${window.location.pathname}?demo=rounds&moment=${moment}`);
       const sockets = spyOn(window, 'WebSocket').and.callFake(() => { throw new Error('a real socket in the demo'); });
@@ -187,9 +187,12 @@ describe('TangerineFisherComponent demo of the rounds', () => {
       const game = (fixture.componentInstance as unknown as { game: Phaser.Game }).game;
       expect(game.scene.isActive(SCENE.round)).toBeTrue();
       // the scripted break goes through the wire's guard like a server's
-      const state = (game.scene.getScene(SCENE.round) as unknown as { visit: { live: { state: { phase: string; players: unknown[] } } } }).visit.live.state;
+      const state = (game.scene.getScene(SCENE.round) as unknown as { visit: { live: { state: { phase: string; players: unknown[]; question: { options?: unknown[] } | null } } } }).visit.live.state;
       if (moment === 'break') expect(state.phase).toBe('break');
       if (moment === 'menu-player-30') expect(state.players.length).toBe(30);
+      // the scripted questions of two and three answers, nulls and all, go through the wire's guard like a server's
+      if (moment === 'hook-two-reveal') expect(state.question?.options).toEqual([null, 'Sai', 'Đúng', null]);
+      if (moment === 'hook-three-play') expect(state.question?.options).toEqual(['6', '4', '5', null]);
       http.expectNone(() => true);
       await new Promise(resolve => setTimeout(resolve, 300));
       http.expectNone(() => true);

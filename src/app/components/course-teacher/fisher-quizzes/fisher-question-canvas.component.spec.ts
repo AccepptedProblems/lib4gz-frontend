@@ -65,6 +65,34 @@ describe('FisherQuestionCanvasComponent', () => {
     expect(retried).toBe(1);
   });
 
+  it('adds an answer up to four and removes one down to two, the mark staying on its answer or leaving with it', () => {
+    const four: QuestionForm = { ...blankForm('choice'), text: 'Pick', options: ['a', 'b', 'c', 'd'], correctIndex: 2 };
+    const click = (label: string): void => el.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+    expect(el.querySelector('.answers__add')).toBeNull();
+    expect(el.querySelectorAll('[aria-label^="Remove answer"]').length).toBe(4);
+
+    click('Remove answer 1');
+    expect(patches.pop()).toEqual({ options: ['b', 'c', 'd'], correctIndex: 1 });
+
+    show(four);
+    click('Remove answer 3');
+    expect(patches.pop()).toEqual({ options: ['a', 'b', 'd'], correctIndex: null });
+
+    click('Remove answer 4');
+    expect(patches.pop()).toEqual({ options: ['a', 'b', 'c'], correctIndex: 2 });
+
+    show({ ...four, options: ['a', 'b', 'c'], correctIndex: 0 });
+    const add = el.querySelector<HTMLButtonElement>('.answers__add')!;
+    expect(add.textContent).toContain('Add answer');
+    add.click();
+    expect(patches.pop()).toEqual({ options: ['a', 'b', 'c', ''] });
+    expect(el.querySelectorAll('.answers__grid .answer').length).toBe(3);
+
+    show({ ...four, options: ['a', 'b'], correctIndex: 0 });
+    expect(el.querySelector('[aria-label^="Remove answer"]')).toBeNull();
+    expect(el.querySelector('.answers__add')).not.toBeNull();
+  });
+
   it('a fill question shows the hint and its accepted answers, one to ten', () => {
     show({ ...blankForm('fill'), text: 'A ___', accepted: ['x'] });
     expect(el.querySelector('#fill-hint')!.textContent).toBe('Mark the blank with ___');

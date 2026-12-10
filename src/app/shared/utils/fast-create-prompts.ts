@@ -68,7 +68,7 @@ export function gameQuestionsPrompt(): string {
   return GAME_QUESTIONS_PROMPT;
 }
 
-/** For a Tangerine Fisher quiz: choice questions with four options and one marked right, and fill-in-the-blank questions. */
+/** For a Tangerine Fisher quiz: choice questions with two to four options and one marked right, and fill-in-the-blank questions. */
 const FISHER_QUIZ_PROMPT = `${COMMON_HEAD}
 
 Use exactly this format, one block per question. A question is either a choice question or a fill-in-the-blank question:
@@ -84,7 +84,7 @@ d) Mercury
 
 Rules:
 - Number the questions 1., 2., 3. in order.
-- A choice question has exactly four options, a) to d). Put * in front of the one correct option.
+- A choice question has two to four options, a) to d). Put * in front of the one correct option.
 - A fill-in-the-blank question writes ___ (three underscores) where the answer goes, then a line that starts with = and lists every answer to accept, one to ten, separated by |. It has no lettered options.
 - A blank line between questions.
 - Write nothing after the last question: no closing note, no summary, no offer of more.

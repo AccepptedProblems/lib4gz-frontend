@@ -42,7 +42,7 @@ describe('readQuizPaste', () => {
 
   it('describes exactly this format in the prompt', () => {
     const prompt = fisherQuizPrompt();
-    expect(prompt).toContain('exactly four options, a) to d)');
+    expect(prompt).toContain('two to four options, a) to d)');
     expect(prompt).toContain('Put * in front of the one correct option');
     expect(prompt).toContain('starts with = and lists every answer to accept, one to ten, separated by |');
     // Chat after the last question would join that question: the quiz's own prompt forbids it, the shared head does not.
@@ -50,15 +50,34 @@ describe('readQuizPaste', () => {
     expect(gameQuestionsPrompt()).not.toContain('Write nothing after the last question');
   });
 
-  it('refuses a choice question with no text, no mark, two marks, fewer than four options, an empty option, the same option twice', () => {
-    // The first line is always the text, so a block with no text line reads its first option as the text.
-    expect(why('1. \na) w\n*b) x\nc) y\nd) z')).toBe('Question 1 in the box: It has 3 options. A choice question needs exactly 4.');
+  it('refuses a choice question with no text, no mark, two marks, one option, an empty option, the same option twice', () => {
+    expect(why('1. \na) w\n*b) x\nc) y\nd) z')).toBe('Question 1 in the box: It has no question text before its options.');
+    expect(why('1. \n*A. w\nB. x')).toBe('Question 1 in the box: It has no question text before its options.');
     expect(why('1. Q?\na) w\nb) x\nc) y\nd) z')).toBe('Question 1 in the box: It has no right answer marked with *.');
     expect(why('1. Q?\n*a) w\n*b) x\nc) y\nd) z')).toBe('Question 1 in the box: It has more than one answer marked with *. Mark one.');
-    expect(why('1. Q?\na) w\n*b) x\nc) y')).toBe('Question 1 in the box: It has 3 options. A choice question needs exactly 4.');
-    expect(why('1. Q?\n*a) w')).toBe('Question 1 in the box: It has 1 option. A choice question needs exactly 4.');
+    expect(why('1. Q?\na) w\n*b) x\nc) y')).toBe('');
+    expect(why('1. Q?\n*a) w')).toBe('Question 1 in the box: It has 1 option. A choice question needs between 2 and 4.');
     expect(why('1. Q?\na) w\n*b) x\nc) \nd) z')).toBe('Question 1 in the box: This question has an empty option.');
     expect(why('1. Q?\na) w\n*b) x\nc)  x \nd) z')).toBe('Question 1 in the box: This question has the same option twice.');
+  });
+
+  it('adds a choice question of two or three options as written, and a real question whose text starts like an option', () => {
+    const two = readQuizPaste('1. Q?\na) w\n*b) x', 50);
+    expect(two.warnings).toEqual([]);
+    expect(two.added.length).toBe(1);
+    expect(two.added[0].options).toEqual(['w', 'x']);
+    expect(two.added[0].correctIndex).toBe(1);
+    const three = readQuizPaste('1. Q?\n*a) w\nb) x\nc) y', 50);
+    expect(three.warnings).toEqual([]);
+    expect(three.added[0].options).toEqual(['w', 'x', 'y']);
+    expect(three.added[0].correctIndex).toBe(0);
+    const lookalike = readQuizPaste('1. A. Fleming found what?\na) w\n*b) x', 50);
+    expect(lookalike.warnings).toEqual([]);
+    expect(lookalike.kept).toBe('');
+    expect(lookalike.added.length).toBe(1);
+    expect(lookalike.added[0].text).toBe('A. Fleming found what?');
+    expect(lookalike.added[0].options).toEqual(['w', 'x']);
+    expect(lookalike.added[0].correctIndex).toBe(1);
   });
 
   it('refuses a mark after the fourth option, and cuts a longer one with its mark inside to four, with a warning', () => {

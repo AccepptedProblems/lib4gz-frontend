@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { C } from '../constants';
 import { Player, RoomState } from '../engine/room';
 import { positionAt, slotPoint } from '../engine/swim';
-import { Phase, Point, QuestionMsg, RevealMsg } from '../engine/wire';
+import { Phase, Point, QuestionMsg, RevealMsg, spotUsed } from '../engine/wire';
 import { Angler, AnglerPose, anglerOffset, createAngler } from '../look/angler';
 import { createFish, depthOf, Fish, LABEL_DEPTH, sizeOf } from '../look/fish';
 import { createHook, Hook, HookMode, tagWideAt } from '../look/hook';
@@ -124,11 +124,12 @@ interface RevealPlan {
 
 /**
  * Everything drawn in the sea of a round: the sea and shore, the four anglers and their hooks with the answers on
- * tags, a fish per roster player, the octopus, the jellyfish school, the net and the ring. Driven every frame by the
- * room's state at the server's time; it never decides what the server takes. Where a fish is: its server swim, but
- * in a reveal (where it was, a cluster under the hook it bit, the sack), inside a net question's net, and in an
- * octopus's belly or mouth: places the scene works out and eases toward. A swim far from where the fish shows (a
- * break or a hook question puts every fish back on its slot) is swum to fast, not jumped to.
+ * tags (an angler whose spot the question does not use rests, idle, with no hook), a fish per roster player, the
+ * octopus, the jellyfish school, the net and the ring. Driven every frame by the room's state at the server's time;
+ * it never decides what the server takes. Where a fish is: its server swim, but in a reveal (where it was, a cluster
+ * under the hook it bit, the sack), inside a net question's net, and in an octopus's belly or mouth: places the scene
+ * works out and eases toward. A swim far from where the fish shows (a break or a hook question puts every fish back
+ * on its slot) is swum to fast, not jumped to.
  */
 export class RoundStage {
   private readonly sea: Sea;
@@ -203,6 +204,11 @@ export class RoundStage {
 
   anglerOf(i: number): Angler | undefined {
     return this.anglers[i];
+  }
+
+  /** Angler `i`'s pose as last set (`idle`, `asking`, `cast`, `net`), for specs. */
+  poseOf(i: number): string {
+    return this.anglerKeys[i]?.split(':')[0] ?? '';
   }
 
   get schoolShown(): boolean {
@@ -450,7 +456,7 @@ export class RoundStage {
     if (q.kind === 'choice') {
       const byHook = new Map<number, string[]>();
       for (const row of reveal.players) {
-        if (row.hook === null || row.hook === undefined || !this.hookAt[row.hook]) continue;
+        if (row.hook === null || row.hook === undefined || !this.hookAt[row.hook] || !spotUsed(q, row.hook)) continue;
         byHook.set(row.hook, [...(byHook.get(row.hook) ?? []), row.id]);
         if (row.outcome === 'wrong') plan.reeled.add(row.hook);
       }
@@ -466,7 +472,7 @@ export class RoundStage {
         });
       }
       this.spreadOctopi(plan, s, reveal);
-      const right = typeof reveal.right === 'number' ? this.hookAt[reveal.right] : undefined;
+      const right = typeof reveal.right === 'number' && spotUsed(q, reveal.right) ? this.hookAt[reveal.right] : undefined;
       if (right) {
         const left = right.x > STAGE.w * R.reveal.gains.flipX;
         this.gainColumn(plan, s, reveal, right.x + (left ? -1 : 1) * R.reveal.gains.dx, right.y + R.reveal.gains.top, left);
@@ -545,7 +551,8 @@ export class RoundStage {
           pose = i === asker ? 'asking' : 'idle';
           look = toward();
         } else if (q.kind === 'choice') {
-          pose = 'cast';
+          // a resting angler, at a spot the question does not use, keeps its line out of the water
+          pose = spotUsed(q, i) ? 'cast' : 'idle';
         } else {
           pose = i === asker ? 'net' : 'idle';
           look = toward();
@@ -560,8 +567,9 @@ export class RoundStage {
   }
 
   private placeHooks(s: RoomState, q: QuestionMsg | null, phase: Phase | null, reveal: RevealMsg | null, time: number): void {
-    const shown = q?.kind === 'choice' && (phase === 'question' || reveal !== null);
+    const out = q?.kind === 'choice' && (phase === 'question' || reveal !== null);
     this.hooks.forEach((h, i) => {
+      const shown = out && spotUsed(q, i);
       if (h.object.visible !== shown) {
         h.object.setVisible(shown);
         h.tag.setVisible(shown);
@@ -675,10 +683,10 @@ export class RoundStage {
     this.mark.place(at.x, at.y, sizeOf(mine.streak), spot.scale);
   }
 
-  /** Whether the player's latest swim goes to a hook: in a hook question a tap on a hook is an answer. */
+  /** Whether the player's latest swim goes to a hook the question uses: in a hook question a tap on a hook is an answer. */
   private onAHook(s: RoomState, p: Player): boolean {
     const to = s.swims[p.id]?.to;
-    return !!to && !!s.sea && s.sea.hooks.some(h => Math.hypot(h.x - to.x, h.y - to.y) <= 1);
+    return !!to && !!s.sea && s.sea.hooks.some((h, i) => spotUsed(s.question, i) && Math.hypot(h.x - to.x, h.y - to.y) <= 1);
   }
 
   /** Where the server's latest swim puts the fish at `now`, or its slot, in the sea's units. */

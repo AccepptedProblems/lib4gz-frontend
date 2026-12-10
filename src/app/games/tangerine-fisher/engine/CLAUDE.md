@@ -15,7 +15,9 @@ folders are in the `CLAUDE.md` one folder up.
 - `wire.ts` is a hand-kept copy of the backend's LiveMessages.kt and LiveProtocol.kt (in its
   fisher/live folder), message names, fields and close codes. A change to one needs the same
   change to the other, shipped together. The guard drops an unknown `t` or a wrong shape
-  and counts it in `LiveConnection.ignored`; it lets an added field through.
+  and counts it in `LiveConnection.ignored`; it lets an added field through. A choice's `options`
+  must be four places with a string at exactly the spots `usedHooks` gives for their number and null
+  at the rest; a fill's are absent or strings.
 - `cases.json` is kept twice, byte for byte, with the backend's
   `../lib4gz/src/test/resources/fisher/cases.json`. Never edit one side alone. `swim.ts` keeps the
   backend's forms: `Math.sqrt(dx * dx + dy * dy)`, not `Math.hypot`, and the whole-number
@@ -40,7 +42,7 @@ folders are in the `CLAUDE.md` one folder up.
   `swims` hold their own fish alone; a fish with no swim sits at its slot. A hook question and a
   break put every fish held back on its slot; a fill question keeps the swims.
 - `canTap` copies which taps the server takes: a point in the lobby, a break, a lead-in and an open question of
-  either kind; a hook only in an open hook question; nothing in a reveal or a pause. An open hook
+  either kind; a hook only in an open hook question, at a spot it uses (`spotUsed`); nothing in a reveal or a pause. An open hook
   question takes neither once my answer is locked, so a fish that bit stays on its hook.
 - A snapshot's `break` may be absent (a server from before the break); in phase `break` it must be
   there.
@@ -105,4 +107,4 @@ Run as the repository's `CLAUDE.md` says. No real socket and no real timer: spec
   matching a refusal, `canAnswer` and `myAnswer`, a late `auth`, and old sockets. Clock specs run a `Server` there with exact
   delivery times. `FakeSocket.close()` fires its close event later (`FakeNet.closeEventMs`).
 - `room.spec.ts`: the reducer's rules. `clock.spec.ts`: the offset and its settling.
-- `swim.spec.ts`: every case of `cases.json`. `wire.spec.ts`: the guard, `frameOf` and `measureAnswer`.
+- `swim.spec.ts`: every case of `cases.json`. `wire.spec.ts`: the guard (the three option patterns, and every other one refused), `frameOf` and `measureAnswer`.

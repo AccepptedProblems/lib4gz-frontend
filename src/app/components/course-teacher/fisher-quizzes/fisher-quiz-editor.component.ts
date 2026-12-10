@@ -9,7 +9,7 @@ import { FisherService, ModuleService, RaceService } from '../../../services';
 import { FisherQuestionKind, GameQuestionCounts, ModuleResponse, RaceQuestionResponse } from '../../../shared/models';
 import { ButtonComponent, DialogComponent, SideSheetComponent, SkeletonComponent } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
-import { CHOICE_OPTIONS, MAX_QUESTIONS, titleFault } from './fisher-quiz-limits';
+import { MAX_CHOICE_OPTIONS, MAX_QUESTIONS, MIN_CHOICE_OPTIONS, titleFault } from './fisher-quiz-limits';
 import {
   QuestionForm, QuestionState, QuestionView, blankForm, copyForm, draftOf, formFault, formOf, shortText,
 } from './fisher-question-form';
@@ -36,7 +36,7 @@ export const LEAVE_WAIT_MS = 8000;
 const TITLE = ' title';
 
 /** What a paste with no numbered line says. */
-const NOT_NUMBERED = 'No question was added. Number each question: 1. then its text. A choice question has a) to d) options '
+const NOT_NUMBERED = 'No question was added. Number each question: 1. then its text. A choice question has two to four options a) to d) '
   + 'with * on the right one; a fill in the blank has ___ and a line starting with =.';
 
 /** A failure shown on the page itself, one of each kind; each stays until its own kind succeeds or it is dismissed. */
@@ -865,13 +865,14 @@ export class FisherQuizEditorComponent implements OnInit {
     this.pickerOpen.set(false);
   }
 
-  /** Why a bank question cannot be picked, or null. A hook round shows exactly four options. */
+  /** Why a bank question cannot be picked, or null: a quiz's choice question takes 2 to 4 options, and the server refuses the rest. */
   reasonOf(q: RaceQuestionResponse): string | null {
     const n = q.options.length;
-    return n === CHOICE_OPTIONS ? null : `Has ${n} ${n === 1 ? 'option' : 'options'}. A hook round needs exactly ${CHOICE_OPTIONS}.`;
+    if (n >= MIN_CHOICE_OPTIONS && n <= MAX_CHOICE_OPTIONS) return null;
+    return `Has ${n} ${n === 1 ? 'option' : 'options'}. A quiz question takes ${MIN_CHOICE_OPTIONS} to ${MAX_CHOICE_OPTIONS}.`;
   }
 
-  /** A row cannot be ticked when it has no four options, or when every place left is taken. */
+  /** A row cannot be ticked when the server would refuse it (`reasonOf`), or when every place left is taken. */
   tickLocked(q: RaceQuestionResponse): boolean {
     return this.copying() || this.reasonOf(q) !== null || (!this.picked().includes(q.id) && this.picked().length >= this.placesLeft());
   }

@@ -37,7 +37,8 @@
   transition: box-shadow var(--duration-normal);
 }
 .answer--right { background: var(--primary-color-50); box-shadow: inset 0 0 0 2px var(--primary-color-600) }
-.answer__mark { display: flex; align-items: center; gap: var(--spacing-sm); cursor: pointer; min-height: 28px }
+.answer__head { display: flex; align-items: center; gap: var(--spacing-xs) }
+.answer__mark { display: flex; align-items: center; gap: var(--spacing-sm); cursor: pointer; min-height: 28px; flex: 1; min-width: 0 }
 .answer__radio { width: 20px; height: 20px; margin: 0; accent-color: var(--primary-color-600); cursor: pointer; flex: none }
 .answer__no {
   display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-full);
@@ -55,12 +56,14 @@
 .accepted { display: flex; flex-direction: column; gap: var(--spacing-xs); max-width: 520px }
 .accepted__row { display: flex; align-items: center; gap: var(--spacing-xs) }
 .accepted__input { flex: 1; min-width: 0; height: 40px; font-size: var(--font-size-s) }
-.accepted__add {
+.accepted__add, .answers__add {
   align-self: flex-start; min-height: 36px; gap: var(--spacing-xxs); padding: 0 var(--spacing-sm); border-radius: var(--radius-md);
   background: none; color: var(--primary-color-700);
   &:hover:not(:disabled) { transform: none; background: var(--primary-color-50) }
   .material-icons { font-size: 18px }
 }
+
+.answers__add { margin-top: var(--spacing-sm) }
 
 .icon-btn {
   width: 36px; height: 36px; min-height: 36px; padding: 0; flex: none; border-radius: var(--radius-sm);
@@ -77,6 +80,6 @@
 @media (max-width: bp.$mobile-large-breakpoint) {
   .answer__mark { min-height: 44px }
   .accepted__input { height: 44px }
-  .accepted__add { min-height: 44px }
+  .accepted__add, .answers__add { min-height: 44px }
   .icon-btn { width: 44px; height: 44px; min-height: 44px }
 }

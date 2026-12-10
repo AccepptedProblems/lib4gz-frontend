@@ -142,9 +142,11 @@ Editing them changes nothing on screen.
   through `::ng-deep` in the editor's stylesheet.
 - Both kinds' answers stay in a question's form, so switching kind and back restores them; only the
   shown kind's fields are sent.
+- Removing a choice question's marked answer card leaves none marked, which stops the save. The mark
+  never moves to another answer.
 - The quiz limits live twice: in `fisher-quizzes/fisher-quiz-limits.ts` and in the backend's Fisher
   quiz service (its `fisher` package). They are title 100, text 1,000, option 200, accepted answer 200,
-  4 options, 1 to 10 accepted answers, 50 questions, and time 5 to 120 with 20 by default. The pages
+  2 to 4 options in a choice question, 1 to 10 accepted answers, 50 questions, and time 5 to 120 with 20 by default. The pages
   refuse a broken rule before sending, in the server's own sentence, and still show the server's
   sentence when it refuses anyway. A change to one needs the same change to the other.
 - A 404 on a copy, while its sheet is open, reads the counts and the open module's first page again, clears the ticks and says so.
@@ -154,13 +156,14 @@ Editing them changes nothing on screen.
 - The quiz editor's picker reads nothing of the bank until it opens. It then reads the modules and
   `questionCounts` and shows one module at a time (the first with questions), 20 a page with Load more.
   Ticks are kept by id across Load more and module changes; the copy sends every tick, in the order
-  ticked. It copies bank questions in with one call through the queue. A bank question without exactly four options is greyed with its reason; ticking stops at the
+  ticked. It copies bank questions in with one call through the queue. A bank question with fewer than two or more than four options is greyed with its reason; ticking stops at the
   places left (50 less the questions on the page).
 - The quiz editor's Fast Create reads one paste for both kinds through `splitNumbered` and
   `parseMultipleChoiceBlock` of `shared/utils/fast-create.ts`, in `fisher-quiz-paste.ts`. A block with
-  lettered options is a choice question: four options, one marked `*`. A block without them is a fill
+  lettered options is a choice question: two to four options, one marked `*`. A block without them is a fill
   question: a `___` blank, then a line starting with `=` that lists the accepted answers split by `|`,
-  so an accepted answer cannot hold `|`. A block's first line is always its text. Options written
+  so an accepted answer cannot hold `|`. A block's first line is its text, except that a block whose
+  first line is option a with option b next is refused as having no question text. Options written
   `(a)` are not read, so such a block is refused as a fill question with no blank.
   A refused block stays in the box, renumbered from 1, with a warning naming its new number; one with
   more than four options and its mark in the first four is cut to four. What does not fit under 50
@@ -192,13 +195,13 @@ Seven screens have specs: the quiz list, the quiz editor, the manage layout, gam
 exercise editor, course material and enrolment. The quiz list's covers every call, each refusal, the title limit, Previous and Next, and the re-read after a delete. The quiz editor's
 (with its parts, the queue, the checks and the paste reader) covers the 800 ms delay, the order of calls, a change during a
 save, a failed save and its Retry, an unfinished question never sent, leaving and closing the tab, reorder with an unsaved
-question and its rollback, the real drag and the arrow keys, Duplicate, Delete saved and never saved, a delete racing its add
+question and its rollback, the real drag and the arrow keys, Duplicate, adding and removing answer cards, Delete saved and never saved, a delete racing its add
 (also in a full quiz, and its DELETE failing), the picker (closed while a copy waits), the limit of 50, the title saved like a
 question, a call that never answers, Done pressed twice while leaving waits, a call failing while leaving waits (save,
 delete, reorder, rename, copy; not a save of a question being deleted), the page destroyed with calls waiting (saves dropped, a confirmed delete and an orphan's delete still
 sent, no timer left), the notices and Dismiss, a copy failing after its sheet closed, a copy landing after the sheet was
 opened again, Retry all, the touch targets under 768 px, the empty quiz, each limit at and past its edge, and Fast Create
-(both kinds, each refusal, the first line as text, the cut to four and at 50, the text before the first number kept on
+(both kinds, each refusal, two and three options, the first line as text, the cut to four and at 50, the text before the first number kept on
 top, every pasted line accounted for after an Add, a paste kept exactly when nothing is added, text left in the box
 asking on leaving and on closing the tab, Clear, the prompt copied and its example parsing clean, a failed add in the middle). The manage layout's covers the sidebar rows and the active one.
 The game questions spec covers the paste, its refusals and the four-option

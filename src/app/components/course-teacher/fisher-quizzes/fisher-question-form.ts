@@ -1,6 +1,7 @@
 import { FisherQuestion, FisherQuestionDraft, FisherQuestionKind } from '../../../shared/models';
 import {
-  CHOICE_OPTIONS, DEFAULT_SECONDS, MAX_ACCEPTED, MAX_ACCEPTED_LENGTH, MAX_OPTION_LENGTH, MAX_SECONDS, MAX_TEXT_LENGTH, MIN_SECONDS,
+  DEFAULT_SECONDS, MAX_ACCEPTED, MAX_ACCEPTED_LENGTH, MAX_CHOICE_OPTIONS, MAX_OPTION_LENGTH, MAX_SECONDS, MAX_TEXT_LENGTH,
+  MIN_CHOICE_OPTIONS, MIN_SECONDS,
 } from './fisher-quiz-limits';
 
 /**
@@ -44,14 +45,14 @@ function grouped(n: number): string {
 }
 
 export function blankForm(kind: FisherQuestionKind = 'choice'): QuestionForm {
-  return { kind, text: '', options: Array(CHOICE_OPTIONS).fill(''), correctIndex: null, accepted: [''], seconds: String(DEFAULT_SECONDS) };
+  return { kind, text: '', options: Array(MAX_CHOICE_OPTIONS).fill(''), correctIndex: null, accepted: [''], seconds: String(DEFAULT_SECONDS) };
 }
 
 export function formOf(q: FisherQuestion): QuestionForm {
   return {
     kind: q.kind,
     text: q.text,
-    options: q.kind === 'choice' ? [...q.options] : Array(CHOICE_OPTIONS).fill(''),
+    options: q.kind === 'choice' ? [...q.options] : Array(MAX_CHOICE_OPTIONS).fill(''),
     correctIndex: q.kind === 'choice' ? q.correctIndex : null,
     accepted: q.kind === 'fill' && q.accepted.length > 0 ? [...q.accepted] : [''],
     seconds: String(q.seconds),
@@ -73,8 +74,8 @@ export function formFault(f: QuestionForm): FormFault | null {
     return { field: 'seconds', message: `${LABEL} needs a time from ${MIN_SECONDS} to ${MAX_SECONDS} seconds.` };
   }
   if (f.kind === 'choice') {
-    if (f.options.length !== CHOICE_OPTIONS) {
-      return { field: 'options', message: `${LABEL} needs exactly ${CHOICE_OPTIONS} options; it has ${f.options.length}.` };
+    if (f.options.length < MIN_CHOICE_OPTIONS || f.options.length > MAX_CHOICE_OPTIONS) {
+      return { field: 'options', message: `${LABEL} needs between ${MIN_CHOICE_OPTIONS} and ${MAX_CHOICE_OPTIONS} options; it has ${f.options.length}.` };
     }
     if (f.options.some(o => !o.trim())) return { field: 'options', message: `${LABEL} has an empty option.` };
     const trimmed = f.options.map(o => o.trim());
@@ -82,8 +83,8 @@ export function formFault(f: QuestionForm): FormFault | null {
       return { field: 'options', message: `${LABEL} has an option longer than ${grouped(MAX_OPTION_LENGTH)} characters.` };
     }
     if (new Set(trimmed).size < trimmed.length) return { field: 'options', message: `${LABEL} has the same option twice.` };
-    if (f.correctIndex === null || f.correctIndex < 0 || f.correctIndex >= CHOICE_OPTIONS) {
-      return { field: 'options', message: `${LABEL} needs one of its ${CHOICE_OPTIONS} options marked as right.` };
+    if (f.correctIndex === null || f.correctIndex < 0 || f.correctIndex >= f.options.length) {
+      return { field: 'options', message: `${LABEL} needs one of its options marked as right.` };
     }
     return null;
   }

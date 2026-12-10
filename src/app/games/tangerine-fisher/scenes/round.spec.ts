@@ -1786,6 +1786,112 @@ describe('tangerine fisher rounds', () => {
     expect(sent('tap')).toEqual([{ t: 'tap', hook: 1 }, { t: 'tap', hook: 0 }]);
   });
 
+  /** Per spot 0 to 3: the anglers' poses, and whether each hook and its tag show. */
+  const poses4 = (): string[] => [0, 1, 2, 3].map(i => stage().poseOf(i));
+  const hooksShown = (): boolean[] => [0, 1, 2, 3].map(i => stage().hookOf(i)!.object.visible);
+  const tagsShown = (): boolean[] => [0, 1, 2, 3].map(i => stage().hookOf(i)!.tag.visible);
+
+  it('rests the outer two anglers in a question of two answers, through its lead-in, clock and reveal: no hook, no line, no tag; a resting asker still asks; a tap at a resting spot is water', async () => {
+    await studentIn({ phase: 'lobby' });
+    // asker 0, the grandfather, whose spot the question does not use
+    await opens(o => question(1, { opensAt: o, asker: 0, options: [null, 'Sai', 'Đúng', null] }));
+    await play(48);
+    expect(poses4()).toEqual(['asking', 'idle', 'idle', 'idle']);
+    expect(hooksShown()).toEqual([false, false, false, false]);
+    const unused = [0, 3].map(i => spyOn(stage().hookOf(i)!, 'setState').and.callThrough());
+
+    await advance(5000);
+    expect(poses4()).toEqual(['idle', 'cast', 'cast', 'idle']);
+    expect(hooksShown()).toEqual([false, true, true, false]);
+    expect(tagsShown()).toEqual([false, true, true, false]);
+    expect(stage().hookTargets().map(t => t.tag !== null)).toEqual([false, true, true, false]);
+    // a press on a resting angler's spot is a point in the water; on a used hook, that hook
+    await press(HOOK[0].x, HOOK[0].y);
+    expect(sent('tap')).toEqual([{ t: 'tap', x: HOOK[0].x, y: HOOK[0].y }]);
+    await advance(NET.tapGapMs);
+    await press(HOOK[3].x + 20, HOOK[3].y + 20);
+    await advance(NET.tapGapMs);
+    expect(sent('tap')[1]).toEqual({ t: 'tap', x: HOOK[3].x + 20, y: HOOK[3].y + 20 });
+    // the engine sends no hook at an unused spot, whoever asks
+    expect(round().visit!.live.tap({ hook: 0 })).toBeFalse();
+    expect(round().visit!.live.tap({ hook: 3 })).toBeFalse();
+    await advance(NET.tapGapMs);
+    await press(HOOK[1].x, HOOK[1].y);
+    await advance(NET.tapGapMs);
+    expect(sent('tap').filter(t => 'hook' in t)).toEqual([{ t: 'tap', hook: 1 }]);
+
+    await say({ t: 'locked', hook: 1 });
+    await say(reveal(1, {
+      right: 2, nextAt: server() + 5000, players: [
+        row('usr_me', 'wrong', 1, 0, 0, 0, 3), row('usr_ana', 'right', 2, 900, 900, 2, 1),
+        row('usr_bo', 'none', null, 0, 0, 0, 3), row('usr_cy', 'right', 2, 700, 700, 3, 2),
+      ],
+    }));
+    await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+    expect(poses4()).toEqual(['idle', 'cast', 'cast', 'idle']);
+    expect(hooksShown()).toEqual([false, true, true, false]);
+    expect(stage().hookOf(1)!.object.y).toBeCloseTo(R.reveal.reelY, 0);
+    expect(stage().hookOf(2)!.object.y).toBe(HOOK[2].y);
+    expect(Math.abs(at('usr_ana').x - HOOK[2].x)).toBeLessThan(R.reveal.cluster.dx + 1);
+    expect(Math.abs(at('usr_me').x - HOOK[1].x)).toBeLessThan(R.reveal.cluster.dx + 1);
+    expect(sees('The answer: Đúng')).toBeTrue();
+    // the resting spots' hooks were never lit, dimmed or locked
+    for (const spy of unused) expect(spy).not.toHaveBeenCalledWith(jasmine.objectContaining({ mode: jasmine.anything() }));
+  });
+
+  it('rests the fourth angler in a question of three answers, also for a person who joins mid-question or mid-reveal, and under reduced motion', async () => {
+    const S = 1_000_000;
+    // asker 3, the granddaughter, rests and asks
+    const q = question(4, { opensAt: S + 3000, options: ['6', '4', '5', null] });
+    expect(q.asker).toBe(3);
+    await studentIn({ phase: 'lead-in', question: q });
+    await until(() => active(SCENE.round), 'the round');
+    h.device.lessMotion = true;
+    await play(48);
+    expect(poses4()).toEqual(['idle', 'idle', 'idle', 'asking']);
+    expect(hooksShown()).toEqual([false, false, false, false]);
+    await advance(3000);
+    expect(poses4()).toEqual(['cast', 'cast', 'cast', 'idle']);
+    expect(hooksShown()).toEqual([true, true, true, false]);
+    expect(tagsShown()).toEqual([true, true, true, false]);
+    await clock.destroy(h.game);
+
+    // a rejoin mid-question, its clock running
+    await studentIn({ phase: 'question', question: { ...q, opensAt: S - 4000 } });
+    await until(() => active(SCENE.round), 'the round');
+    await play(48);
+    expect(poses4()).toEqual(['cast', 'cast', 'cast', 'idle']);
+    expect(hooksShown()).toEqual([true, true, true, false]);
+    await press(HOOK[3].x, HOOK[3].y);
+    expect(sent('tap')).toEqual([{ t: 'tap', x: HOOK[3].x, y: HOOK[3].y }]);
+    await clock.destroy(h.game);
+
+    // a rejoin mid-reveal: the right hook lit, the anglers as they were
+    const players = [row('usr_me', 'right', 0, 800, 800, 1, 1), row('usr_ana', 'wrong', 1, 0, 0, 0, 2), row('usr_bo', 'none', null, 0, 0, 0, 2), row('usr_cy', 'wrong', 2, 0, 0, 0, 2)];
+    await studentIn({ phase: 'reveal', question: { ...q, opensAt: S - 22_000 }, answered: true, reveal: reveal(4, { right: 0, players, nextAt: S + 3000 }) });
+    await until(() => active(SCENE.round), 'the round');
+    await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+    expect(poses4()).toEqual(['cast', 'cast', 'cast', 'idle']);
+    expect(hooksShown()).toEqual([true, true, true, false]);
+    expect(stage().hookOf(0)!.object.y).toBe(HOOK[0].y);
+    expect(stage().hookOf(1)!.object.y).toBeCloseTo(R.reveal.reelY, 0);
+    expect(stage().hookOf(2)!.object.y).toBeCloseTo(R.reveal.reelY, 0);
+    expect(sees('The answer: 6')).toBeTrue();
+  });
+
+  it('shows a watching host the hooks of a question of three answers only, and a fish whose swim ends at the resting spot as still choosing', async () => {
+    await hostIn({ phase: 'lobby' });
+    await opens(o => question(1, { opensAt: o, options: ['6', '4', '5', null] }));
+    await advance(5000);
+    expect(poses4()).toEqual(['cast', 'cast', 'cast', 'idle']);
+    expect(hooksShown()).toEqual([true, true, true, false]);
+    await say(swim('usr_ana', slotPoint(1), HOOK[0], server()));
+    await say(swim('usr_bo', slotPoint(2), HOOK[3], server()));
+    await advance(1500, 19);
+    expect(stage().shownOf('usr_ana')!.alpha).toBe(1);
+    expect(stage().shownOf('usr_bo')!.alpha).toBe(0.5);
+  });
+
   it('keeps the server\'s order on the ranking, ties included, with medals by place; a watching host has no "You came" line', async () => {
     await hostIn({ phase: 'question', question: question(1, { opensAt: 1_000_000 - 1000 }) });
     await until(() => active(SCENE.round), 'the round');

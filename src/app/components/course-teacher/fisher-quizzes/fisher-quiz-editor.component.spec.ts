@@ -468,6 +468,50 @@ describe('FisherQuizEditorComponent', () => {
       echo(add, 'fqn_1');
     }));
 
+    it('adds a choice question of two answers: remove and Add answer are edits like typing, and a removed mark stops the save', fakeAsync(() => {
+      load([]);
+      addFromMenu('Choice');
+      typeChoice('Pick two', ['a1', 'a2', 'a3', 'a4'], 1);
+      const remove = (n: number): void => {
+        el.querySelector<HTMLButtonElement>(`[aria-label="Remove answer ${n}"]`)!.click();
+        fixture.detectChanges();
+      };
+      remove(4);
+      remove(3);
+      tick(SAVE_DELAY_MS);
+      const add = next();
+      expect(add.request.method).toBe('POST');
+      expect(add.request.body).toEqual({ kind: 'choice', text: 'Pick two', options: ['a1', 'a2'], correctIndex: 1, accepted: [], seconds: 20 });
+      echo(add, 'fqn_1');
+
+      expect(el.querySelector('[aria-label^="Remove answer"]')).toBeNull();
+      buttonNamed('addAdd answer', el).click();
+      fixture.detectChanges();
+      type('[aria-label="Answer 3"]', 'a3');
+      tick(SAVE_DELAY_MS);
+      const put = next();
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body.options).toEqual(['a1', 'a2', 'a3']);
+      expect(put.request.body.correctIndex).toBe(1);
+      echo(put, 'fqn_1');
+
+      remove(2); // the marked one
+      tick(SAVE_DELAY_MS);
+      fixture.detectChanges();
+      nothingOut();
+      expect(cards()[0].querySelector('.card__note')!.textContent).toBe('This question needs one of its options marked as right.');
+      expect(saveState()).toBe('1 not saved');
+
+      el.querySelector<HTMLInputElement>('[aria-label="Answer 1 is right"]')!.click();
+      fixture.detectChanges();
+      tick(SAVE_DELAY_MS);
+      const again = next();
+      expect(again.request.method).toBe('PUT');
+      expect(again.request.body.options).toEqual(['a1', 'a3']);
+      expect(again.request.body.correctIndex).toBe(0);
+      echo(again, 'fqn_1');
+    }));
+
     it('a question made unfinished while its save waited is not sent when its turn comes', fakeAsync(() => {
       load([choice('fqn_1', 'One'), choice('fqn_2', 'Two')]);
       type('#q-text', 'One!');
@@ -1088,7 +1132,7 @@ describe('FisherQuizEditorComponent', () => {
         pending('the test page is wider than 768 px');
         return;
       }
-      load([choice('fqn_1', 'One'), fill('fqn_2', 'A ___')]);
+      load([choice('fqn_1', 'One', { options: ['a', 'b', 'c'], correctIndex: 0 }), fill('fqn_2', 'A ___')]);
       type('#q-text', 'One!');
       tick(SAVE_DELAY_MS);
       fail(next(), 500); // shows Retry
@@ -1101,7 +1145,7 @@ describe('FisherQuizEditorComponent', () => {
           .map(r => `${sel}: ${Math.round(r.width)} by ${Math.round(r.height)}`);
       });
       expect(small(['.bar__back', '#quiz-title', '.card__handle', '.card__pick', '.add__toggle', '.add__fast', '.add__item', '.answer__mark',
-        '.answer__input', '.kind', '.pick', '#q-seconds', '.delete button', '.failed__retry button', 'lib-button button'])).toEqual([]);
+        '.answer__input', '.answer .icon-btn', '.answers__add', '.kind', '.pick', '#q-seconds', '.delete button', '.failed__retry button', 'lib-button button'])).toEqual([]);
       pick(1);
       expect(small(['.accepted__input', '.accepted__add', '.icon-btn'])).toEqual([]);
     }));
@@ -1415,7 +1459,7 @@ describe('FisherQuizEditorComponent', () => {
       fixture.detectChanges();
     }
 
-    it('greys a bank question without four options, with its reason tied to the box', () => {
+    it('greys only a bank question with more than four options, with its reason tied to the box', () => {
       load([]);
       component.add('bank');
       fixture.detectChanges();
@@ -1423,12 +1467,15 @@ describe('FisherQuizEditorComponent', () => {
         bankQuestion('rq_1', 'mod_a', 'Good one'),
         bankQuestion('rq_2', 'mod_a', 'Three only', ['x', 'y', 'z']),
         bankQuestion('rq_3', 'mod_a', 'Six', ['1', '2', '3', '4', '5', '6']),
+        bankQuestion('rq_4', 'mod_a', 'Two', ['x', 'y']),
       ]);
-      expect(rows().map(r => r.classList.contains('picker__row--grey'))).toEqual([false, true, true]);
-      expect(document.getElementById(box(1).getAttribute('aria-describedby')!)!.textContent).toBe('Has 3 options. A hook round needs exactly 4.');
-      expect(rows()[2].querySelector('.picker__why')!.textContent).toBe('Has 6 options. A hook round needs exactly 4.');
-      tickBox(1);
+      expect(rows().map(r => r.classList.contains('picker__row--grey'))).toEqual([false, false, true, false]);
+      expect(document.getElementById(box(2).getAttribute('aria-describedby')!)!.textContent).toBe('Has 6 options. A quiz question takes 2 to 4.');
+      expect(rows()[2].querySelector('.picker__why')!.textContent).toBe('Has 6 options. A quiz question takes 2 to 4.');
+      tickBox(2);
       expect(component.picked()).toEqual([]);
+      tickBox(1);
+      expect(component.picked()).toEqual(['rq_2']);
     });
 
     it('copies in the order ticked through the queue, behind a save in flight; the copies land last', fakeAsync(() => {
@@ -1904,7 +1951,7 @@ describe('FisherQuizEditorComponent', () => {
       nothingOut();
       expect(box.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe(text);
       expect(box.querySelector('.fast__status')!.textContent!.trim()).toBe('No question was added. Number each question: 1. then its text. '
-        + 'A choice question has a) to d) options with * on the right one; a fill in the blank has ___ and a line starting with =.');
+        + 'A choice question has two to four options a) to d) with * on the right one; a fill in the blank has ___ and a line starting with =.');
     }));
 
     it('keeps the text before the first number in the box after an Add, says so, and asks on leaving while the box holds it', fakeAsync(() => {
@@ -1991,7 +2038,7 @@ describe('FisherQuizEditorComponent', () => {
       delete (navigator as unknown as Record<string, unknown>)['clipboard'];
       flushMicrotasks();
       const prompt: string = writeText.calls.mostRecent().args[0];
-      expect(prompt).toContain('exactly four options, a) to d)');
+      expect(prompt).toContain('two to four options, a) to d)');
       expect(prompt).toContain('= Hà Nội | Ha Noi');
       expect(success).toHaveBeenCalledWith('Prompt copied. Paste it into your AI chat.');
     }));

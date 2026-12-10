@@ -301,4 +301,16 @@ describe('reduce', () => {
     expect(canTap(s, NOW, { x: 0.5, y: 899.5 })).toBeTrue();
     expect(canTap(lobby(), NOW, { x: NaN, y: 5 })).toBeFalse();
   });
+
+  it('allows a hook only at a spot the question uses: the middle two for two answers, the first three for three', () => {
+    const two = run([question(1, { opensAt: NOW - 1000, options: [null, 'a', 'b', null] })], lobby());
+    expect([0, 1, 2, 3].map(hook => canTap(two, NOW, { hook }))).toEqual([false, true, true, false]);
+    const three = run([question(1, { opensAt: NOW - 1000, options: ['a', 'b', 'c', null] })], lobby());
+    expect([0, 1, 2, 3].map(hook => canTap(three, NOW, { hook }))).toEqual([true, true, true, false]);
+    // water at a resting angler's spot is water: a point
+    expect(canTap(two, NOW, { x: HOOKS[0].x, y: HOOKS[0].y })).toBeTrue();
+    // from a snapshot too
+    const rejoined = run([joined('usr_me', { phase: 'question', question: question(1, { opensAt: NOW - 1000, options: [null, 'a', 'b', null] }) }), roster(ME, A, B)]);
+    expect([0, 1, 2, 3].map(hook => canTap(rejoined, NOW, { hook }))).toEqual([false, true, true, false]);
+  });
 });

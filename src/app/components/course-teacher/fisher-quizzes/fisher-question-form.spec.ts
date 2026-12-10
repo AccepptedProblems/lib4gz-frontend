@@ -19,14 +19,18 @@ describe('the question checks', () => {
     expect(fault(choiceForm({ text: '  ' }))).toBe('This question has no text.');
   });
 
-  it('options: 200 taken, 201 refused; blank, the same twice after trimming, not four, no mark refused', () => {
+  it('options: 200 taken, 201 refused; blank, the same twice after trimming, not two to four, no mark refused', () => {
     expect(fault(choiceForm({ options: ['x'.repeat(200), 'b', 'c', 'd'] }))).toBeNull();
     expect(fault(choiceForm({ options: ['x'.repeat(201), 'b', 'c', 'd'] }))).toBe('This question has an option longer than 200 characters.');
     expect(fault(choiceForm({ options: ['a', ' ', 'c', 'd'] }))).toBe('This question has an empty option.');
     expect(fault(choiceForm({ options: ['Paris', 'paris', 'c', 'd'] }))).toBeNull();
     expect(fault(choiceForm({ options: ['Paris', ' Paris ', 'c', 'd'] }))).toBe('This question has the same option twice.');
-    expect(fault(choiceForm({ options: ['a', 'b', 'c'] }))).toBe('This question needs exactly 4 options; it has 3.');
-    expect(fault(choiceForm({ correctIndex: null }))).toBe('This question needs one of its 4 options marked as right.');
+    expect(fault(choiceForm({ options: ['a', 'b', 'c'] }))).toBeNull();
+    expect(fault(choiceForm({ options: ['a', 'b'], correctIndex: 1 }))).toBeNull();
+    expect(fault(choiceForm({ options: ['a'] }))).toBe('This question needs between 2 and 4 options; it has 1.');
+    expect(fault(choiceForm({ options: ['a', 'b', 'c', 'd', 'e'] }))).toBe('This question needs between 2 and 4 options; it has 5.');
+    expect(fault(choiceForm({ options: ['a', 'b'], correctIndex: 2 }))).toBe('This question needs one of its options marked as right.');
+    expect(fault(choiceForm({ correctIndex: null }))).toBe('This question needs one of its options marked as right.');
     expect(fault(choiceForm({ correctIndex: 3 }))).toBeNull();
   });
 

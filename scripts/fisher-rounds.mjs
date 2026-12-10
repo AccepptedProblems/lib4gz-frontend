@@ -24,6 +24,7 @@ const MOMENTS = [
   'not-understood', 'signed-out', 'unreachable', 'sideways', 'early-end', 'reduced-reveal',
   'net-sending', 'net-sent', 'net-keyboard', 'hook-long', 'class-of-30', 'break', 'net-swim',
   'menu-host-30', 'menu-player-30', 'menu-host-3', 'menu-player-3', 'menu-break-rejoin',
+  'hook-two-lead', 'hook-two-play', 'hook-two-reveal', 'hook-three-play', 'hook-three-host', 'hook-three-reveal',
 ];
 // What a moment needs beyond loading: presses on the stage (in stage units, 1600 by 900) once it is ready, the
 // person's wish for less motion, a phone held upright (one picture of the whole page, at a phone's size), and a

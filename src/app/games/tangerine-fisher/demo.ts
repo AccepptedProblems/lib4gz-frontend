@@ -27,6 +27,8 @@ export const DEMO_MOMENTS = [
   'break', 'net-swim', 'menu-host-30', 'menu-player-30', 'menu-host-3', 'menu-player-3',
   // a reconnect inside a break: the server's snapshot holds no question and no reveal
   'menu-break-rejoin',
+  // two and three answers: the outer two anglers rest, or the last one; a resting angler may still ask
+  'hook-two-lead', 'hook-two-play', 'hook-two-reveal', 'hook-three-play', 'hook-three-host', 'hook-three-reveal',
 ] as const;
 export type DemoMoment = typeof DEMO_MOMENTS[number];
 
@@ -47,7 +49,7 @@ export const DEMO_ROOM: FisherRoom = {
 
 /** Whether the moment is seen by the host (watching, or playing in `host-plays`). */
 export function demoIsHost(m: DemoMoment): boolean {
-  return m === 'hook-host' || m === 'host-plays' || m === 'host-paused' || m === 'host-pausing' || m === 'end-confirm' || m === 'class-of-30'
+  return m === 'hook-host' || m === 'hook-three-host' || m === 'host-plays' || m === 'host-paused' || m === 'host-pausing' || m === 'end-confirm' || m === 'class-of-30'
     || m === 'menu-host-30' || m === 'menu-host-3';
 }
 
@@ -112,6 +114,11 @@ const HOOK_Q = (n: number, opensAt: number, part: Partial<QuestionMsg> = {}): Qu
   clockMs: 20_000, asker: (n - 1) % 4, opensAt, rainbow: idOf(6), slimed: [idOf(2)], ...part,
 });
 
+/** Two answers on the middle spots, as the server sends them: the outer anglers rest. */
+const TWO = { text: 'Vịnh Hạ Long được UNESCO công nhận là Di sản Thiên nhiên Thế giới.', options: [null, 'Sai', 'Đúng', null] };
+/** Three answers on the first three spots: the fourth angler rests. */
+const THREE = { text: 'Việt Nam có bao nhiêu thành phố trực thuộc trung ương?', options: ['6', '4', '5', null] };
+
 const NET_Q = (n: number, opensAt: number): QuestionMsg => ({
   t: 'question', n, of: 10, kind: 'fill', text: 'Thủ đô của Việt Nam là ____ .', clockMs: 20_000, asker: 3, opensAt,
   rainbow: idOf(6), slimed: [],
@@ -123,10 +130,14 @@ function swimTo(i: number, hook: number, at: number, k = 1): SwimMsg {
   return { t: 'swim', player: ROSTER[i].id, from, to: { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }, at };
 }
 
+/** Which hook each of the twelve bit: hook 2 is right; Lan (3) right; Huy (2) and Tú (9) no answer; the rest spread. */
+const BIT4 = [2, 0, null, 2, 1, 3, 2, 0, 2, null, 2, 1];
+/** The same with two answers on spots 1 and 2, and with three on spots 0 to 2. */
+const BIT2 = [2, 1, null, 2, 1, 1, 2, 1, 2, null, 2, 1];
+const BIT3 = [2, 0, null, 2, 1, 0, 2, 0, 2, null, 2, 1];
+
 /** A hook round's reveal: who bit which hook, what they gained and where they stand. */
-function hookReveal(n: number, nextAt: number | null): RevealMsg {
-  // hook 2 is right; Lan (3) right; Huy (2) and Tú (9) no answer; the rest spread
-  const bit = [2, 0, null, 2, 1, 3, 2, 0, 2, null, 2, 1];
+function hookReveal(n: number, nextAt: number | null, bit = BIT4): RevealMsg {
   const rows: RevealRow[] = ROSTER.map((r, i) => {
     const hook = bit[i];
     const outcome: RevealRow['outcome'] = hook === null ? 'none' : hook === 2 ? 'right' : 'wrong';
@@ -330,6 +341,55 @@ function script(m: DemoMoment, t0: number): Script {
       return script('net-play', t0);
     case 'net-sent':
       return { ...script('net-play', t0), locks: true };
+    case 'hook-two-lead':
+      // the grandfather asks, though he rests in this question
+      return { ...base, snapshot: snap({ phase: 'lead-in', question: HOOK_Q(6, t0 + 4500, { ...TWO, asker: 0 }) }), later: [], readyMs: 1600 };
+    case 'hook-two-play': {
+      const q = HOOK_Q(4, t0 - 4000, { ...TWO, slimed: [] });
+      return {
+        ...base,
+        snapshot: snap({ question: q, count: { t: 'count', answered: 5, of: 12 } }),
+        later: [{ ms: 900, m: swimTo(3, 1, t0 + 900) }, { ms: 1000, m: { t: 'count', answered: 6, of: 12 } }],
+        readyMs: 1350,
+      };
+    }
+    case 'hook-two-reveal': {
+      const q = HOOK_Q(6, t0 - 22_000, TWO);
+      const r = hookReveal(6, t0 + 5000, BIT2);
+      return {
+        ...base,
+        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: [swimTo(3, 2, t0 - 15_000)], players: afterReveal(r) }),
+        later: [], readyMs: 2900,
+      };
+    }
+    case 'hook-three-play': {
+      // the granddaughter rests and asks
+      const q = HOOK_Q(4, t0 - 4000, { ...THREE, slimed: [] });
+      return {
+        ...base,
+        snapshot: snap({ question: q, count: { t: 'count', answered: 5, of: 12 } }),
+        later: [{ ms: 900, m: swimTo(3, 0, t0 + 900) }, { ms: 1000, m: { t: 'count', answered: 6, of: 12 } }],
+        readyMs: 1350,
+      };
+    }
+    case 'hook-three-host': {
+      const q = HOOK_Q(4, t0 - 6000, { ...THREE, slimed: [] });
+      const plan: [number, number, number, number][] = [[0, 2, -2600, 1], [1, 0, -900, 1], [2, 1, -300, 0.6], [3, 2, -1500, 1], [4, 1, -700, 1], [6, 2, -3000, 1], [8, 0, -400, 0.7], [10, 2, -2000, 1], [11, 1, -600, 1]];
+      return {
+        you: HOST, hostPlays: false,
+        snapshot: snap({ question: q, swims: plan.map(([i, h, at, k]) => swimTo(i, h, t0 + at, k)), count: { t: 'count', answered: 7, of: 12 } }),
+        later: [], readyMs: 1200,
+      };
+    }
+    case 'hook-three-reveal': {
+      const q = HOOK_Q(4, t0 - 22_000, THREE);
+      const r = hookReveal(4, t0 + 5000, BIT3);
+      return {
+        ...base,
+        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: [swimTo(3, 2, t0 - 15_000)], players: afterReveal(r) }),
+        later: [], readyMs: 2900,
+      };
+    }
     case 'hook-long': {
       const long = 'Sông Mê Kông, còn gọi là sông Cửu Long, chảy qua sáu quốc gia từ cao nguyên Tây Tạng tới biển Đông và bồi đắp nên vùng đồng bằng rộng lớn nhất cả nước ta';
       const q = HOOK_Q(2, t0 - 4000, { slimed: [], options: [long, 'Sông Đà', 'Sông Hồng', 'W'.repeat(200)] });

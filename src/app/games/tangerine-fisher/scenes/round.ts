@@ -4,7 +4,7 @@ import { C } from '../constants';
 import { motionOf, upright } from '../device';
 import type { MyAnswer } from '../engine/connection';
 import { RoomState, Status } from '../engine/room';
-import { Phase, QuestionMsg, RevealMsg } from '../engine/wire';
+import { Phase, QuestionMsg, RevealMsg, spotUsed } from '../engine/wire';
 import { LAYER } from '../look/layers';
 import { button, iconButton, label, panel, plate, setupStage, wrapText } from '../look/ui';
 import { RoomVisit, visitsOf } from '../visit';
@@ -189,7 +189,8 @@ export class RoundScene extends Phaser.Scene {
 
   /**
    * A tap in the water sends a point; in an open hook question one on a hook (within `R.hookHit` sea units of its point,
-   * the nearest when two are; or on its tag) sends that hook. The fish moves only when the server's swim comes. The
+   * the nearest when two are; or on its tag) sends that hook. A spot the question does not use has no hook: a tap there
+   * is a point like any other water. The fish moves only when the server's swim comes. The
    * engine sends only what the server takes (`canTap`): a point in a break, a lead-in and an open question of either
    * kind, a hook only in an open hook question, nothing in a reveal or a pause. Under the menu the sea takes no tap.
    */
@@ -208,7 +209,8 @@ export class RoundScene extends Phaser.Scene {
     let best = R.hookHit;
     sea.hooks.forEach((h, i) => {
       const d = Math.sqrt((h.x - x) ** 2 + (h.y - y) ** 2);
-      if (hooksOut && d <= best) {
+      // a resting angler's spot has no hook: a tap there is water, a point
+      if (hooksOut && spotUsed(s.question, i) && d <= best) {
         best = d;
         hook = i;
       }

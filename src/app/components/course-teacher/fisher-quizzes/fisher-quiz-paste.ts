@@ -1,6 +1,6 @@
 import { isOptionLine, parseMultipleChoiceBlock, splitNumbered, unreadLines, WARN_TOO_FEW_OPTIONS } from '../../../shared/utils/fast-create';
 import { QuestionForm, blankForm, formFault } from './fisher-question-form';
-import { CHOICE_OPTIONS, MAX_QUESTIONS } from './fisher-quiz-limits';
+import { MAX_CHOICE_OPTIONS, MAX_QUESTIONS, MIN_CHOICE_OPTIONS } from './fisher-quiz-limits';
 
 /** What a Fast Create paste gives: the questions to add, in paste order, and what stays in the box. */
 export interface QuizPaste {
@@ -19,9 +19,10 @@ const BLANK = '___';
 
 /**
  * Reads a Fast Create paste for a Tangerine Fisher quiz. Each numbered block is one question: a
- * block with lettered options is a choice question (four options, one marked `*`); a block without
+ * block with lettered options is a choice question (two to four options, one marked `*`); a block without
  * them is a fill question (a `___` blank, then a line starting with `=` listing its accepted
- * answers split by `|`). A block's first line is always its text, even when it reads like an option.
+ * answers split by `|`). A block's first line is its text, even when it reads like an option; only a
+ * block whose first line is option a with option b next is refused as having no question text.
  * A question the page would refuse stays in the box with a warning naming its new number. Only
  * `placesLeft` questions are added; the rest stay too. A line that is not read stays at the top of the
  * box, as typed: after an Add, every non-blank line of the paste is in a question added or in the box.
@@ -55,7 +56,7 @@ export function readQuizPaste(text: string, placesLeft: number): QuizPaste {
   }
 
   if (cut > 0) {
-    warnings.push(`${cut === 1 ? '1 question had' : `${cut} questions had`} more than ${CHOICE_OPTIONS} options; only the first ${CHOICE_OPTIONS} are kept.`);
+    warnings.push(`${cut === 1 ? '1 question had' : `${cut} questions had`} more than ${MAX_CHOICE_OPTIONS} options; only the first ${MAX_CHOICE_OPTIONS} are kept.`);
   }
   if (over > 0) {
     const left = placesLeft === 1 ? '1 place' : `${placesLeft} places`;
@@ -74,8 +75,15 @@ export function readQuizPaste(text: string, placesLeft: number): QuizPaste {
   return { added, kept: box.join('\n\n'), warnings, read: blocks.length };
 }
 
+/** The letter of a lettered option line, in lower case, or undefined when the line is not one. */
+function optionLetter(line: string): string | undefined {
+  return isOptionLine(line) ? line.match(/^\s*\*?\s*([a-fA-F])/)?.[1].toLowerCase() : undefined;
+}
+
 /** A form, or why the block is refused. */
 function readChoice(first: string, rest: string[]): { form: QuestionForm; cut: boolean } | string {
+  // A block whose first line is option a and whose next option is b has no question text: its options only.
+  if (optionLetter(first) === 'a' && optionLetter(rest.find(isOptionLine)!) === 'b') return 'It has no question text before its options.';
   const parsed = parseMultipleChoiceBlock(rest.join('\n'));
   const pasted: { text: string; isCorrect: boolean }[] = parsed.meta['options'];
   // The parser pads a block with fewer than two options with empty ones.
@@ -87,15 +95,15 @@ function readChoice(first: string, rest: string[]): { form: QuestionForm; cut: b
   if (!text) return formFault(form)!.message;
   if (marks === 0) return 'It has no right answer marked with *.';
   if (marks > 1) return 'It has more than one answer marked with *. Mark one.';
-  if (right >= CHOICE_OPTIONS) return `It marks an option after the fourth as right. Move the right answer into the first ${CHOICE_OPTIONS}.`;
-  if (options.length < CHOICE_OPTIONS) {
-    return `It has ${options.length} ${options.length === 1 ? 'option' : 'options'}. A choice question needs exactly ${CHOICE_OPTIONS}.`;
+  if (right >= MAX_CHOICE_OPTIONS) return `It marks an option after the fourth as right. Move the right answer into the first ${MAX_CHOICE_OPTIONS}.`;
+  if (options.length < MIN_CHOICE_OPTIONS) {
+    return `It has ${options.length} ${options.length === 1 ? 'option' : 'options'}. A choice question needs between ${MIN_CHOICE_OPTIONS} and ${MAX_CHOICE_OPTIONS}.`;
   }
-  form.options = options.slice(0, CHOICE_OPTIONS).map(o => o.text);
+  form.options = options.slice(0, MAX_CHOICE_OPTIONS).map(o => o.text);
   form.correctIndex = right;
   const fault = formFault(form);
   if (fault) return fault.message;
-  return { form, cut: options.length > CHOICE_OPTIONS };
+  return { form, cut: options.length > MAX_CHOICE_OPTIONS };
 }
 
 function readFill(first: string, rest: string[]): { form: QuestionForm; cut: boolean } | string {

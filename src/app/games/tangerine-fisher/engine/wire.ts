@@ -32,8 +32,11 @@ export interface QuestionMsg {
   of: number;
   kind: 'choice' | 'fill';
   text: string;
-  /** In hook order; a choice only. */
-  options?: string[];
+  /**
+   * A choice only: four places in hook-spot order, an option at each spot the question uses and null at the others
+   * (`usedHooks`). The guard lets through no other pattern.
+   */
+  options?: (string | null)[];
   clockMs: number;
   /** The angler who asks, 0 to 3. */
   asker: number;
@@ -155,6 +158,24 @@ export const SERVER = {
   maxFrameBytes: 4096,
 } as const;
 
+// ---- Hook spots ----
+
+/** The hook spots of the sea, 0 to 3: the backend's `hooks` setting holds four. */
+export const HOOK_SPOTS = 4;
+
+/**
+ * The hook spots a hook question of `options` options uses, lowest first: all four for four, 0 to 2 for three, the
+ * middle two for two; none for any other number. A copy of the backend's `Rules.usedHooks` (fisher/engine/Room.kt).
+ */
+export function usedHooks(options: number): readonly number[] {
+  return options === 4 ? [0, 1, 2, 3] : options === 3 ? [0, 1, 2] : options === 2 ? [1, 2] : [];
+}
+
+/** Whether hook spot `hook` carries an answer in `q`: a choice with an option there. A resting angler's spot does not. */
+export function spotUsed(q: QuestionMsg | null, hook: number): boolean {
+  return q?.kind === 'choice' && typeof q.options?.[hook] === 'string';
+}
+
 // ---- The guard ----
 
 type Check = (v: unknown) => boolean;
@@ -174,9 +195,17 @@ const tIs = (t: string): Check => v => v === t;
 
 const point = obj({ x: num, y: num });
 
+/** A choice's options: four places, a string at exactly the spots `usedHooks` gives for their number, null at the rest. */
+const choiceOptions: Check = v => {
+  if (!Array.isArray(v) || v.length !== HOOK_SPOTS || !v.every(nullOr(str))) return false;
+  const at = v.flatMap((o, i) => (o === null ? [] : [i]));
+  const used = usedHooks(at.length);
+  return used.length > 0 && at.every((spot, k) => spot === used[k]);
+};
+
 const question: Check = v => isObject(v)
   && obj({ t: tIs('question'), n: int, of: int, kind: oneOf('choice', 'fill'), text: str, clockMs: int, asker: hookIndex, opensAt: int, rainbow: nullOr(str), slimed: arr(str) })(v)
-  && (v['kind'] === 'choice' ? arr(str)(v['options']) : v['options'] === undefined || arr(str)(v['options']));
+  && (v['kind'] === 'choice' ? choiceOptions(v['options']) : v['options'] === undefined || arr(str)(v['options']));
 
 const swim = obj({ t: tIs('swim'), player: str, from: point, to: point, at: int });
 const count = obj({ t: tIs('count'), answered: int, of: int });
