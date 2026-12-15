@@ -42,6 +42,7 @@
             <button
               class="module-toggle"
               (click)="toggleModule(mi)"
+              [attr.aria-label]="(mwl.expanded ? 'Collapse ' : 'Expand ') + mwl.module.title"
               [attr.aria-expanded]="mwl.expanded"
               [attr.aria-controls]="'module-body-' + mwl.module.id"
             >
@@ -131,13 +132,14 @@
                           </lib-button>
                         </div>
                       } @else {
-                        <span
+                        <a
                           class="text-body-medium lesson-title lesson-title--clickable"
-                          (click)="enterLessonDetail(lesson)"
+                          [routerLink]="['lesson', lesson.id]"
                         >
                           <span class="lesson-prefix">{{ mi + 1 }}.{{ li + 1 }}</span>
                           {{ lesson.title }}
-                        </span>
+                          <span class="material-icons lesson-title__chevron" aria-hidden="true">chevron_right</span>
+                        </a>
                         <div class="lesson-meta">
                           @if (lesson.hasSummary) {
                             <span class="material-icons summary-icon" title="Has summary">description</span>

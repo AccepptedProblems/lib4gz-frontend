@@ -35,12 +35,34 @@ front page button that open it (a game itself lives under `app/games/`).
 - A save of the active exercise clears the dirty flag when it starts, a failed save sets it
   again, and a save of any other exercise leaves it. An exercise with no answer is never
   saved.
-- A tab switch, Cancel and Submit decide after every earlier save has answered. The tab
-  switch saves the exercise it leaves if the page was dirty at the switch or is dirty when
-  its turn comes. Cancel, if dirty, saves the current
-  exercise and then shows its dialog, and otherwise leaves. Submit, if dirty, saves every
-  exercise one after another, then shows its dialog.
-- Submit saves drafts first, then submits only the exercises that have a submission.
+- A tab switch, Cancel, Submit and Retry decide after every earlier save has answered. The
+  tab switch saves the exercise it leaves if the page was dirty at the switch or is dirty
+  when its turn comes. Cancel, if a save is failing, saves every exercise one after another;
+  else, if dirty, saves the current exercise; then shows its dialog. With nothing dirty and
+  no save failing it leaves. Submit, if dirty or a save is failing, saves every exercise one
+  after another; it then shows its dialog only when no save is failing, and otherwise shows
+  an error toast and submits nothing. Retry saves every exercise one after another if a save
+  is still failing, and otherwise does nothing.
+- The attempt records failed saves in `failedSaves`, the ids of the exercises whose last
+  save failed: a failed save adds its id, a successful one removes it. A failed save is
+  never sent again by itself; only Retry, Cancel, Submit, a tab switch or a new edit's
+  autosave sends it. The footer beside the answered count says "Saving…" while a save is in
+  flight, "Not saved" with a Retry button while a save is failing, "Saved" when the last
+  save that answered succeeded and nothing is dirty, and nothing otherwise. The Cancel
+  dialog reads "Leave without saving?" while a save is failing.
+- Submit saves drafts first, then submits only the exercises that have a submission and are
+  not locked. The progress marks after a submit still count a locked exercise as done.
+- The attempt keeps each exercise's submission state as it was when the page loaded
+  (`loadedStatuses`) and never reads it again while the page is open. An exercise that was
+  `APPROVED` then is locked: its inputs are disabled, Fast Fill is hidden on its tab,
+  `updateAnswer` and `confirmFastFill` change nothing, and `saveDraft` sends nothing for it.
+  When every exercise is locked, both Submit buttons are gone and Cancel reads Back.
+- The exercise card's button reads Start with no submission, Continue for `DRAFT`, Edit
+  answers for `SUBMITTED`, View answers for `APPROVED` and Revise for `NEEDS_REVISION`.
+- A lesson with exercises and no summary opens on its Exercises tab: once per loaded lesson,
+  when the active tab is `summary`, the lesson screen replaces the URL with `exercises`. A
+  later click on Summary stays there. A teacher gets the same landing. It does nothing once
+  the screen is gone or while another navigation is running.
 - A lesson tab skips its request when the lesson payload says there is nothing to load
   (`hasSummary` false, `exerciseCount` 0).
 - The Games page (`games`) and every game (`games/<slug>`) are children of the layout beside
@@ -68,8 +90,11 @@ front page button that open it (a game itself lives under `app/games/`).
 
 ## Verify
 
+`course-lesson/course-lesson.component.spec.ts`: the landing (redirect, no redirect, a later visit to Summary).
 `course-games/course-games.component.spec.ts`: one card per games-list entry, one named Tangerine Fisher, Play
-navigates. `exercise-attempt/exercise-attempt.component.spec.ts`: the save queue only (one
+navigates. `exercise-attempt/exercise-attempt.component.spec.ts`: the save queue (one
 save at a time, answers typed during a save, the dirty flag, Submit and Cancel waiting,
-failed saves, saves after the page is left). No other screen here has a spec: the sidebar row, the front page button and
-the old `race` address's redirect are checked by using them.
+failed saves, saves after the page is left), the failure record (Not saved and Retry, Submit refusing while a save fails, the Cancel dialog's text, the footer's Saving and Saved) and the lock (disabled inputs, no save, Submit
+leaving an approved exercise out, the handed-in line, no Submit when all are approved).
+`lesson-exercises/lesson-exercises.component.spec.ts`: the card button's label for each state. No other screen here has a spec: the sidebar
+row, the front page button and the old `race` address's redirect are checked by using them.

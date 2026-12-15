@@ -23,9 +23,15 @@
   <div class="error-container">
     <span class="material-icons error-icon">error_outline</span>
     <p class="text-body-large text-secondary">{{ errorMessage() }}</p>
-    <lib-button variant="primary" size="md" (buttonClick)="retry()">
-      Retry
-    </lib-button>
+    @if (courseGone()) {
+      <lib-button variant="primary" size="md" routerLink="/">
+        Back to dashboard
+      </lib-button>
+    } @else {
+      <lib-button variant="primary" size="md" (buttonClick)="retry()">
+        Retry
+      </lib-button>
+    }
   </div>
 }
 
@@ -82,6 +88,15 @@
             <p class="text-body-medium text-secondary sidebar__description">
               {{ course.description }}
             </p>
+          }
+          @if (course.code) {
+            <div class="join-code">
+              <span class="text-label-medium join-code__label">Join code</span>
+              <span class="text-title-medium join-code__value">{{ course.code }}</span>
+              <button type="button" class="join-code__copy" aria-label="Copy join code" (click)="copyJoinCode(course.code)">
+                <span class="material-icons" aria-hidden="true">content_copy</span>
+              </button>
+            </div>
           }
           <div class="sidebar__actions">
             <lib-button variant="secondary" size="sm" (buttonClick)="startEditCourse()">

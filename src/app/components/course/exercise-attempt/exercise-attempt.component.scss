@@ -137,6 +137,15 @@
   margin: 0 0 20px;
 }
 
+// The handed-in or approved line above the questions
+.exercise-status {
+  margin: -8px 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--neutral-color-1, #f8f8f8);
+  color: var(--text-secondary-color, #646464);
+}
+
 // Question cards
 .question-card {
   padding: 20px 0;
@@ -187,6 +196,14 @@
     background: var(--primary-color-50, #f1f8f6);
     border-left-color: var(--primary-color, #00897b);
   }
+
+  &--locked {
+    cursor: default;
+
+    &:hover { background: transparent }
+  }
+
+  &--locked.mc-option--selected:hover { background: var(--primary-color-50, #f1f8f6) }
 }
 
 .mc-radio {
@@ -217,6 +234,25 @@
 
 .submit-footer__status {
   color: var(--text-secondary-color, #646464);
+}
+
+.submit-footer__info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.save-state {
+  color: var(--text-secondary-color, #646464);
+
+  &:empty { display: none }
+}
+
+.save-state--failed {
+  color: var(--error-color-8, #c62828);
+  font-weight: 500;
 }
 
 // Unanswered breakdown list (submit dialog)

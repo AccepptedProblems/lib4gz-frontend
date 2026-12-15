@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, of } from 'rxjs';
-import { catchError, debounceTime, map, switchMap } from 'rxjs/operators';
+import { catchError, debounceTime, finalize, map, switchMap } from 'rxjs/operators';
 import {
   CourseService,
   EnrollmentService,
@@ -93,6 +93,14 @@ export class EnrollmentManagementComponent implements OnInit {
   roleChangeEnrollment = signal<EnrollmentResponse | null>(null);
   roleChangeTarget = signal<EnrollmentRole>(EnrollmentRole.LEARNER);
   changingRole = signal(false);
+
+  /** Rows whose approve, reject or Undo is on its way; their buttons wait and a second click does nothing. */
+  readonly sending = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Rejections whose Undo may still run. An approve or a removal of the row ends it, so a late
+   * Undo cannot send an enrolled or removed student back to waiting.
+   */
+  private readonly undoableRejects = new Set<string>();
 
   ngOnInit(): void {
     // switchMap drops the answer of an older search, tag or page when a newer read has started.
@@ -222,23 +230,56 @@ export class EnrollmentManagementComponent implements OnInit {
   }
 
   // ── Enrollment actions ─────────────────────────────────────────────
+  // Not cancelled when the screen goes: the server may already have acted, so its answer still shows.
   approveEnrollment(enrollment: EnrollmentResponse): void {
-    this.enrollmentService.approve(enrollment.id).subscribe({
+    const id = enrollment.id;
+    if (!this.startSending(id)) return;
+    this.enrollmentService.approve(id).pipe(finalize(() => this.stopSending(id))).subscribe({
       next: () => {
+        this.undoableRejects.delete(id);
         this.refresh(true);
         this.toast.success('Enrollment approved');
       },
-      error: () => this.toast.error('Failed to approve enrollment'),
+      error: err => this.toast.error(apiErrorMessage(err, 'Failed to approve enrollment')),
     });
   }
 
   rejectEnrollment(enrollment: EnrollmentResponse): void {
-    this.enrollmentService.reject(enrollment.id).subscribe({
+    const id = enrollment.id;
+    if (!this.startSending(id)) return;
+    this.enrollmentService.reject(id).pipe(finalize(() => this.stopSending(id))).subscribe({
       next: () => {
+        this.undoableRejects.add(id);
         this.refresh(true);
-        this.toast.success('Enrollment rejected');
+        this.toast.success('Request rejected', { label: 'Undo', run: () => this.undoReject(id) });
       },
-      error: () => this.toast.error('Failed to reject enrollment'),
+      error: err => this.toast.error(apiErrorMessage(err, 'Failed to reject enrollment')),
+    });
+  }
+
+  /** Back to waiting, never `approve`: that would enrol the student. */
+  private undoReject(id: string): void {
+    if (!this.undoableRejects.has(id) || !this.startSending(id)) return;
+    this.undoableRejects.delete(id);
+    this.enrollmentService.update(id, { status: EnrollmentStatus.PENDING })
+      .pipe(finalize(() => this.stopSending(id)))
+      .subscribe({
+        next: () => this.refresh(true),
+        error: () => this.toast.error('Could not undo. The request stays rejected.'),
+      });
+  }
+
+  private startSending(id: string): boolean {
+    if (this.sending().has(id)) return false;
+    this.sending.update(ids => new Set(ids).add(id));
+    return true;
+  }
+
+  private stopSending(id: string): void {
+    this.sending.update(ids => {
+      const next = new Set(ids);
+      next.delete(id);
+      return next;
     });
   }
 
@@ -263,7 +304,7 @@ export class EnrollmentManagementComponent implements OnInit {
         this.roleDialogOpen.set(false);
         this.changingRole.set(false);
         this.refresh(false);
-        this.toast.success(`Role changed to ${this.roleChangeTarget()}`);
+        this.toast.success(`Role changed to ${this.getRoleLabel(this.roleChangeTarget())}`);
       },
       error: () => {
         this.changingRole.set(false);
@@ -288,6 +329,7 @@ export class EnrollmentManagementComponent implements OnInit {
     const id = this.deleteEnrollmentId();
     this.enrollmentService.delete(id).subscribe({
       next: () => {
+        this.undoableRejects.delete(id);
         this.deleteDialogOpen.set(false);
         this.deleting.set(false);
         this.refresh(true);
@@ -309,6 +351,20 @@ export class EnrollmentManagementComponent implements OnInit {
       [EnrollmentStatus.INACTIVE]: 'neutral',
     };
     return map[status] ?? 'neutral';
+  }
+
+  getRoleLabel(role: EnrollmentRole): string {
+    return role === EnrollmentRole.TEACHER ? 'Teacher' : 'Student';
+  }
+
+  getStatusLabel(status: EnrollmentStatus): string {
+    switch (status) {
+      case EnrollmentStatus.ACTIVE: return 'Active';
+      case EnrollmentStatus.PENDING: return 'Pending';
+      case EnrollmentStatus.REJECTED: return 'Rejected';
+      case EnrollmentStatus.INACTIVE: return 'Inactive';
+      default: return status;
+    }
   }
 
   getRoleBadgeVariant(role: EnrollmentRole): 'primary' | 'neutral' {

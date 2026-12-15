@@ -150,8 +150,9 @@ export class ExerciseEditorComponent implements OnInit {
     });
   });
 
-  // ── Navigation guard ────────────────────────────────────────────
-  private pendingNavigation: (() => void) | null = null;
+  // ── Leave question ──────────────────────────────────────────────
+  /** Settles the open leave question; the route's canDeactivate waits on it. */
+  private leaveAnswer: ((leave: boolean) => void) | null = null;
 
   questionCount = computed(() => this.questions().length);
 
@@ -171,6 +172,9 @@ export class ExerciseEditorComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    // A leave question still open when the page goes would leave its navigation waiting.
+    this.destroyRef.onDestroy(() => this.answerLeave(false));
+
     // Extract route params (paramsInheritanceStrategy: 'always' makes ancestor params available)
     this.route.paramMap
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -788,19 +792,12 @@ export class ExerciseEditorComponent implements OnInit {
 
   // ── Navigation ──────────────────────────────────────────────────
 
+  /** Only navigates: the route's canDeactivate (canLeave) does the asking. */
   goBack(): void {
-    const nav = () => {
-      if (this.lessonId()) {
-        this.router.navigate(['/course', this.courseId(), 'manage', 'material', 'lesson', this.lessonId()]);
-      } else {
-        this.router.navigate(['/course', this.courseId(), 'manage', 'material']);
-      }
-    };
-    if (this.isDirty()) {
-      this.pendingNavigation = nav;
-      this.showUnsavedDialog.set(true);
+    if (this.lessonId()) {
+      this.router.navigate(['/course', this.courseId(), 'manage', 'material', 'lesson', this.lessonId()]);
     } else {
-      nav();
+      this.router.navigate(['/course', this.courseId(), 'manage', 'material']);
     }
   }
 
@@ -808,17 +805,32 @@ export class ExerciseEditorComponent implements OnInit {
     this.goBack();
   }
 
+  /**
+   * The route's canDeactivate: every way out asks here while the edits are not saved.
+   * A newer call ends the open question as Stay, since the router drops the navigation it held.
+   */
+  canLeave(): Promise<boolean> {
+    this.answerLeave(false);
+    // While loading or after a failed load the form holds nothing, though isDirty reads true.
+    if (this.screenState() !== 'loaded' || !this.isDirty()) return Promise.resolve(true);
+    this.showUnsavedDialog.set(true);
+    return new Promise<boolean>(resolve => (this.leaveAnswer = resolve));
+  }
+
   confirmLeave(): void {
-    this.showUnsavedDialog.set(false);
-    this.takeSnapshot(); // Clear dirty before navigation
-    if (this.pendingNavigation) {
-      this.pendingNavigation();
-      this.pendingNavigation = null;
-    }
+    this.takeSnapshot(); // Clear dirty, so a redirect on the way out does not ask again
+    this.answerLeave(true);
   }
 
   stayOnPage(): void {
+    this.answerLeave(false);
+  }
+
+  /** Closes the leave question and settles its promise, at most once. */
+  private answerLeave(leave: boolean): void {
     this.showUnsavedDialog.set(false);
-    this.pendingNavigation = null;
+    const answer = this.leaveAnswer;
+    this.leaveAnswer = null;
+    answer?.(leave);
   }
 }

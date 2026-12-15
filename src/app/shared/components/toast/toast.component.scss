@@ -59,6 +59,25 @@
   &:hover { background: rgba(0, 0, 0, .06) }
 }
 
+.toast__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm, 4px);
+  color: inherit;
+  cursor: pointer;
+
+  .material-icons { font-size: 18px }
+  &:hover { background: rgba(0, 0, 0, .06); transform: none }
+}
+
 @keyframes slideIn {
   from { opacity: 0; transform: translateX(100%) }
   to { opacity: 1; transform: translateX(0) }

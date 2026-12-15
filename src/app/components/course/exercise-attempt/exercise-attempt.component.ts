@@ -1,7 +1,7 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { EMPTY, Observable, concat, defer, forkJoin, Subject, of } from 'rxjs';
-import { catchError, concatMap, debounceTime, tap } from 'rxjs/operators';
+import { catchError, concatMap, debounceTime, finalize, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService, CourseService, ExerciseService, LessonService, ProgressService, SubmissionService } from '../../../services';
 import { ToastService } from '../../../shared/components/toast/toast.component';
@@ -12,6 +12,7 @@ import {
   QuestionResponse,
   AnswerRequest,
   ExerciseType,
+  SubmissionStatus,
   UserRole,
 } from '../../../shared/models';
 import {
@@ -69,6 +70,8 @@ export class ExerciseAttemptComponent implements OnInit {
   questionsMap = signal<Map<string, QuestionResponse[]>>(new Map());
   answersMap = signal<Map<string, Map<string, string>>>(new Map());
   submissionIds = signal<Map<string, string>>(new Map());
+  // Each exercise's submission state as it was when the page loaded. Never updated after.
+  loadedStatuses = signal<Map<string, SubmissionStatus>>(new Map());
 
   // Flags
   isDirty = signal(false);
@@ -76,6 +79,16 @@ export class ExerciseAttemptComponent implements OnInit {
   showSubmitDialog = signal(false);
   showCancelDialog = signal(false);
   showFastFillDialog = signal(false);
+
+  // Save record. Ids of the exercises whose last save failed; a success removes the id. A
+  // locked exercise is never saved, so it never enters the set.
+  failedSaves = signal<ReadonlySet<string>>(new Set());
+  // Saves sent and not yet answered. The queue sends one at a time; a count, unlike a flag,
+  // cannot be left false by one save's end landing after the next save's start.
+  private savesInFlight = signal(0);
+  // The last save that answered succeeded. False until one has, so a page that never saved
+  // never says "Saved".
+  private lastSaveOk = signal(false);
 
   // Exercise tab requested via `?exercise=<index>` (per-card action on the exercises tab)
   private requestedExerciseIndex: number | null = null;
@@ -120,7 +133,28 @@ export class ExerciseAttemptComponent implements OnInit {
     return count;
   });
 
+  /** The active exercise was approved when the page loaded: read-only, never sent again. */
+  activeLocked = computed(() => this.isLocked(this.activeExercise()?.id));
+
+  /** The active exercise was handed in and not yet reviewed when the page loaded. */
+  activeHandedIn = computed(() =>
+    this.loadedStatuses().get(this.activeExercise()?.id ?? '') === SubmissionStatus.SUBMITTED
+  );
+
+  /** Every exercise of the lesson is locked: there is nothing left to submit. */
+  allLocked = computed(() =>
+    this.exercises().length > 0 && this.exercises().every(ex => this.isLocked(ex.id))
+  );
+
   unansweredCount = computed(() => this.totalQuestions() - this.answeredCount());
+
+  /** What the footer says about saving: in flight, failing, saved and clean, or nothing. */
+  saveState = computed<'saving' | 'failed' | 'saved' | null>(() => {
+    if (this.savesInFlight() > 0) return 'saving';
+    if (this.failedSaves().size > 0) return 'failed';
+    if (this.lastSaveOk() && !this.isDirty()) return 'saved';
+    return null;
+  });
 
   unansweredByExercise = computed(() => {
     const result: { exerciseIndex: number; unansweredCount: number }[] = [];
@@ -223,7 +257,7 @@ export class ExerciseAttemptComponent implements OnInit {
 
   updateAnswer(questionId: string, answer: string): void {
     const exerciseId = this.activeExercise()?.id;
-    if (!exerciseId) return;
+    if (!exerciseId || this.isLocked(exerciseId)) return;
 
     const currentMap = new Map(this.answersMap());
     const exerciseAnswers = new Map(currentMap.get(exerciseId) ?? new Map<string, string>());
@@ -259,15 +293,22 @@ export class ExerciseAttemptComponent implements OnInit {
 
   handleCancel(): void {
     const currentExercise = this.activeExercise();
-    // Decided after every earlier save has answered: dirty saves the draft first, then shows the dialog.
+    // Decided after every earlier save has answered. A failing save saves every exercise again,
+    // else dirty saves the current one; then the dialog shows, its text read from the record.
     this.saveQueue.next(defer(() => {
-      if (!this.isDirty()) {
+      const failing = this.failedSaves().size > 0;
+      if (!this.isDirty() && !failing) {
         if (!this.destroyed) this.navigateBack();
         return EMPTY;
       }
-      const save = currentExercise ? this.saveDraft(currentExercise.id) : EMPTY;
+      const save = failing ? this.saveAllDrafts() : currentExercise ? this.saveDraft(currentExercise.id) : EMPTY;
       return save.pipe(tap({ complete: () => this.showCancelDialog.set(true) }));
     }));
+  }
+
+  /** Once every earlier save has answered, saves every exercise again if a save is still failing. */
+  retrySave(): void {
+    this.saveQueue.next(defer(() => (this.failedSaves().size > 0 ? this.saveAllDrafts() : EMPTY)));
   }
 
   confirmCancel(): void {
@@ -297,7 +338,7 @@ export class ExerciseAttemptComponent implements OnInit {
     if (answers.length === 0) return;
 
     const exercise = this.activeExercise();
-    if (!exercise) return;
+    if (!exercise || this.isLocked(exercise.id)) return;
 
     const questions = this.activeQuestions();
     const currentMap = new Map(this.answersMap());
@@ -331,10 +372,20 @@ export class ExerciseAttemptComponent implements OnInit {
   }
 
   handleSubmit(): void {
-    // The dialog shows after every earlier save has answered; dirty saves all drafts first.
+    // Decided after every earlier save has answered: dirty or a failing save saves all drafts
+    // first. The dialog opens only when no save is failing after that; else nothing is submitted.
     this.saveQueue.next(defer(() => {
-      const save = this.isDirty() ? this.saveAllDrafts() : EMPTY;
-      return save.pipe(tap({ complete: () => this.showSubmitDialog.set(true) }));
+      const save = this.isDirty() || this.failedSaves().size > 0 ? this.saveAllDrafts() : EMPTY;
+      return save.pipe(tap({
+        complete: () => {
+          if (this.destroyed) return;
+          if (this.failedSaves().size > 0) {
+            this.toast.error('Your answers could not be saved, so nothing was submitted. Check your connection and try again.');
+            return;
+          }
+          this.showSubmitDialog.set(true);
+        },
+      }));
     }));
   }
 
@@ -343,8 +394,9 @@ export class ExerciseAttemptComponent implements OnInit {
     const submissionIdMap = this.submissionIds();
     const submitCalls: Record<string, ReturnType<SubmissionService['submit']>> = {};
 
-    submissionIdMap.forEach((subId, _exerciseId) => {
-      submitCalls[subId] = this.submissionService.submit(subId);
+    // A locked exercise is never submitted again: a submit would undo its approval.
+    submissionIdMap.forEach((subId, exerciseId) => {
+      if (!this.isLocked(exerciseId)) submitCalls[subId] = this.submissionService.submit(subId);
     });
 
     if (Object.keys(submitCalls).length === 0) {
@@ -359,7 +411,8 @@ export class ExerciseAttemptComponent implements OnInit {
         this.isSubmitting.set(false);
         this.showSubmitDialog.set(false);
         // Partial progress feeds the sidebar's half-mark; the lesson counts as
-        // complete only when every exercise got a submission (UX plan 1.2).
+        // complete only when every exercise got a submission (UX plan 1.2). A locked
+        // exercise still counts as done.
         this.progressService.markExercisesSubmitted(
           this.courseId(),
           this.lessonId(),
@@ -447,6 +500,7 @@ export class ExerciseAttemptComponent implements OnInit {
     const qMap = new Map<string, QuestionResponse[]>();
     const aMap = new Map<string, Map<string, string>>();
     const sIds = new Map<string, string>();
+    const statuses = new Map<string, SubmissionStatus>();
 
     exercises.forEach(ex => {
       const questions = (ex.questions ?? []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
@@ -455,6 +509,7 @@ export class ExerciseAttemptComponent implements OnInit {
       const sub = ex.mySubmission ?? null;
       if (sub) {
         sIds.set(ex.id, sub.id);
+        statuses.set(ex.id, sub.status);
         if (sub.answers) {
           const answerMap = new Map<string, string>();
           sub.answers.forEach(a => {
@@ -470,6 +525,12 @@ export class ExerciseAttemptComponent implements OnInit {
     this.questionsMap.set(qMap);
     this.answersMap.set(aMap);
     this.submissionIds.set(sIds);
+    this.loadedStatuses.set(statuses);
+  }
+
+  /** Approved when the page loaded. A locked exercise's answers are never changed or sent. */
+  private isLocked(exerciseId: string | undefined): boolean {
+    return !!exerciseId && this.loadedStatuses().get(exerciseId) === SubmissionStatus.APPROVED;
   }
 
   /**
@@ -478,11 +539,14 @@ export class ExerciseAttemptComponent implements OnInit {
    * the active exercise carries every edit made to that exercise and clears the dirty flag as
    * it starts; an edit typed while it is in flight sets the flag again. Edits to an exercise
    * the student has left are carried by the tab switch's own save, queued whenever the flag
-   * was set at the switch. A failed save sets the flag again.
-   * An exercise with no answer at all is not saved, so no empty submission is created.
+   * was set at the switch. A failed save sets the flag again and puts the exercise in
+   * `failedSaves`; a successful one takes it out. Nothing is saved again by itself after a failure.
+   * Completes and never errors. An exercise with no answer at all is not saved, so no empty submission is created.
+   * A locked exercise is never saved: a save would write over the approved answers.
    */
   private saveDraft(exerciseId: string): Observable<unknown> {
     return defer(() => {
+      if (this.isLocked(exerciseId)) return EMPTY;
       const exerciseAnswers = this.answersMap().get(exerciseId);
       if (!exerciseAnswers?.size) return EMPTY;
       const questions = this.questionsMap().get(exerciseId) ?? [];
@@ -496,21 +560,33 @@ export class ExerciseAttemptComponent implements OnInit {
         this.isDirty.set(false);
       }
 
+      this.savesInFlight.update(n => n + 1);
       return this.submissionService.createOrUpdate(exerciseId, { answers }).pipe(
         tap(result => {
           const ids = new Map(this.submissionIds());
           ids.set(exerciseId, result.id);
           this.submissionIds.set(ids);
+          this.recordSave(exerciseId, true);
         }),
         catchError(() => {
           this.isDirty.set(true);
+          this.recordSave(exerciseId, false);
           return EMPTY;
         }),
+        finalize(() => this.savesInFlight.update(n => n - 1)),
       );
     });
   }
 
-  /** Every exercise's save, one after another, each reading its answers when it starts. */
+  private recordSave(exerciseId: string, ok: boolean): void {
+    const failed = new Set(this.failedSaves());
+    if (ok) failed.delete(exerciseId);
+    else failed.add(exerciseId);
+    this.failedSaves.set(failed);
+    this.lastSaveOk.set(ok);
+  }
+
+  /** Every exercise's save, one after another, each reading its answers when it starts. Locked ones send nothing. */
   private saveAllDrafts(): Observable<unknown> {
     return concat(...this.exercises().map(ex => this.saveDraft(ex.id)));
   }

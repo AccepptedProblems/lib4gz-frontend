@@ -33,6 +33,11 @@ export class UserDashboardComponent implements OnInit {
   private readonly toast = inject(ToastService);
 
   readonly visibilityOptions = Object.values(Visibility);
+  readonly visibilityChoices: Record<Visibility, { label: string; hint: string }> = {
+    [Visibility.PUBLIC]: { label: 'Public', hint: 'Anyone with the join code can ask to join.' },
+    [Visibility.PRIVATE]: { label: 'Private', hint: 'Only people already enrolled can open it.' },
+    [Visibility.UNLISTED]: { label: 'Unlisted', hint: 'Nobody new can join with the code. The same as Private today.' },
+  };
 
   userName = signal('');
   activeTab = signal<Tab>('enrolled');
@@ -176,6 +181,8 @@ export class UserDashboardComponent implements OnInit {
       distinctUntilChanged(),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(query => {
+      // Enter already took this value; a late emission must not wipe the lookup's error.
+      if (query.trim() === this.searchCodeInput().trim()) return;
       this.searchCodeInput.set(query);
       this.searchError.set('');
       this.showDropdown.set(query.trim().length > 0);
@@ -189,7 +196,9 @@ export class UserDashboardComponent implements OnInit {
 
   onSearchKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Enter') return;
-    const code = this.searchCodeInput().trim();
+    // Read the box itself: a paste then Enter lands before the 300 ms debounce has set the signal.
+    const code = (event.target as HTMLInputElement).value.trim();
+    this.searchCodeInput.set(code);
     if (!code) return;
 
     const matches = this.matchingEnrolledCourses();
@@ -218,9 +227,11 @@ export class UserDashboardComponent implements OnInit {
           this.showCoursePreview.set(true);
         }
       },
-      error: () => {
+      error: err => {
         this.isSearching.set(false);
-        this.searchError.set('Course not found');
+        this.searchError.set(err?.status === 404
+          ? 'No course has this code. Check the digits and try again.'
+          : 'Could not look up the course. Check your connection and try again.');
       }
     });
   }

@@ -45,11 +45,13 @@
       </div>
       <div class="header-actions">
         <lib-button variant="secondary" size="md" (buttonClick)="handleCancel()">
-          Cancel
+          {{ allLocked() ? 'Back' : 'Cancel' }}
         </lib-button>
-        <lib-button variant="primary" size="md" (buttonClick)="handleSubmit()">
-          Submit
-        </lib-button>
+        @if (!allLocked()) {
+          <lib-button variant="primary" size="md" (buttonClick)="handleSubmit()">
+            Submit
+          </lib-button>
+        }
       </div>
     </div>
 
@@ -68,7 +70,7 @@
           </button>
         }
       </div>
-      @if (canFastFill()) {
+      @if (canFastFill() && !activeLocked()) {
         <button class="fast-fill-btn" (click)="openFastFill()">
           ⚡ Fast Fill Answer
         </button>
@@ -79,6 +81,11 @@
     @if (activeExercise(); as exercise) {
       <div class="exercise-content" role="tabpanel" [attr.aria-labelledby]="'tab-' + activeExerciseIndex()">
         <h2 class="text-title-large exercise-title">{{ exercise.title }}</h2>
+        @if (activeLocked()) {
+          <p class="text-body-medium exercise-status" role="status">Approved by your teacher. These answers can no longer be changed.</p>
+        } @else if (activeHandedIn()) {
+          <p class="text-body-medium exercise-status" role="status">You already handed this in. Any change you make here replaces those answers.</p>
+        }
 
         @for (question of activeQuestions(); track question.id; let qi = $index) {
           <div class="question-card" [class.question-card--last]="qi === activeQuestions().length - 1">
@@ -94,6 +101,7 @@
                   <label
                     class="mc-option"
                     [class.mc-option--selected]="getAnswer(question.id) === option"
+                    [class.mc-option--locked]="activeLocked()"
                   >
                     <input
                       type="radio"
@@ -102,6 +110,7 @@
                       [checked]="getAnswer(question.id) === option"
                       (change)="onRadioSelect(question.id, option)"
                       class="mc-radio"
+                      [disabled]="activeLocked()"
                     />
                     <span class="mc-option-text text-body-large">{{ option }}</span>
                   </label>
@@ -117,6 +126,7 @@
                 placeholder="Type your answer here..."
                 [ariaLabel]="'Answer for question ' + (qi + 1)"
                 [minRows]="4"
+                [disabled]="activeLocked()"
               />
             }
           </div>
@@ -130,12 +140,24 @@
 
     <!-- Sticky submit footer — the primary action stays reachable on long exercises -->
     <div class="submit-footer">
-      <span class="text-body-medium submit-footer__status">
-        {{ answeredCount() }} of {{ totalQuestions() }} questions answered
-      </span>
-      <lib-button variant="primary" size="md" (buttonClick)="handleSubmit()">
-        Submit
-      </lib-button>
+      <div class="submit-footer__info">
+        <span class="text-body-medium submit-footer__status">
+          {{ answeredCount() }} of {{ totalQuestions() }} questions answered
+        </span>
+        <span class="text-body-medium save-state" [class.save-state--failed]="saveState() === 'failed'" role="status">@switch (saveState()) {
+            @case ('saving') { Saving… }
+            @case ('failed') { Not saved }
+            @case ('saved') { Saved }
+          }</span>
+        @if (saveState() === 'failed') {
+          <lib-button variant="secondary" size="sm" (buttonClick)="retrySave()">Retry</lib-button>
+        }
+      </div>
+      @if (!allLocked()) {
+        <lib-button variant="primary" size="md" (buttonClick)="handleSubmit()">
+          Submit
+        </lib-button>
+      }
     </div>
   </div>
 
@@ -176,15 +198,19 @@
   <!-- Cancel Confirmation Dialog -->
   <lib-dialog
     [open]="showCancelDialog()"
-    title="Leave Exercise?"
+    [title]="failedSaves().size > 0 ? 'Leave without saving?' : 'Leave Exercise?'"
     confirmLabel="Leave"
     cancelLabel="Stay"
     confirmVariant="destructive"
     (confirm)="confirmCancel()"
     (cancel)="dismissCancelDialog()"
   >
-    <p>Your progress has been saved as a draft.</p>
-    <p>You can continue this attempt later.</p>
+    @if (failedSaves().size > 0) {
+      <p>Your latest changes could not be saved. If you leave now, those changes are lost.</p>
+    } @else {
+      <p>Your progress has been saved as a draft.</p>
+      <p>You can continue this attempt later.</p>
+    }
   </lib-dialog>
 
   <!-- Fast Fill (side-sheet — keeps the exercise in view while pasting) -->

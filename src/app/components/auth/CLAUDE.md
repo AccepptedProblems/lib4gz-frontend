@@ -40,5 +40,5 @@ Owns: sign in, the two-step sign-up, and the Google button. Session state lives 
 
 ## Verify
 
-No screen here has a spec. `guards/registration.guard.spec.ts` and
+Only `login/login.component.spec.ts` covers a screen (its error wording). `guards/registration.guard.spec.ts` and
 `services/registration-flow.service.spec.ts` cover the flow state.

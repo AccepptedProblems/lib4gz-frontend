@@ -82,6 +82,29 @@
   overflow: hidden;
 }
 
+.join-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.join-code__label { color: var(--text-secondary-color); }
+
+.join-code__value {
+  color: var(--text-primary-color);
+  overflow-wrap: anywhere;
+}
+
+.join-code__copy {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; min-height: 36px; padding: 0; flex-shrink: 0;
+  background: none; border: none; border-radius: var(--radius-sm);
+  color: var(--text-secondary-color); cursor: pointer;
+  .material-icons { font-size: 18px }
+  &:hover { background: var(--neutral-color-1); color: var(--text-primary-color); transform: none }
+}
+
 .sidebar__actions {
   display: flex;
   gap: 8px;

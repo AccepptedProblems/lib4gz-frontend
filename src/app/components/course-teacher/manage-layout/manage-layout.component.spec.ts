@@ -100,4 +100,48 @@ describe('ManageLayoutComponent sidebar', () => {
     expect(layout.course()!.title).toBe('Renamed');
     expect(row.querySelector('.nav-item__badge')?.textContent?.trim()).toBe('3');
   });
+
+  it('shows the join code under the title and copies it on a click', async () => {
+    const done = harness.navigateByUrl('/course/crs_1/manage/material');
+    await new Promise(r => setTimeout(r));
+    TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/courses/crs_1') && req.method === 'GET')
+      .forEach(r => r.flush({ id: 'crs_1', title: 'Course', code: 'ABC123' }));
+    await done;
+    harness.detectChanges();
+    const body = harness.routeNativeElement!.closest('body')!;
+    expect(body.querySelector('.join-code')!.textContent).toContain('ABC123');
+    const write = jasmine.createSpy('writeText').and.returnValue(Promise.resolve());
+    // defineProperty, not spyOnProperty: another spec may leave its own data property on navigator
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+    try {
+      body.querySelector<HTMLButtonElement>('button[aria-label="Copy join code"]')!.click();
+      expect(write).toHaveBeenCalledOnceWith('ABC123');
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>)['clipboard'];
+    }
+  });
+
+  async function failCourse(status: number): Promise<HTMLElement> {
+    const done = harness.navigateByUrl('/course/crs_1/manage/material');
+    await new Promise(r => setTimeout(r));
+    TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/courses/crs_1') && req.method === 'GET')
+      .forEach(r => r.flush({ errors: [{ reason: 'Course not found with id: crs_1' }] }, { status, statusText: 'x' }));
+    await done;
+    harness.detectChanges();
+    return harness.routeNativeElement!.closest('body')!.querySelector('.error-container') as HTMLElement;
+  }
+
+  it('says the course is not there and offers the dashboard, no Retry, on a 404', async () => {
+    const box = await failCourse(404);
+    expect(box.textContent).toContain('This course does not exist, or you do not have access to it.');
+    expect(box.textContent).toContain('Back to dashboard');
+    expect(box.textContent).not.toContain('Retry');
+  });
+
+  it('keeps its text and Retry on a 500', async () => {
+    const box = await failCourse(500);
+    expect(box.textContent).toContain('Failed to load course data. Please try again.');
+    expect(box.textContent).toContain('Retry');
+    expect(box.textContent).not.toContain('Back to dashboard');
+  });
 });

@@ -233,7 +233,7 @@ describe('CourseMaterialComponent reorder and delete', () => {
     req.flush([lesson('les_2', 'mod_a', 3), lesson('les_3', 'mod_a', 0), lesson('les_1', 'mod_a', 2)]);
     fixture.detectChanges();
 
-    const titles = Array.from(el.querySelectorAll('.lesson-title')).map(t => t.textContent!.replace(/\s+/g, ' ').trim());
+    const titles = Array.from(el.querySelectorAll('.lesson-title')).map(t => t.textContent!.replace('chevron_right', '').replace(/\s+/g, ' ').trim());
     expect(titles).toEqual(['1.1 Lesson les_2', '1.2 Lesson les_3', '1.3 Lesson les_1']);
   }));
 
@@ -243,6 +243,43 @@ describe('CourseMaterialComponent reorder and delete', () => {
     httpMock.expectNone(() => true);
     expect(lessonIds()).toEqual(['les_1', 'les_2', 'les_3']);
   }));
+
+  it('shows a lesson title as a link that goes to the lesson, and names the module toggle', () => {
+    const link = el.querySelector<HTMLAnchorElement>('.lesson-title')!;
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).not.toBeNull(); // the mocked route cannot resolve the relative path
+    expect(link.querySelector('.lesson-title__chevron')!.getAttribute('aria-hidden')).toBe('true');
+    expect(el.querySelector('.module-toggle')!.getAttribute('aria-label')).toBe('Collapse Module mod_a');
+  });
+
+  const enter = (input: HTMLInputElement) =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const type = (input: HTMLInputElement, text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('sends one request when Enter is pressed twice in the add-module box', () => {
+    component.showAddModule();
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('.module-add-form input')!;
+    type(input, 'New module');
+    enter(input);
+    enter(input); // no change detection between the two presses
+    const req = httpMock.expectOne(`${API}/courses/crs_1/modules`);
+    req.flush(moduleResponse('mod_d', 3));
+  });
+
+  it('sends one request when Enter is pressed twice in the add-lesson box', () => {
+    component.showAddLesson('mod_a');
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('.lesson-add-form input')!;
+    type(input, 'New lesson');
+    enter(input);
+    enter(input);
+    const req = httpMock.expectOne(`${API}/modules/mod_a/lessons`);
+    req.flush(lesson('les_9', 'mod_a', 0));
+  });
 });
 
 describe('CourseMaterialComponent first load', () => {

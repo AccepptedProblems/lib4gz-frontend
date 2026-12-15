@@ -30,9 +30,15 @@
   <div class="error-container">
     <span class="material-icons error-icon">error_outline</span>
     <p class="text-body-large text-secondary">{{ errorMessage() }}</p>
-    <lib-button variant="primary" size="md" (buttonClick)="retry()">
-      Retry
-    </lib-button>
+    @if (courseGone()) {
+      <lib-button variant="primary" size="md" routerLink="/">
+        Back to dashboard
+      </lib-button>
+    } @else {
+      <lib-button variant="primary" size="md" (buttonClick)="retry()">
+        Retry
+      </lib-button>
+    }
   </div>
 }
 
@@ -90,6 +96,23 @@
 
       <!-- Course Material -->
       <div class="sidebar__material">
+        @if (isEnrolled() && !isContentLocked()) {
+          <div
+            class="lesson-item games-link"
+            [class.lesson-item--active]="gamesActive()"
+            [attr.aria-current]="gamesActive() ? 'true' : null"
+            role="link"
+            tabindex="0"
+            (click)="navigateToGames()"
+            (keydown.enter)="navigateToGames()"
+          >
+            <span class="material-icons lesson-check games-link__icon" aria-hidden="true">sports_esports</span>
+            <div class="lesson-info">
+              <span class="text-body-medium lesson-title">Games</span>
+            </div>
+          </div>
+        }
+
         <span class="text-title-medium text-primary sidebar__material-label">Course Material</span>
 
         @for (mwl of modulesWithLessons(); track mwl.module.id; let i = $index) {
@@ -185,23 +208,6 @@
 
         @if (modulesWithLessons().length === 0) {
           <p class="text-body-medium text-secondary sidebar-empty">No modules available</p>
-        }
-
-        @if (isEnrolled() && !isContentLocked()) {
-          <div
-            class="lesson-item games-link"
-            [class.lesson-item--active]="gamesActive()"
-            [attr.aria-current]="gamesActive() ? 'true' : null"
-            role="link"
-            tabindex="0"
-            (click)="navigateToGames()"
-            (keydown.enter)="navigateToGames()"
-          >
-            <span class="material-icons lesson-check games-link__icon" aria-hidden="true">sports_esports</span>
-            <div class="lesson-info">
-              <span class="text-body-medium lesson-title">Games</span>
-            </div>
-          </div>
         }
       </div>
     </aside>

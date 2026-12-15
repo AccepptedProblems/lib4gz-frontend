@@ -1,10 +1,15 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Route, Router, Routes, provideRouter, withRouterConfig } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { ExerciseEditorComponent } from './exercise-editor.component';
 import { ExerciseType } from '../../../shared/models';
 import { ToastService } from '../../../shared/components/toast/toast.component';
+import { routes } from '../../../app.routes';
+import { routerOptions } from '../../../app.config';
 
 const MC_PASTE = `Here you go:
 1. Capital of France?
@@ -133,5 +138,399 @@ describe('ExerciseEditorComponent Fast Create', () => {
     expect(component.defaultOptions()[1].isCorrect).toBeTrue();
     component.setDefaultCorrectOption(1);
     expect(component.defaultOptions().some(o => o.isCorrect)).toBeFalse();
+  });
+});
+
+@Component({ template: '' })
+class StubComponent {}
+
+/** One of the app's two exercise editor routes, with its own guard, rendering the editor directly instead of lazy-loading it. */
+function editorRoute(path: string): Route {
+  const manage = routes.find(r => r.path === 'course/:id/manage')!;
+  const { loadComponent, ...rest } = manage.children!.find(r => r.path === path)!;
+  return { ...rest, component: ExerciseEditorComponent };
+}
+
+const NEW_URL = '/course/c1/manage/exercise/new?lessonId=l1';
+const EDIT_URL = '/course/c1/manage/exercise/e1/edit';
+const LESSON_URL = '/course/c1/manage/material/lesson/l1';
+
+describe('ExerciseEditorComponent leaving', () => {
+  let harness: RouterTestingHarness;
+  let router: Router;
+  let location: Location;
+  let httpMock: HttpTestingController;
+
+  beforeEach(async () => {
+    const testRoutes: Routes = [
+      { path: '', pathMatch: 'full', component: StubComponent },
+      {
+        path: 'course/:id/manage',
+        children: [
+          editorRoute('exercise/new'),
+          editorRoute('exercise/:exerciseId/edit'),
+          { path: 'material', component: StubComponent },
+          { path: 'material/lesson/:lessonId', component: StubComponent },
+        ],
+      },
+      { path: 'elsewhere', component: StubComponent },
+    ];
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(testRoutes, withRouterConfig(routerOptions)),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    harness = await RouterTestingHarness.create();
+    router = TestBed.inject(Router);
+    location = TestBed.inject(Location);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  /** Lets waiting promises and zero-delay timers run, then renders. */
+  async function settle(): Promise<void> {
+    await new Promise(r => setTimeout(r));
+    harness.detectChanges();
+  }
+
+  /** Opens the create editor for lesson l1. */
+  function openNew(): Promise<ExerciseEditorComponent> {
+    return harness.navigateByUrl(NEW_URL, ExerciseEditorComponent);
+  }
+
+  /** Opens the edit editor for exercise e1 and answers its two loads: the exercise and its one question. */
+  async function openEdit(): Promise<ExerciseEditorComponent> {
+    const editor = await harness.navigateByUrl(EDIT_URL, ExerciseEditorComponent);
+    httpMock.expectOne(r => r.method === 'GET' && r.url.endsWith('/v1/exercises/e1')).flush({
+      id: 'e1', lessonId: 'l1', title: 'Planets', type: ExerciseType.TEXT_ANSWER,
+      settings: {}, orderIndex: 0, createdAt: 0, updatedAt: 0,
+    });
+    httpMock.expectOne(r => r.method === 'GET' && r.url.endsWith('/v1/exercises/e1/questions')).flush([
+      { id: 'q1', content: 'Largest planet?', orderIndex: 0, meta: {} },
+    ]);
+    harness.detectChanges();
+    return editor;
+  }
+
+  /** The unsaved-changes dialog on screen, or null. */
+  function leaveDialog(): HTMLElement | null {
+    return document.querySelector('[role="dialog"][aria-label="Unsaved Changes"]');
+  }
+
+  /** Presses one of the open leave dialog's two buttons by its label. */
+  function press(label: 'Leave' | 'Stay'): void {
+    const button = Array.from(leaveDialog()!.querySelectorAll('button')).find(b => b.textContent?.trim() === label)!;
+    button.click();
+  }
+
+  /** Every unsaved-changes dialog on the page. */
+  function dialogCount(): number {
+    return document.querySelectorAll('[role="dialog"][aria-label="Unsaved Changes"]').length;
+  }
+
+  /** Clicks the breadcrumb link with this label, as a person would. */
+  function clickCrumb(label: string): void {
+    const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('lib-breadcrumb a'))
+      .find(a => a.textContent?.trim() === label)!;
+    link.click();
+  }
+
+  /** A navigation's answer, or 'waiting' while it still waits on the guard. */
+  async function outcome(nav: Promise<boolean>): Promise<boolean | 'waiting'> {
+    return Promise.race([nav, settle().then(() => 'waiting' as const)]);
+  }
+
+  it('asks on a link while dirty, keeps the address until answered, and Stay keeps the edits', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    clickCrumb('Course Management');
+    await settle();
+    expect(dialogCount()).toBe(1);
+    expect(router.url).toBe(NEW_URL);
+    expect(location.path()).toBe(NEW_URL);
+
+    press('Stay');
+    await settle();
+    expect(leaveDialog()).toBeNull();
+    expect(location.path()).toBe(NEW_URL);
+    expect(editor.exerciseTitle()).toBe('Draft');
+    expect(editor.isDirty()).toBeTrue();
+  });
+
+  it('Leave goes where the person was going, not to a fixed place', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    clickCrumb('Course Management');
+    await settle();
+    press('Leave');
+    await settle();
+    expect(location.path()).toBe('/course/c1/manage/material');
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('asks on the browser Back button; Stay puts the address back and keeps the edits', async () => {
+    router.setUpLocationChangeListener(); // the app's bootstrap does this; a test bed does not
+    await harness.navigateByUrl('/elsewhere');
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    location.back();
+    await settle();
+    expect(dialogCount()).toBe(1);
+    expect(router.url).toBe(NEW_URL);
+    press('Stay');
+    await settle();
+    expect(leaveDialog()).toBeNull();
+    expect(location.path()).toBe(NEW_URL);
+    expect(editor.exerciseTitle()).toBe('Draft');
+  });
+
+  it('asks on the browser Back button; Leave goes back', async () => {
+    router.setUpLocationChangeListener(); // the app's bootstrap does this; a test bed does not
+    await harness.navigateByUrl('/elsewhere');
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    location.back();
+    await settle();
+    expect(dialogCount()).toBe(1);
+    press('Leave');
+    await settle();
+    expect(location.path()).toBe('/elsewhere');
+  });
+
+  it('Back, Stay, Back again, Leave lands on the page before the editor, not one further', async () => {
+    router.setUpLocationChangeListener(); // the app's bootstrap does this; a test bed does not
+    await harness.navigateByUrl('/elsewhere');
+    await harness.navigateByUrl(LESSON_URL);
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    location.back();
+    await settle();
+    press('Stay');
+    await settle();
+    expect(location.path()).withContext('after Back and Stay').toBe(NEW_URL);
+
+    location.back();
+    await settle();
+    expect(dialogCount()).toBe(1);
+    press('Leave');
+    await settle();
+    expect(location.path()).withContext('after second Back and Leave').toBe(LESSON_URL);
+
+    location.forward();
+    await settle();
+    expect(location.path()).withContext('Forward returns to the editor').toBe(NEW_URL);
+  });
+
+  it('leaves with no question when nothing changed', async () => {
+    const editor = await openNew();
+    const guard = spyOn(editor, 'canLeave').and.callThrough();
+
+    expect(await outcome(router.navigateByUrl('/elsewhere'))).toBeTrue();
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(location.path()).toBe('/elsewhere');
+  });
+
+  it('leaves with no question while the exercise loads or after its load failed', async () => {
+    let editor = await harness.navigateByUrl(EDIT_URL, ExerciseEditorComponent);
+    expect(await outcome(router.navigateByUrl('/elsewhere'))).toBeTrue();
+    httpMock.match(() => true).forEach(r => expect(r.cancelled).toBeTrue());
+
+    editor = await harness.navigateByUrl(EDIT_URL, ExerciseEditorComponent);
+    httpMock.expectOne(r => r.url.endsWith('/v1/exercises/e1')).flush('', { status: 500, statusText: 'Server Error' });
+    httpMock.match(r => r.url.endsWith('/v1/exercises/e1/questions'));
+    harness.detectChanges();
+    expect(editor.screenState()).toBe('error');
+    expect(await outcome(router.navigateByUrl('/elsewhere'))).toBeTrue();
+  });
+
+  it('a save on the create path leaves with no question', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Planets');
+    editor.questions.set([{ id: null, content: 'Largest planet?', orderIndex: 0, meta: {}, isNew: true, isEditing: false }]);
+    const guard = spyOn(editor, 'canLeave').and.callThrough();
+
+    editor.saveExercise();
+    httpMock.expectOne(r => r.method === 'POST' && r.url.endsWith('/v1/lessons/l1/exercises')).flush({ id: 'e1' });
+    await settle();
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(leaveDialog()).toBeNull();
+    expect(location.path()).toBe(LESSON_URL);
+  });
+
+  it('a save on the edit path leaves with no question', async () => {
+    const editor = await openEdit();
+    editor.onTitleInput('Planets, again');
+    const guard = spyOn(editor, 'canLeave').and.callThrough();
+
+    editor.saveExercise();
+    httpMock.expectOne(r => r.method === 'PATCH' && r.url.endsWith('/v1/exercises/e1')).flush({ id: 'e1' });
+    await settle();
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(leaveDialog()).toBeNull();
+    expect(location.path()).toBe(LESSON_URL);
+  });
+
+  it('a failed save stays dirty and still asks', async () => {
+    const editor = await openEdit();
+    editor.onTitleInput('Planets, again');
+
+    editor.saveExercise();
+    httpMock.expectOne(r => r.method === 'PATCH').flush('', { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(editor.isDirty()).toBeTrue();
+    expect(location.path()).toBe(EDIT_URL);
+
+    const nav = router.navigateByUrl('/elsewhere');
+    expect(await outcome(nav)).toBe('waiting');
+    expect(dialogCount()).toBe(1);
+    press('Stay');
+    expect(await nav).toBeFalse();
+  });
+
+  it('a save that lands while the question is open closes it and leaves after the save', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Planets');
+    editor.questions.set([{ id: null, content: 'Largest planet?', orderIndex: 0, meta: {}, isNew: true, isEditing: false }]);
+    editor.saveExercise();
+
+    const nav = router.navigateByUrl('/elsewhere');
+    await settle();
+    expect(dialogCount()).toBe(1);
+
+    httpMock.expectOne(r => r.method === 'POST').flush({ id: 'e1' });
+    await settle();
+    expect(await nav).toBeFalse();
+    expect(leaveDialog()).toBeNull();
+    expect(location.path()).toBe(LESSON_URL);
+  });
+
+  it("the editor's Cancel while dirty asks exactly once", async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+    const guard = spyOn(editor, 'canLeave').and.callThrough();
+
+    const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>('.header-actions button'))
+      .find(b => b.textContent?.trim() === 'Cancel')!;
+    cancel.click();
+    await settle();
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(dialogCount()).toBe(1);
+
+    press('Leave');
+    await settle();
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(location.path()).toBe(LESSON_URL);
+  });
+
+  it("the editor's goBack while dirty asks exactly once; Stay keeps the page", async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+    const guard = spyOn(editor, 'canLeave').and.callThrough();
+
+    editor.goBack();
+    await settle();
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(dialogCount()).toBe(1);
+    press('Stay');
+    await settle();
+    expect(location.path()).toBe(NEW_URL);
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('a second ask while the dialog is open ends the first as Stay and keeps one dialog', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    const first = editor.canLeave();
+    const second = editor.canLeave();
+    expect(await first).toBeFalse();
+    harness.detectChanges();
+    expect(dialogCount()).toBe(1);
+    press('Leave');
+    expect(await second).toBeTrue();
+  });
+
+  it('a second navigation while the dialog is open: Leave goes to the newer one', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    const older = router.navigateByUrl('/elsewhere');
+    await settle();
+    const newer = router.navigateByUrl('/');
+    await settle();
+    expect(await older).toBeFalse();
+    expect(dialogCount()).toBe(1);
+    press('Leave');
+    expect(await newer).toBeTrue();
+    expect(location.path()).toBe('');
+  });
+
+  it('Escape and a backdrop click answer Stay, so a later navigation still works', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    let nav = router.navigateByUrl('/elsewhere');
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(await nav).toBeFalse();
+    await settle();
+    expect(leaveDialog()).toBeNull();
+
+    nav = router.navigateByUrl('/elsewhere');
+    await settle();
+    document.querySelector<HTMLElement>('.dialog-backdrop')!.click();
+    expect(await nav).toBeFalse();
+    await settle();
+    expect(leaveDialog()).toBeNull();
+
+    nav = router.navigateByUrl('/elsewhere');
+    await settle();
+    press('Leave');
+    expect(await nav).toBeTrue();
+  });
+
+  it('the question asked over the open Fast Create sheet keeps the sheet and its text on Stay', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+    editor.openFastCreate();
+    editor.onFastCreateInput('1. Largest planet?');
+    harness.detectChanges();
+
+    const nav = router.navigateByUrl('/elsewhere');
+    await settle();
+    expect(dialogCount()).toBe(1);
+    press('Stay');
+    expect(await nav).toBeFalse();
+    expect(editor.showFastCreate()).toBeTrue();
+    expect(editor.fastCreateText()).toBe('1. Largest planet?');
+  });
+
+  it('the page destroyed while the dialog is open answers Stay', async () => {
+    const editor = await openNew();
+    editor.onTitleInput('Draft');
+
+    const answer = editor.canLeave();
+    harness.fixture.destroy();
+    expect(await answer).toBeFalse();
+  });
+
+  it('keeps warning on closing the tab while dirty', async () => {
+    const editor = await openNew();
+    const clean = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    editor.onBeforeUnload(clean);
+    expect(clean.defaultPrevented).toBeFalse();
+
+    editor.onTitleInput('Draft');
+    const dirty = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    editor.onBeforeUnload(dirty);
+    expect(dirty.defaultPrevented).toBeTrue();
   });
 });

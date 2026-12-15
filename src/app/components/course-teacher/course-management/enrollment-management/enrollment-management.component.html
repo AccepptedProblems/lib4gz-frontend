@@ -67,7 +67,7 @@
       icon="group"
       [message]="(search().trim() || statusFilter() !== 'All')
         ? 'No enrollments match your search/filter criteria.'
-        : 'No students enrolled yet. Share your course to get started.'"
+        : 'No students yet. Share the join code shown under the course title.'"
     />
   } @else {
     @if (pageError()) {
@@ -77,9 +77,7 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th scope="col" class="col-index">#</th>
             <th scope="col">Name</th>
-            <th scope="col" class="col-email">Email</th>
             <th scope="col">Role</th>
             <th scope="col">Status</th>
             <th scope="col" class="col-date">Joined</th>
@@ -87,19 +85,20 @@
           </tr>
         </thead>
         <tbody>
-          @for (enrollment of enrollments(); track enrollment.id; let i = $index) {
+          @for (enrollment of enrollments(); track enrollment.id) {
             <tr>
-              <td class="col-index">{{ (pageNumber() - 1) * pageSize + i + 1 }}</td>
-              <td>{{ enrollment.user.name }}</td>
-              <td class="col-email">{{ enrollment.user.email }}</td>
+              <td>
+                {{ enrollment.user.name }}
+                <span class="text-body-small user-email">{{ enrollment.user.email }}</span>
+              </td>
               <td>
                 <lib-badge [variant]="getRoleBadgeVariant(enrollment.role)">
-                  {{ enrollment.role }}
+                  {{ getRoleLabel(enrollment.role) }}
                 </lib-badge>
               </td>
               <td>
-                <lib-badge [variant]="getStatusBadgeVariant(enrollment.status)" [ariaLabel]="enrollment.status">
-                  {{ enrollment.status }}
+                <lib-badge [variant]="getStatusBadgeVariant(enrollment.status)" [ariaLabel]="getStatusLabel(enrollment.status)">
+                  {{ getStatusLabel(enrollment.status) }}
                 </lib-badge>
               </td>
               <td class="col-date">
@@ -116,6 +115,7 @@
                       variant="primary"
                       size="sm"
                       [ariaLabel]="'Approve ' + enrollment.user.name"
+                      [isLoading]="sending().has(enrollment.id)"
                       (buttonClick)="approveEnrollment(enrollment)"
                     >
                       Approve
@@ -124,16 +124,28 @@
                       variant="destructive"
                       size="sm"
                       [ariaLabel]="'Reject ' + enrollment.user.name"
+                      [isLoading]="sending().has(enrollment.id)"
                       (buttonClick)="rejectEnrollment(enrollment)"
                     >
                       Reject
                     </lib-button>
                   } @else {
+                    @if (enrollment.status === EnrollmentStatus.REJECTED) {
+                      <lib-button
+                        variant="primary"
+                        size="sm"
+                        [ariaLabel]="'Approve ' + enrollment.user.name"
+                        [isLoading]="sending().has(enrollment.id)"
+                        (buttonClick)="approveEnrollment(enrollment)"
+                      >
+                        Approve
+                      </lib-button>
+                    }
                     <button
                       class="icon-btn"
                       (click)="confirmRoleChange(enrollment)"
                       [attr.aria-label]="'Change role for ' + enrollment.user.name"
-                      title="Toggle Role"
+                      title="Change role"
                     >
                       <span class="material-icons">swap_horiz</span>
                     </button>
@@ -191,7 +203,7 @@
 >
   @if (roleChangeEnrollment(); as enrollment) {
     <p>Change <strong>{{ enrollment.user.name }}</strong>'s role to
-      <lib-badge [variant]="getRoleBadgeVariant(roleChangeTarget())">{{ roleChangeTarget() }}</lib-badge>?
+      <lib-badge [variant]="getRoleBadgeVariant(roleChangeTarget())">{{ getRoleLabel(roleChangeTarget()) }}</lib-badge>?
     </p>
   }
 </lib-dialog>

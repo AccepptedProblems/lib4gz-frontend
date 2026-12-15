@@ -11,8 +11,9 @@ a course, and the resume card.
 - The Teaching tab is shown to everyone. Only "Create Course" is gated, by the platform
   role.
 - Typing in the code box only filters courses already joined, with no request. A lookup is
-  sent only on Enter when no joined course matches exactly, and any failure shows "Course
-  not found".
+  sent only on Enter when no joined course matches exactly. A 404 shows "No course has this
+  code. Check the digits and try again."; any other failure shows "Could not look up the
+  course. Check your connection and try again."
 - After applying to a course there is deliberately no navigation into it: the request may
   be pending.
 - The resume card takes the newer of the server's last-visited data and this device's

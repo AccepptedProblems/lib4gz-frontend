@@ -27,9 +27,9 @@ each game's in `../contracts/`.
   launcher in `karma.conf.js` that draws WebGL in software) runs them too.
 - `scripts/check-docs.sh` fails when a `CLAUDE.md` names a file that no longer exists, and
   lists folders whose code changed without their doc.
-- Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the auth and
+- Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the sign-in screen, the auth and
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
-  the profile screen, the course's Games page, the exercise attempt's save queue, the exercise editor's Fast Create sheet, the course material
+  the profile screen, the 404 page, the toast, the dashboard's join-code box and course visibility choice, the course's Games page, the lesson screen's landing on Exercises, the lesson's exercise card buttons, the exercise attempt's save queue, the exercise editor's Fast Create sheet and leave question, the course material
   screen's reorder and delete dialogs and its failed first load, the enrolment screen's paging and
   failed first load, the cursor pager, the enrollment service's paged read, the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
   the game host's calls, Tangerine Fisher's service, host calls, home, lobby, round and ranking screens (Phaser on the Canvas renderer), the race track geometry, the race engine, the mode 7 view and the
@@ -87,7 +87,7 @@ before changing that folder.
 
 Routes are in `src/app/app.routes.ts`. Design documents for work in this repository alone live
 in a plans folder at the root; a plan is deleted when its work is done and its lasting rules
-have moved to a module `CLAUDE.md`. `app/components/not-found/` is an unstyled stub.
+have moved to a module `CLAUDE.md`.
 
 ## Rules that cross folders
 
@@ -98,7 +98,9 @@ have moved to a module `CLAUDE.md`. `app/components/not-found/` is an unstyled s
   `app/shared/models/index.ts`, `app/shared/components/index.ts`.
 - The course id route param is `id`, not `courseId`. A child screen reads it from its own
   route, which works only because of `paramsInheritanceStrategy: 'always'` in
-  `src/app/app.config.ts`.
+  `src/app/app.config.ts`. Its `canceledNavigationResolution: 'computed'` makes a guard that
+  refuses a Back or Forward return the browser to the page it left; the default writes that page
+  over the history entry the browser had moved to.
 - A full-screen screen, with no sidebar and no navbar, needs two things: its route declared
   before the layout route, and a pattern in `hiddenRoutePatterns` in
   `src/app/app.component.ts` (or, for a fixed path, an entry in `hiddenRoutes` there).

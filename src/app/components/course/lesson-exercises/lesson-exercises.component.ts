@@ -68,8 +68,8 @@ export class LessonExercisesComponent {
   getActionLabel(status: SubmissionStatus | null | undefined): string {
     switch (status) {
       case SubmissionStatus.DRAFT: return 'Continue';
-      case SubmissionStatus.SUBMITTED:
-      case SubmissionStatus.APPROVED: return 'Review';
+      case SubmissionStatus.SUBMITTED: return 'Edit answers';
+      case SubmissionStatus.APPROVED: return 'View answers';
       case SubmissionStatus.NEEDS_REVISION: return 'Revise';
       default: return 'Start';
     }

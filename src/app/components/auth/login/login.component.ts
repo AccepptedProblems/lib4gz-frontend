@@ -48,7 +48,9 @@ export class LoginComponent {
       error: (err) => {
         this.isLoading.set(false);
         this.errorMessage.set(
-          apiErrorMessage(err, 'Invalid credentials. Please try again.')
+          !err.status || err.status >= 500
+            ? 'Could not reach the server. Check your connection and try again.'
+            : apiErrorMessage(err, 'Invalid credentials. Please try again.')
         );
       },
     });

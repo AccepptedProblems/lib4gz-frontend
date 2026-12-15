@@ -1,5 +1,3 @@
-@use '../../../../../assets/design-system/breakpoint' as bp;
-
 :host { display: block }
 
 .loading-container {
@@ -73,10 +71,9 @@
 
 .data-table tbody tr:hover { background: var(--neutral-color-1) }
 
-.col-index { width: 50px }
 .col-date { white-space: nowrap }
 .col-actions { width: 120px }
-.col-email {}
+.user-email { display: block; font-weight: var(--font-weight-regular, 400); color: var(--text-secondary-color); overflow-wrap: anywhere }
 
 .row-actions { display: flex; gap: var(--spacing-xs) }
 
@@ -124,10 +121,11 @@
   font-size: var(--font-size-xs);
   min-width: 44px;
   min-height: 44px;
+  color: var(--text-secondary-color);
 }
 
 .pagination-btn:disabled { opacity: .4; cursor: not-allowed }
-.pagination-btn:not(:disabled):hover { background: var(--neutral-color-1) }
+.pagination-btn:not(:disabled):hover { background: var(--neutral-color-1); transform: none }
 
 // ── Empty States ─────────────────────────────────────────────────
 .empty-state {
@@ -145,7 +143,3 @@
 // ── Misc ─────────────────────────────────────────────────────────
 .warning-text { color: var(--warning-color); margin-top: var(--spacing-xs) }
 
-// ── Responsive ───────────────────────────────────────────────────
-@media (max-width: bp.$mobile-large-breakpoint) {
-  .col-email { display: none }
-}

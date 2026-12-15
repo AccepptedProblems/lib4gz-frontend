@@ -55,6 +55,7 @@ export class CourseLayoutComponent implements OnInit {
   courseId = signal('');
   screenState = signal<ScreenState>('loading');
   errorMessage = signal('');
+  courseGone = signal(false);
 
   course = signal<CourseResponse | null>(null);
   modulesWithLessons = signal<ModuleWithLessons[]>([]);
@@ -281,6 +282,7 @@ export class CourseLayoutComponent implements OnInit {
   private loadSyllabus(courseId: string): void {
     this.screenState.set('loading');
     this.errorMessage.set('');
+    this.courseGone.set(false);
 
     this.courseService.getSyllabus(courseId).subscribe({
       next: ({ course, modules }) => {
@@ -299,7 +301,10 @@ export class CourseLayoutComponent implements OnInit {
         this.screenState.set('loaded');
       },
       error: err => {
-        this.errorMessage.set(apiErrorMessage(err, 'Failed to load course. Please try again.'));
+        this.courseGone.set(err?.status === 403 || err?.status === 404);
+        this.errorMessage.set(this.courseGone()
+          ? 'This course does not exist, or you do not have access to it.'
+          : apiErrorMessage(err, 'Failed to load course. Please try again.'));
         this.screenState.set('error');
       },
     });

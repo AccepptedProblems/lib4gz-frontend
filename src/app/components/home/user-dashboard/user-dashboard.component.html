@@ -78,7 +78,7 @@
           </button>
         }
         @if (searchError()) {
-          <span class="search-error-msg text-label-medium">{{ searchError() }}</span>
+          <span class="search-error-msg text-label-medium" role="alert">{{ searchError() }}</span>
         }
 
         <!-- Search Dropdown -->
@@ -208,11 +208,12 @@
     />
     <div class="form-field">
       <label class="form-label text-label-medium" for="visibility-select">Visibility</label>
-      <select id="visibility-select" class="form-select" formControlName="visibility">
+      <select id="visibility-select" class="form-select" formControlName="visibility" aria-describedby="visibility-hint">
         @for (opt of visibilityOptions; track opt) {
-          <option [value]="opt">{{ opt }}</option>
+          <option [value]="opt">{{ visibilityChoices[opt].label }}</option>
         }
       </select>
+      <span id="visibility-hint" class="form-label text-body-medium">{{ visibilityChoices[createForm.controls.visibility.value].hint }}</span>
     </div>
     @if (createError()) {
       <p class="create-error text-body-medium" role="alert">{{ createError() }}</p>

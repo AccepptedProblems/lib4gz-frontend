@@ -89,6 +89,10 @@ Editing them changes nothing on screen.
   A search or tag change returns to the first page. Approve, reject, a role change and a removal read the shown page again;
   approve, reject and a removal also read the course again with `pendingCount` for the Pending tag's number. An emptied page
   that is not the first steps back one page. A failed Next or Previous undoes the move, keeps the rows and shows the error.
+  A rejected row has Approve before its two icon buttons. A reject's toast carries Undo, which sends the status back to
+  `PENDING` through `update` and never calls `approve` (that would enrol the student); an approve or a removal of the row
+  ends that Undo. Approve, reject and Undo hold the row's id in `sending`: its buttons show loading and a second click
+  returns at once. They are not cancelled when the screen closes.
 - The quiz list page has no Save: a create and a delete is one call behind `busy`, and the list changes after the
   server answers. It reads 20 quizzes a page, in the server's order, with Previous and Next and no total
   (`CursorPager`; no pager while everything fits on one page). A delete reads the shown page again, and a page left
@@ -180,9 +184,11 @@ Editing them changes nothing on screen.
 
 - The sidebar's pending-requests badge is the layout's own number from the course read (`pendingCount`), loaded once. It does not
   change when the enrollment screen approves or rejects.
-- The exercise editor's unsaved-changes warning covers the Cancel button and closing the tab.
-  Breadcrumb links and the browser's Back button leave silently. The game questions page has
-  none: nothing on it waits unsaved.
+- The exercise editor asks before every way out while its edits are not saved: the routes'
+  `canDeactivate` calls its `canLeave`, which opens the one unsaved-changes dialog. Its own Back
+  and Cancel only navigate and never ask themselves, or the question would come twice. A save
+  clears the dirty state before it navigates; a failed save stays dirty. Closing the tab warns
+  through `beforeunload`. The game questions page has none: nothing on it waits unsaved.
 - Switching an exercise from multiple choice to text wipes every option, after a
   confirmation.
 - The course edit form saves the title and description only.
@@ -206,8 +212,10 @@ top, every pasted line accounted for after an Add, a paste kept exactly when not
 asking on leaving and on closing the tab, Clear, the prompt copied and its example parsing clean, a failed add in the middle). The manage layout's covers the sidebar rows and the active one.
 The game questions spec covers the paste, its refusals and the four-option
 cap, the module picker, the drawer's Done, the delete, the 404 cases, the calls locked while one
-is out and the failed first load. The exercise editor's covers Fast Create alone: the paste, the
-hint, the prompt copy, the placeholder, saving with no correct answer, the radio toggle. Course
+is out and the failed first load. The exercise editor's covers Fast Create (the paste, the
+hint, the prompt copy, the placeholder, saving with no correct answer, the radio toggle) and the leave question (a link
+and the browser's Back waiting on it, Stay, Leave, Back after a Stay landing on the page before, leaving clean or after a save, a failed save still asking, Back and
+Cancel asking once, a second ask, the page closed while it asks). Course
 material's covers reorder (the request, a drop in place, the lock, the rollback, real pointer
 drags on the handle and the title, the arrow keys, an add during a save), the module and lesson
-delete dialogs and a failed first load. Enrolment's covers a failed first load and Retry, each tag's `status`, the Pending number and its hiding, Next and Previous with their cursors, the debounced search returning to page one, approve, reject and removal re-reading page and count, an emptied page stepping back, and a stale answer dropped. The manage layout's also covers the badge's number from the course read.
+delete dialogs and a failed first load. Enrolment's covers a failed first load and Retry, each tag's `status`, the Pending number and its hiding, Next and Previous with their cursors, the debounced search returning to page one, approve, reject and removal re-reading page and count, an emptied page stepping back, reject's Undo (one update, never approve; twice, after a tag change, after an approve, failing, after the screen closed), two clicks sending one request, a row free while another is sent, Approve on a rejected row, the server's sentence on a refused approve or reject, and a stale answer dropped. The manage layout's also covers the badge's number from the course read.

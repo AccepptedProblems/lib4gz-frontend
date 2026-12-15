@@ -1,5 +1,5 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -59,6 +59,7 @@ interface DeleteTarget {
   selector: 'app-course-material',
   imports: [
     FormsModule,
+    RouterLink,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
@@ -72,7 +73,6 @@ interface DeleteTarget {
 })
 export class CourseMaterialComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly courseService = inject(CourseService);
   private readonly moduleService = inject(ModuleService);
@@ -167,7 +167,7 @@ export class CourseMaterialComponent implements OnInit {
 
   submitAddModule(): void {
     const title = this.newModuleTitle().trim();
-    if (!title) return;
+    if (!title || this.addingModule()) return;
     this.addingModule.set(true);
     this.moduleService.create(this.courseId(), { title }).subscribe({
       next: newModule => {
@@ -199,7 +199,7 @@ export class CourseMaterialComponent implements OnInit {
 
   saveEditModule(moduleId: string): void {
     const title = this.editModuleTitle().trim();
-    if (!title) return;
+    if (!title || this.savingModule()) return;
     this.savingModule.set(true);
     this.moduleService.update(moduleId, { title }).subscribe({
       next: updated => {
@@ -227,7 +227,7 @@ export class CourseMaterialComponent implements OnInit {
 
   submitAddLesson(moduleId: string): void {
     const title = this.newLessonTitle().trim();
-    if (!title) return;
+    if (!title || this.addingLesson()) return;
     this.addingLesson.set(true);
     this.lessonService.create(moduleId, { title }).subscribe({
       next: newLesson => {
@@ -255,7 +255,7 @@ export class CourseMaterialComponent implements OnInit {
 
   saveEditLesson(lessonId: string, moduleId: string): void {
     const title = this.editLessonTitle().trim();
-    if (!title) return;
+    if (!title || this.savingLesson()) return;
     this.savingLesson.set(true);
     this.lessonService.update(lessonId, { title }).subscribe({
       next: updated => {
@@ -272,10 +272,6 @@ export class CourseMaterialComponent implements OnInit {
         this.toast.error(apiErrorMessage(err, 'Failed to update lesson'));
       },
     });
-  }
-
-  enterLessonDetail(lesson: LessonResponse): void {
-    this.router.navigate(['lesson', lesson.id], { relativeTo: this.route });
   }
 
   /**

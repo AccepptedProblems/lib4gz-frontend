@@ -14,6 +14,8 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
   emits `(buttonClick)`, and `type` defaults to `button`, so a form needs `type="submit"`.
 - Toasts: `<lib-toast />` is mounted once in `src/app/app.component.html`. A screen injects
   `ToastService` and never renders the component.
+  An error toast starts no timer and stays until dismissed; the other variants vanish after 4
+  seconds, 6 with an action.
 - `lib-dialog` is a confirm dialog with a fixed Cancel and Confirm footer; the parent owns
   `open`, `loading` and `confirmDisabled`. For custom content with a footer, use
   `lib-side-sheet`.
@@ -35,4 +37,4 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 
 ## Verify
 
-Only `otp-input` has a spec.
+Only `otp-input` and `toast` have specs.

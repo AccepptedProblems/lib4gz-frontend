@@ -47,6 +47,7 @@ export class ManageLayoutComponent implements OnInit {
   courseId = signal('');
   screenState = signal<ScreenState>('loading');
   errorMessage = signal('');
+  courseGone = signal(false);
 
   course = signal<CourseResponse | null>(null);
 
@@ -152,6 +153,14 @@ export class ManageLayoutComponent implements OnInit {
     });
   }
 
+  copyJoinCode(code: string): void {
+    const write = navigator.clipboard?.writeText(code) ?? Promise.reject();
+    write.then(
+      () => this.toast.success('Join code copied'),
+      () => this.toast.error('Could not copy. Your browser blocked clipboard access.'),
+    );
+  }
+
   navigateBackToCourse(): void {
     this.router.navigate(['/course', this.courseId()]);
   }
@@ -163,6 +172,7 @@ export class ManageLayoutComponent implements OnInit {
   private loadInitialData(courseId: string): void {
     this.screenState.set('loading');
     this.errorMessage.set('');
+    this.courseGone.set(false);
 
     this.courseService.get(courseId, 'pendingCount').subscribe({
       next: course => {
@@ -170,7 +180,10 @@ export class ManageLayoutComponent implements OnInit {
         this.screenState.set('loaded');
       },
       error: err => {
-        this.errorMessage.set(apiErrorMessage(err, 'Failed to load course data. Please try again.'));
+        this.courseGone.set(err?.status === 403 || err?.status === 404);
+        this.errorMessage.set(this.courseGone()
+          ? 'This course does not exist, or you do not have access to it.'
+          : apiErrorMessage(err, 'Failed to load course data. Please try again.'));
         this.screenState.set('error');
       },
     });
