@@ -1,7 +1,7 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin, Subject, of } from 'rxjs';
-import { catchError, debounceTime, switchMap } from 'rxjs/operators';
+import { EMPTY, Observable, concat, defer, forkJoin, Subject, of } from 'rxjs';
+import { catchError, concatMap, debounceTime, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService, CourseService, ExerciseService, LessonService, ProgressService, SubmissionService } from '../../../services';
 import { ToastService } from '../../../shared/components/toast/toast.component';
@@ -87,6 +87,11 @@ export class ExerciseAttemptComponent implements OnInit {
 
   // Auto-save subject
   private saveSubject = new Subject<string>();
+
+  // The one save queue: each job starts only when the one before it has finished. It is not
+  // stopped when the page is left, so a save already asked for still reaches the server.
+  private saveQueue = new Subject<Observable<unknown>>();
+  private destroyed = false;
 
   // Computed
   activeExercise = computed(() => this.exercises()[this.activeExerciseIndex()] ?? null);
@@ -180,12 +185,17 @@ export class ExerciseAttemptComponent implements OnInit {
       this.requestedExerciseIndex = exercise !== null ? Number(exercise) : null;
     });
 
+    // Every save runs here, one at a time, in the order it was asked for.
+    this.destroyRef.onDestroy(() => (this.destroyed = true));
+    this.saveQueue.pipe(
+      concatMap(job => job.pipe(catchError(() => EMPTY))),
+    ).subscribe();
+
     // Auto-save pipeline
     this.saveSubject.pipe(
       debounceTime(2000),
-      switchMap(exerciseId => this.saveDraft(exerciseId)),
       takeUntilDestroyed(this.destroyRef),
-    ).subscribe();
+    ).subscribe(exerciseId => this.saveQueue.next(this.saveDraft(exerciseId)));
 
     // Fast Fill Answer debounced parsing
     this.fastFillInput$.pipe(
@@ -198,12 +208,15 @@ export class ExerciseAttemptComponent implements OnInit {
 
   switchExerciseTab(index: number): void {
     if (index === this.activeExerciseIndex()) return;
-    // Save current exercise if dirty
-    if (this.isDirty()) {
-      const currentExercise = this.activeExercise();
-      if (currentExercise) {
-        this.saveDraft(currentExercise.id).subscribe();
-      }
+    // Save the exercise being left if the page is dirty now or when this save's turn comes.
+    // The reading taken now matters: a save of the next active exercise may clear the flag
+    // before this turn, while this exercise's edits are still unsent.
+    const currentExercise = this.activeExercise();
+    if (currentExercise) {
+      const dirtyAtSwitch = this.isDirty();
+      this.saveQueue.next(defer(() =>
+        dirtyAtSwitch || this.isDirty() ? this.saveDraft(currentExercise.id) : EMPTY,
+      ));
     }
     this.activeExerciseIndex.set(index);
   }
@@ -245,20 +258,16 @@ export class ExerciseAttemptComponent implements OnInit {
   }
 
   handleCancel(): void {
-    if (this.isDirty()) {
-      // Save draft first, then show dialog
-      const currentExercise = this.activeExercise();
-      if (currentExercise) {
-        this.saveDraft(currentExercise.id).subscribe({
-          complete: () => this.showCancelDialog.set(true),
-          error: () => this.showCancelDialog.set(true),
-        });
-      } else {
-        this.showCancelDialog.set(true);
+    const currentExercise = this.activeExercise();
+    // Decided after every earlier save has answered: dirty saves the draft first, then shows the dialog.
+    this.saveQueue.next(defer(() => {
+      if (!this.isDirty()) {
+        if (!this.destroyed) this.navigateBack();
+        return EMPTY;
       }
-    } else {
-      this.navigateBack();
-    }
+      const save = currentExercise ? this.saveDraft(currentExercise.id) : EMPTY;
+      return save.pipe(tap({ complete: () => this.showCancelDialog.set(true) }));
+    }));
   }
 
   confirmCancel(): void {
@@ -322,15 +331,11 @@ export class ExerciseAttemptComponent implements OnInit {
   }
 
   handleSubmit(): void {
-    if (this.isDirty()) {
-      // Save all drafts first
-      this.saveAllDrafts().subscribe({
-        next: () => this.showSubmitDialog.set(true),
-        error: () => this.showSubmitDialog.set(true),
-      });
-    } else {
-      this.showSubmitDialog.set(true);
-    }
+    // The dialog shows after every earlier save has answered; dirty saves all drafts first.
+    this.saveQueue.next(defer(() => {
+      const save = this.isDirty() ? this.saveAllDrafts() : EMPTY;
+      return save.pipe(tap({ complete: () => this.showSubmitDialog.set(true) }));
+    }));
   }
 
   confirmSubmit(): void {
@@ -467,45 +472,47 @@ export class ExerciseAttemptComponent implements OnInit {
     this.submissionIds.set(sIds);
   }
 
-  private saveDraft(exerciseId: string) {
-    const exerciseAnswers = this.answersMap().get(exerciseId);
-    const questions = this.questionsMap().get(exerciseId) ?? [];
+  /**
+   * One save of one exercise. Run it only through `saveQueue`: it reads the answers when it
+   * starts, not when it was asked for. Edits happen only in the active exercise, so a save of
+   * the active exercise carries every edit made to that exercise and clears the dirty flag as
+   * it starts; an edit typed while it is in flight sets the flag again. Edits to an exercise
+   * the student has left are carried by the tab switch's own save, queued whenever the flag
+   * was set at the switch. A failed save sets the flag again.
+   * An exercise with no answer at all is not saved, so no empty submission is created.
+   */
+  private saveDraft(exerciseId: string): Observable<unknown> {
+    return defer(() => {
+      const exerciseAnswers = this.answersMap().get(exerciseId);
+      if (!exerciseAnswers?.size) return EMPTY;
+      const questions = this.questionsMap().get(exerciseId) ?? [];
 
-    const answers: AnswerRequest[] = questions.map(q => ({
-      questionId: q.id,
-      answer: exerciseAnswers?.get(q.id) ?? null,
-    }));
+      const answers: AnswerRequest[] = questions.map(q => ({
+        questionId: q.id,
+        answer: exerciseAnswers?.get(q.id) ?? null,
+      }));
 
-    return this.submissionService.createOrUpdate(exerciseId, { answers }).pipe(
-      catchError(() => of(null)),
-      switchMap(result => {
-        if (result) {
+      if (exerciseId === this.activeExercise()?.id) {
+        this.isDirty.set(false);
+      }
+
+      return this.submissionService.createOrUpdate(exerciseId, { answers }).pipe(
+        tap(result => {
           const ids = new Map(this.submissionIds());
           ids.set(exerciseId, result.id);
           this.submissionIds.set(ids);
-          this.isDirty.set(false);
-        }
-        return of(result);
-      }),
-    );
+        }),
+        catchError(() => {
+          this.isDirty.set(true);
+          return EMPTY;
+        }),
+      );
+    });
   }
 
-  private saveAllDrafts() {
-    const exercises = this.exercises();
-    const calls: Record<string, ReturnType<typeof this.saveDraft>> = {};
-
-    exercises.forEach(ex => {
-      const exerciseAnswers = this.answersMap().get(ex.id);
-      if (exerciseAnswers && exerciseAnswers.size > 0) {
-        calls[ex.id] = this.saveDraft(ex.id);
-      }
-    });
-
-    if (Object.keys(calls).length === 0) {
-      return of({});
-    }
-
-    return forkJoin(calls);
+  /** Every exercise's save, one after another, each reading its answers when it starts. */
+  private saveAllDrafts(): Observable<unknown> {
+    return concat(...this.exercises().map(ex => this.saveDraft(ex.id)));
   }
 
   private parseAnswers(text: string): string[] {

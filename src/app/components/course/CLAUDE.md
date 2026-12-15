@@ -25,7 +25,21 @@ front page button that open it (a game itself lives under `app/games/`).
   completions are not recorded.
 - Celebrations fire only when something becomes complete during the session, never on load.
 - The attempt's autosave is one stream debounced by 2 seconds with one dirty flag for all
-  exercises. Switching tab must save the current exercise first.
+  exercises.
+- Every save of the attempt runs through its one queue (`saveQueue`, `concatMap`): the
+  autosave, a tab switch, Cancel and Submit. Never subscribe to `saveDraft` outside it. A
+  save reads the answers when it starts, not when it was asked for, and sends every answer
+  of its exercise.
+- The queue is not stopped when the page is left: a save in flight or queued still goes
+  out, and a queued Cancel does not navigate once the page is gone.
+- A save of the active exercise clears the dirty flag when it starts, a failed save sets it
+  again, and a save of any other exercise leaves it. An exercise with no answer is never
+  saved.
+- A tab switch, Cancel and Submit decide after every earlier save has answered. The tab
+  switch saves the exercise it leaves if the page was dirty at the switch or is dirty when
+  its turn comes. Cancel, if dirty, saves the current
+  exercise and then shows its dialog, and otherwise leaves. Submit, if dirty, saves every
+  exercise one after another, then shows its dialog.
 - Submit saves drafts first, then submits only the exercises that have a submission.
 - A lesson tab skips its request when the lesson payload says there is nothing to load
   (`hasSummary` false, `exerciseCount` 0).
@@ -55,5 +69,7 @@ front page button that open it (a game itself lives under `app/games/`).
 ## Verify
 
 `course-games/course-games.component.spec.ts`: one card per games-list entry, one named Tangerine Fisher, Play
-navigates. No other screen here has a spec: the sidebar row, the front page button and the
-old `race` address's redirect are checked by using them.
+navigates. `exercise-attempt/exercise-attempt.component.spec.ts`: the save queue only (one
+save at a time, answers typed during a save, the dirty flag, Submit and Cancel waiting,
+failed saves, saves after the page is left). No other screen here has a spec: the sidebar row, the front page button and
+the old `race` address's redirect are checked by using them.

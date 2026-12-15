@@ -29,7 +29,7 @@ each game's in `../contracts/`.
   lists folders whose code changed without their doc.
 - Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the auth and
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
-  the profile screen, the course's Games page, the exercise editor's Fast Create sheet, the course material
+  the profile screen, the course's Games page, the exercise attempt's save queue, the exercise editor's Fast Create sheet, the course material
   screen's reorder and delete dialogs and its failed first load, the enrolment screen's paging and
   failed first load, the cursor pager, the enrollment service's paged read, the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
   the game host's calls, Tangerine Fisher's service, host calls, home, lobby, round and ranking screens (Phaser on the Canvas renderer), the race track geometry, the race engine, the mode 7 view and the
