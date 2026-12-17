@@ -8,9 +8,12 @@ const INK = C.fish.ink;
 const WHITE = 0xffffff;
 const T = C.tag;
 
-export type HookMode = 'carrying' | 'locked' | 'right' | 'dimmed';
+export type HookMode = 'carrying' | 'aimed' | 'locked' | 'right' | 'dimmed';
 
-const METAL: Record<HookMode, number> = { carrying: 0xdfe7ee, locked: 0xffe0a8, right: 0xfff3a0, dimmed: 0x9fb0be };
+const METAL: Record<HookMode, number> = { carrying: 0xdfe7ee, aimed: 0xffc27a, locked: 0xffe0a8, right: 0xfff3a0, dimmed: 0x9fb0be };
+
+/** The tangerine of the player's own choice, aimed or locked. */
+const TANGERINE = 0xff8a1f;
 
 /** The bend's radius and the wire's width. */
 const BEND = 18;
@@ -32,8 +35,11 @@ export function drawHook(g: Graphics, mode: HookMode): Box {
       ink.segment({ x: cx + Math.cos(a) * 48, y: -10 + Math.sin(a) * 48 }, { x: cx + Math.cos(a) * 66, y: -10 + Math.sin(a) * 66 }, 5, 0xffd23f);
     }
   } else if (mode === 'locked') {
-    ink.circle(cx, -10, 44, 0xff8a1f, 0.3);
-    ink.ring(cx, -10, 44, 5, 0xff8a1f, 0.9);
+    ink.circle(cx, -10, 44, TANGERINE, 0.3);
+    ink.ring(cx, -10, 44, 5, TANGERINE, 0.9);
+  } else if (mode === 'aimed') {
+    // a bare ring, no halo fill: the choice is made, the fish has not bitten yet
+    ink.ring(cx, -10, 44, 4, TANGERINE, 0.85);
   }
   const tipY = -HOOK_EYE * 0.5;
   // from the eye down the shank, round the bend and up to the point
@@ -52,25 +58,29 @@ export function drawHook(g: Graphics, mode: HookMode): Box {
   return ink.box;
 }
 
-const FILL: Record<HookMode, number> = { carrying: 0xfff4dc, locked: 0xffe3b0, right: 0xc9f5d0, dimmed: 0xc4d0db };
-const EDGE: Record<HookMode, number> = { carrying: 0xf0cf91, locked: 0xff8a1f, right: 0x1fae4b, dimmed: 0x8fa3b5 };
+const FILL: Record<HookMode, number> = { carrying: 0xfff4dc, aimed: 0xfff4dc, locked: 0xffe3b0, right: 0xc9f5d0, dimmed: 0xc4d0db };
+const EDGE: Record<HookMode, number> = { carrying: 0xf0cf91, aimed: TANGERINE, locked: TANGERINE, right: 0x1fae4b, dimmed: 0x8fa3b5 };
 
 /**
  * An answer tag `w` by `h`, its body above its pointer tip (the origin, which stands over the
- * hook): cream for an answer carried, with a padlock for the player's own locked choice, green
- * with a check for the right answer, grey when dimmed.
+ * hook): cream for an answer carried, cream in a heavy tangerine outline for the player's own choice before the bite (aimed),
+ * with a padlock for the player's own locked choice, green
+ * with a check for the right answer, grey when dimmed. With `keyed` a disc on the top-left corner holds the key's number
+ * (the hook's own Text draws the digit over it).
  */
-export function drawTag(g: Graphics, w: number, h: number, mode: HookMode): Box {
+export function drawTag(g: Graphics, w: number, h: number, mode: HookMode, keyed = false): Box {
   const ink = new Ink(g);
   const top = -(h + T.pointer);
   const alpha = mode === 'dimmed' ? 0.8 : 1;
-  ink.poly([{ x: -9, y: -T.pointer - 2 }, { x: 9, y: -T.pointer - 2 }, { x: 0, y: 0 }], FILL[mode], alpha, 3.5);
-  ink.rrect(-w / 2, top, w, h, 14, FILL[mode], alpha, 3.5);
-  ink.frame(rrectPts(-w / 2 + 5, top + 5, w - 10, h - 10, 10), mode === 'carrying' ? 2.5 : mode === 'dimmed' ? 3 : 5, EDGE[mode], alpha);
+  // the aimed tag's own outline is tangerine, not ink, with a heavy tangerine band just inside it
+  const line = mode === 'aimed' ? TANGERINE : INK;
+  ink.poly([{ x: -9, y: -T.pointer - 2 }, { x: 9, y: -T.pointer - 2 }, { x: 0, y: 0 }], FILL[mode], alpha, 3.5, line);
+  ink.rrect(-w / 2, top, w, h, 14, FILL[mode], alpha, 3.5, line);
+  ink.frame(rrectPts(-w / 2 + 5, top + 5, w - 10, h - 10, 10), mode === 'carrying' ? 2.5 : mode === 'dimmed' ? 3 : mode === 'aimed' ? 9 : 5, EDGE[mode], alpha);
   if (mode === 'locked') {
     const x = w / 2 - 4;
     const y = top + 4;
-    ink.circle(x, y, 17, 0xff8a1f, 1, 3);
+    ink.circle(x, y, 17, TANGERINE, 1, 3);
     ink.rrect(x - 7, y - 1, 14, 10, 2.5, WHITE, 1, 0);
     ink.line(arcPts(x, y - 1, 4.5, 5.5, Math.PI, 2 * Math.PI, 8), 3, WHITE);
   } else if (mode === 'right') {
@@ -79,5 +89,6 @@ export function drawTag(g: Graphics, w: number, h: number, mode: HookMode): Box 
     ink.circle(x, y, 17, 0x1fae4b, 1, 3);
     ink.line([{ x: x - 8, y: y + 1 }, { x: x - 2, y: y + 7 }, { x: x + 9, y: y - 7 }], 4.5, WHITE);
   }
+  if (keyed) ink.circle(-w / 2, top, T.key.radius, T.key.fill, alpha, 3);
   return ink.box;
 }

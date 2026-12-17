@@ -30,6 +30,8 @@ export const LAYER = {
   ownOctopus: 52,
   /** The player's own fish's name. */
   ownLabel: 55,
+  /** A ring where a tap on open water was taken: over every fish and name, under every tag. */
+  ripple: 58,
   /** A hook's answer tag: above everything, even a fish three times normal size at its hook and that fish's name. */
   tag: 60,
 } as const;

@@ -67,6 +67,10 @@ describe('look/scenery', () => {
       expect(LAYER.ownOctopus).toBeGreaterThan(LAYER.own + depthOf(0));
       expect(LAYER.ownOctopus).toBeLessThan(LAYER.ownLabel);
       expect(LAYER.octopus).toBeLessThan(LAYER.own); // the plain octopus would sit under the own fish
+      // a tap's ring: over every fish and name, under every tag and every widget
+      expect(LAYER.ripple).toBeGreaterThan(LAYER.ownLabel);
+      expect(LAYER.ripple).toBeGreaterThan(LAYER.own + depthOf(0));
+      expect(LAYER.ripple).toBeLessThan(LAYER.tag);
     });
   });
 
@@ -597,6 +601,68 @@ describe('look/scenery', () => {
       [...seen, empty].forEach(s => s.hook.destroy());
     });
 
+    it('draws an aimed hook apart from a carried and a locked one: a tangerine outline, no padlock, no halo, and the same fit and box', () => {
+      const answers = ['Paris', 'Hà Nội là thủ đô của nước Cộng hòa xã hội chủ nghĩa Việt Nam', 'W'.repeat(200)];
+      for (const answer of answers) {
+        const carrying = make(answer, 'carrying');
+        const aimed = make(answer, 'aimed');
+        const locked = make(answer, 'locked');
+        const name = answer.slice(0, 8);
+        expect(signature(aimed.made[0])).withContext(name).not.toBe(signature(carrying.made[0]));
+        expect(signature(aimed.made[0])).withContext(name).not.toBe(signature(locked.made[0]));
+        expect(signature(aimed.made[1])).withContext(name).not.toBe(signature(carrying.made[1]));
+        expect(signature(aimed.made[1])).withContext(name).not.toBe(signature(locked.made[1]));
+        const tag = aimed.made[1];
+        // tangerine outline round the plate, and no padlock (white shapes) as the locked tag has
+        expect(tag.calls.some(c => c.colour === 0xff8a1f)).withContext(name).toBeTrue();
+        expect(tag.calls.filter(c => c.colour === 0xffffff).length).withContext(name).toBe(0);
+        expect(locked.made[1].calls.filter(c => c.colour === 0xffffff).length).withContext(name).toBeGreaterThan(0);
+        // the hook's ring has no filled halo
+        expect(aimed.made[0].calls.length).toBeLessThan(locked.made[0].calls.length);
+        expect(aimed.made[0].calls.length).toBeGreaterThan(carrying.made[0].calls.length);
+        // the fit and the tag's box are the carried ones, and the drawing stays within the carried drawing's box
+        expect([aimed.hook.lines, aimed.hook.fontPx, aimed.hook.tagBox]).withContext(name).toEqual([carrying.hook.lines, carrying.hook.fontPx, carrying.hook.tagBox]);
+        const a = boxOf(tag);
+        const c = boxOf(carrying.made[1]);
+        expect([a.left, a.right, a.top, a.bottom]).withContext(name).toEqual([c.left, c.right, c.top, c.bottom]);
+        // a change of mode alone makes no new answer Text
+        const first = aimed.hook.tag.list.find(o => o instanceof Phaser.GameObjects.Text);
+        aimed.hook.setState({ mode: 'locked' });
+        expect(aimed.hook.tag.list.find(o => o instanceof Phaser.GameObjects.Text)).toBe(first);
+        [carrying, aimed, locked].forEach(x => x.hook.destroy());
+      }
+    });
+
+    it('pops an aimed tag once over aimPopMs, and not at all with motion off, and again when aimed anew', () => {
+      const { hook } = make('Paris', 'carrying');
+      for (let t = 0; t < 600; t += 40) { hook.tick(t, true); expect(hook.tag.scaleX).toBe(1); }
+      hook.setState({ mode: 'aimed' });
+      hook.tick(1000, true);
+      expect(hook.tag.scaleX).toBe(1); // the first tick starts the pop
+      hook.tick(1000 + C.round.aimPopMs / 2, true);
+      expect(hook.tag.scaleX).toBeCloseTo(1 + C.round.aimPop, 6);
+      hook.tick(1000 + C.round.aimPopMs * 1.5, true);
+      expect(hook.tag.scaleX).toBe(1);
+      hook.tick(5000, true);
+      expect(hook.tag.scaleX).toBe(1);
+      expect(hook.object.scaleX).toBe(1);
+      // bitten: no pop; aimed anew: pops again
+      hook.setState({ mode: 'locked' });
+      hook.tick(6000, true);
+      hook.tick(6000 + C.round.aimPopMs / 2, true);
+      expect(hook.tag.scaleX).toBe(1);
+      hook.setState({ mode: 'aimed' });
+      hook.tick(7000, true);
+      hook.tick(7000 + C.round.aimPopMs / 2, true);
+      expect(hook.tag.scaleX).toBeGreaterThan(1);
+      // reduced motion: only the look changes
+      hook.setState({ mode: 'carrying' });
+      hook.tick(8000, false);
+      hook.setState({ mode: 'aimed' });
+      for (const t of [9000, 9000 + C.round.aimPopMs / 2, 9100]) { hook.tick(t, false); expect(hook.tag.scaleX).toBe(1); }
+      hook.destroy();
+    });
+
     it('keeps a tag readable beside a fish three times normal size at the hook: the tag layer is above it and its name', () => {
       const fish = createFish(scene, 'clown');
       fish.setState({ name: 'Lan', streak: 10 });
@@ -654,6 +720,68 @@ describe('look/scenery', () => {
       expect(hook.tag.list.filter(o => o instanceof Phaser.GameObjects.Text).length).toBe(1);
       expect(first.scene).toBeFalsy(); // the old one is destroyed
       hook.destroy();
+    });
+
+    describe('the key\'s number on a tag', () => {
+      const textsOf = (hook: Hook): Phaser.GameObjects.Text[] => hook.tag.list.filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text);
+      it('sits on the plate\'s top-left corner, hangs past the tag\'s box (the plate alone) and clears the answer\'s text box, at every hook and at the extreme answers', () => {
+        const answers = ['A', 'W'.repeat(200), 'ỰẰẪỆỒỮ'.repeat(34).slice(0, 200), emoji, '﷽'.repeat(200), sixty, two, noSpaces];
+        for (const answer of answers) {
+          for (let i = 0; i < 4; i++) {
+            const name = `${answer.slice(0, 8)}@${i}`;
+            const { hook, made } = make(answer, 'carrying', HOOKS[i]);
+            const plain = { ...hook.tagBox! };
+            const bare = signature(made[1]);
+            hook.setState({ key: i + 1 });
+            const box = hook.tagBox!;
+            const [answerText, keyText] = textsOf(hook);
+            expect(keyText.text).withContext(name).toBe(String(i + 1));
+            // the box is the plate alone: the number never changes it
+            expect(box).withContext(name).toEqual(plain);
+            const k = keyText.getBounds();
+            // the disc's centre is the plate's corner; its edge never reaches the answer's text box
+            const cx = plain.left;
+            const cy = plain.top;
+            expect([k.centerX, k.centerY].map(Math.round)).withContext(name).toEqual([Math.round(cx), Math.round(cy)]);
+            const a = answerText.getBounds();
+            const gap = Math.hypot(Math.max(a.left - cx, 0, cx - a.right), Math.max(a.top - cy, 0, cy - a.bottom));
+            expect(gap).withContext(name).toBeGreaterThan(T.key.radius + 1.5);
+            expect(signature(made[1])).withContext(name).not.toBe(bare); // the disc is drawn
+            hook.destroy();
+          }
+        }
+      });
+
+      it('changes with the key alone: no new answer Text, one Text more while a number shows, the plate as it was with none', () => {
+        const { hook, made } = make('Paris', 'carrying', HOOKS[1]);
+        const first = textsOf(hook)[0];
+        const plain = { ...hook.tagBox! };
+        const bare = signature(made[1]);
+        expect(textsOf(hook).length).toBe(1);
+        for (const key of [1, 3, 2, null, 4] as (number | null)[]) {
+          hook.setState({ key });
+          expect(textsOf(hook)[0]).withContext(`${key}`).toBe(first);
+          expect(textsOf(hook).length).withContext(`${key}`).toBe(key === null ? 1 : 2);
+          if (key !== null) expect(textsOf(hook)[1].text).toBe(String(key));
+        }
+        hook.setState({ key: null });
+        expect(hook.tagBox).toEqual(plain);
+        expect(signature(made[1])).toBe(bare);
+        // a new answer under a key keeps the answer's Text first and the number's second
+        hook.setState({ key: 2 });
+        hook.setState({ answer: 'Rome' });
+        expect(textsOf(hook).map(t => t.text)).toEqual(['Rome', '2']);
+        // a mode change restyles and keeps the number
+        hook.setState({ mode: 'locked' });
+        expect(textsOf(hook).map(t => t.text)).toEqual(['Rome', '2']);
+        // an empty hook has no tag and so no number; the number comes back with the answer
+        hook.setState({ answer: '' });
+        expect(textsOf(hook)).toEqual([]);
+        expect(hook.tagBox).toBeNull();
+        hook.setState({ answer: 'Back' });
+        expect(textsOf(hook).map(t => t.text)).toEqual(['Back', '2']);
+        hook.destroy();
+      });
     });
 
     it('moves the hook, its tag and the tag\'s box together', () => {

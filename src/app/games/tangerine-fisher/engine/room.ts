@@ -1,4 +1,4 @@
-import { Swim, slotPoint } from './swim';
+import { Swim } from './swim';
 import {
   BreakMsg, ClockMsg, CountMsg, Phase, Point, QuestionMsg, RankRow, RevealMsg, RosterEntry, Sea, ServerMessage, SwimMsg, TapTarget, spotUsed,
   tapShape,
@@ -20,8 +20,10 @@ export type Status =
   | { kind: 'connecting' }
   /** The first socket of the visit has not opened yet: the live server is waking. */
   | { kind: 'waking' }
-  /** A socket is open and `auth` sent; no `joined` yet. */
+  /** A socket is open and `auth` sent; no `joined` yet. Also from `enter` until `joined`. */
   | { kind: 'signing-in' }
+  /** The server sent `choose`: a newcomer of a running game picks a fish, then `enter`. `look` is the server's, unchecked. */
+  | { kind: 'choosing'; look: string }
   | { kind: 'in-room' }
   /** Waiting before reconnect `attempt`, or checking the room after a 4003. */
   | { kind: 'reconnecting'; attempt: number }
@@ -29,6 +31,12 @@ export type Status =
   | { kind: 'over'; why: OverWhy; reason: string | null };
 
 export interface Score { points: number; streak: number; place: number | null }
+
+/** What one reveal changed: `place` before it and `gained` by it, by player id. */
+export interface ScoreChange {
+  place: Readonly<Record<string, number | null>>;
+  gained: Readonly<Record<string, number>>;
+}
 
 export interface Player extends RosterEntry, Score {}
 
@@ -64,10 +72,21 @@ export interface RoomState {
   /** The net's clock: `deadline` is the server time it ends, `safe` that more than half are right. */
   clock: Omit<ClockMsg, 't'> | null;
   reveal: RevealMsg | null;
-  /** The break while the phase is `break`, else null: when it ends, and the rainbow and the slime the next question carries. */
+  /**
+   * What the last `reveal` changed, set by it before it writes the new scores: every player's place just before it
+   * (null when none, and for everyone while nobody had points) and the points it won them. Null before any reveal of this join: `joined` clears it, so a person
+   * who arrives mid-break sees no movement.
+   */
+  change: ScoreChange | null;
+  /** The break while the phase is `break`, else null: when it ends, the rainbow and the slime the next question carries, and `first` for the start countdown. */
   break: Omit<BreakMsg, 't'> | null;
   /** A pause or a wait in effect; `until` is null while no end is known. */
   pause: { until: number | null } | null;
+  /**
+   * The `n` of the question held when the snapshot of `joined` said I am not one of its members (`member: false`): I
+   * may not answer it. Dropped by the next `question`; null otherwise.
+   */
+  notMember: number | null;
   ended: { early: boolean; ranking: readonly RankRow[] } | null;
   /**
    * The last refusal, for a toast; `seq` grows with each one. `of` is what the connection matched it to (the oldest
@@ -88,7 +107,7 @@ export function initialRoom(): RoomState {
   return {
     status: { kind: 'idle' }, me: null, host: null, hostPlays: false, watching: false, sea: null, looks: [],
     players: [], scores: {}, phase: null, question: null, swims: {}, myTap: null, answered: false, lockedHook: null,
-    count: null, clock: null, reveal: null, break: null, pause: null, ended: null, refusal: null,
+    count: null, clock: null, reveal: null, change: null, break: null, pause: null, notMember: null, ended: null, refusal: null,
   };
 }
 
@@ -105,6 +124,8 @@ export function reduce(s: RoomState, event: RoomEvent, now: number): RoomState {
     case 'joined':
       return joined(s, event);
     case 'pong':
+    case 'choose':
+      // `choose` is the connection's: it sets the status.
       return s;
   }
   if (s.status.kind !== 'in-room' || s.me === null) return s;
@@ -131,10 +152,12 @@ export function reduce(s: RoomState, event: RoomEvent, now: number): RoomState {
       if (s.question !== null && event.n < s.question.n) return s;
       const scores = { ...s.scores };
       for (const p of event.players) scores[p.id] = { points: p.points, streak: p.streak, place: p.place };
-      return withPlayers({ ...s, phase: 'reveal', reveal: event, scores }, null);
+      // A copy of the reveal held (a snapshot followed by the same live message) changes nothing about what it changed.
+      const change = s.reveal?.n === event.n ? s.change : changeOf(s, event);
+      return withPlayers({ ...s, phase: 'reveal', reveal: event, scores, change }, null);
     }
     case 'break':
-      return breakOf(s, event, now);
+      return breakOf(s, event);
     case 'paused':
       return { ...s, phase: 'paused', pause: { until: event.until }, break: null };
     case 'resumed':
@@ -146,6 +169,27 @@ export function reduce(s: RoomState, event: RoomEvent, now: number): RoomState {
       return withPlayers({ ...s, phase: 'ended', pause: null, break: null, ended: { early: event.early, ranking: event.ranking }, scores }, null);
     }
   }
+}
+
+/**
+ * Each player's place before `m` (the roster's and the reveal's) and the points it won them. A place before the first
+ * points means nothing (the snapshot places the players in the order they joined): while every score held was 0, every
+ * `place` is null and only the gains are kept.
+ */
+function changeOf(s: RoomState, m: RevealMsg): ScoreChange {
+  const scored = Object.values(s.scores).some(sc => sc.points > 0);
+  const before = (id: string): number | null => (scored ? s.scores[id]?.place ?? null : null);
+  const place: Record<string, number | null> = {};
+  const gained: Record<string, number> = {};
+  for (const p of s.players) {
+    place[p.id] = before(p.id);
+    gained[p.id] = 0;
+  }
+  for (const r of m.players) {
+    place[r.id] = before(r.id);
+    gained[r.id] = r.gained;
+  }
+  return { place, gained };
 }
 
 /** A `joined` replaces the room wholesale, at any phase. The roster follows it at once. */
@@ -171,12 +215,14 @@ function joined(s: RoomState, m: Extract<ServerMessage, { t: 'joined' }>): RoomS
     reveal: snap.reveal,
     break: snap.phase === 'break' && snap.break ? breakPart(snap.break) : null,
     pause: snap.phase === 'paused' ? { until: snap.until } : null,
+    notMember: snap.question !== null && snap.question.member === false ? snap.question.n : null,
     answered: snap.answered,
     // Kept, so a toast already shown is not shown again.
     refusal: s.refusal,
   };
+  // The snapshot's swims as they are: inside a hook question the server gives a player the others as they stood at its open.
   const swims: Record<string, Swim> = {};
-  for (const w of snap.swims) if (!hidden(base, w.player)) swims[w.player] = swimOf(w);
+  for (const w of snap.swims) swims[w.player] = swimOf(w);
   const mine = swims[m.you];
   const lockedHook = snap.answered && snap.question?.kind === 'choice' && mine ? hookAt(m.sea.hooks, mine.to) : null;
   return { ...base, swims, lockedHook };
@@ -184,41 +230,30 @@ function joined(s: RoomState, m: Extract<ServerMessage, { t: 'joined' }>): RoomS
 
 /**
  * A new question ends the reveal and every trace of the last question. A `question` no newer than the one held
- * is a copy of one already taken (a snapshot followed by the same live message) and changes nothing. A hook
- * question puts every fish I may see back on its slot; a player sees only their own fish until it ends.
+ * is a copy of one already taken (a snapshot followed by the same live message) and changes nothing. No fish is moved:
+ * the swims held stay, and the server's `swim` after a hook question's open re-sends them; a player sees only their own
+ * fish move until it ends.
  */
 function question(s: RoomState, m: QuestionMsg, now: number): RoomState {
   if (s.question !== null && m.n <= s.question.n) return s;
   const next: RoomState = {
     ...s, question: m, phase: now < m.opensAt ? 'lead-in' : 'question', reveal: null, count: null, clock: null,
-    answered: false, lockedHook: null, myTap: null, pause: null, break: null,
+    answered: false, lockedHook: null, myTap: null, pause: null, break: null, notMember: null,
   };
-  if (m.kind !== 'choice') return next;
-  const swims: Record<string, Swim> = {};
-  for (const p of s.players) {
-    if (hidden(next, p.id)) continue;
-    const at = slotPoint(p.slot);
-    swims[p.id] = { from: at, to: at, at: now };
-  }
-  return { ...next, swims };
+  return next;
 }
 
 /**
- * A break: open sea with every fish seen, each put back on its slot as it starts. A copy of the break held (a snapshot
- * followed by the same live message) changes nothing, so a swim made since stays.
+ * A break: open sea with every fish seen, none moved by it: the swims held stay and the `swim` messages after it say
+ * where each fish stands. A copy of the break held (a snapshot followed by the same live message) changes nothing.
  */
-function breakOf(s: RoomState, m: BreakMsg, now: number): RoomState {
+function breakOf(s: RoomState, m: BreakMsg): RoomState {
   if (s.phase === 'break' && s.break?.until === m.until) return s;
-  const swims: Record<string, Swim> = {};
-  for (const p of s.players) {
-    const at = slotPoint(p.slot);
-    swims[p.id] = { from: at, to: at, at: now };
-  }
-  return { ...s, phase: 'break', break: breakPart(m), swims, myTap: null, pause: null };
+  return { ...s, phase: 'break', break: breakPart(m), myTap: null, pause: null };
 }
 
 function breakPart(m: BreakMsg): Omit<BreakMsg, 't'> {
-  return { until: m.until, rainbow: m.rainbow, slimed: m.slimed };
+  return m.first === true ? { until: m.until, rainbow: m.rainbow, slimed: m.slimed, first: true } : { until: m.until, rainbow: m.rainbow, slimed: m.slimed };
 }
 
 /** While a hook question is open, lead-in included, a player may see no fish but their own. */
@@ -244,7 +279,7 @@ export function phaseAt(s: RoomState, now: number): Phase | null {
  * the sea's hooks). A point in the lobby, a break, a lead-in and an open question of either kind; a hook only in an
  * open hook question, and only at a spot it uses (the server drops the rest). A hook question is open from its
  * clock's start until its time is up or my answer is locked, for a point too: a fish that bit stays on its hook.
- * Nothing in a reveal or a pause.
+ * Nothing in a reveal or a pause, and nothing in a hook question's clock that I am not a member of (`notMember`).
  */
 export function canTap(s: RoomState, now: number, target: TapTarget): boolean {
   if (s.status.kind !== 'in-room' || s.watching || s.me === null) return false;
@@ -256,6 +291,8 @@ export function canTap(s: RoomState, now: number, target: TapTarget): boolean {
   const q = s.question;
   if (q === null || phase !== 'question') return false;
   if (q.kind === 'fill') return !hook;
+  // Not a member of this hook question: the server drops every tap of mine while its clock runs, a point too.
+  if (s.notMember === q.n) return false;
   if ('hook' in shape && !spotUsed(q, shape.hook)) return false;
   return !s.answered && now >= q.opensAt && now < q.opensAt + q.clockMs;
 }

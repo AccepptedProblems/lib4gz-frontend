@@ -44,6 +44,11 @@ export interface QuestionMsg {
   opensAt: number;
   rainbow: string | null;
   slimed: string[];
+  /**
+   * In the snapshot of `joined` only: `false` when the reader is a player who is not a member of this question (joined
+   * after it opened, or was not connected then), absent otherwise. Not checked by the guard: only `false` counts.
+   */
+  member?: boolean;
 }
 
 export interface SwimMsg { t: 'swim'; player: string; from: Point; to: Point; at: number }
@@ -81,10 +86,11 @@ export interface RevealMsg {
 
 /**
  * The open sea between a reveal and the next question, sent to everyone when a reveal ends and another question
- * follows. Every fish is on its slot as it starts. `until` is when it ends; `rainbow` and `slimed` as the next question
- * will carry them. What came after a reveal before comes after it: `paused`, or the next `question`.
+ * follows, and once at the start of a game (`first`). No fish is moved by it: one `swim` per player follows, saying
+ * where each stands. `until` is when it ends; `rainbow` and `slimed` as the next question will carry them. What came
+ * after a reveal before comes after it: `paused`, or the next `question`.
  */
-export interface BreakMsg { t: 'break'; until: number; rainbow: string | null; slimed: string[] }
+export interface BreakMsg { t: 'break'; until: number; rainbow: string | null; slimed: string[]; first?: boolean }
 
 /** `until` is null while no end is known: the wait for a player, and the wait after a restart. */
 export interface PausedMsg { t: 'paused'; until: number | null }
@@ -96,6 +102,12 @@ export interface RankRow { id: string; name: string; look: string; points: numbe
 export interface EndedMsg { t: 'ended'; early: boolean; ranking: RankRow[] }
 
 export interface PongMsg { t: 'pong'; now: number }
+
+/**
+ * In place of `joined`, to a new person of a running game whose `auth` carried `choose: true`: pick a fish, then `enter`.
+ * `look` is their remembered fish id. Nothing but `pong` follows until `enter`.
+ */
+export interface ChooseMsg { t: 'choose'; look: string }
 
 export interface Standing { id: string; points: number; streak: number; place: number }
 
@@ -116,12 +128,18 @@ export interface Snapshot {
 
 export type ServerMessage =
   | JoinedMsg | RosterMsg | QuestionMsg | SwimMsg | LockedMsg | RefusedMsg | CountMsg | ClockMsg
-  | RevealMsg | BreakMsg | PausedMsg | ResumedMsg | EndedMsg | PongMsg;
+  | RevealMsg | BreakMsg | PausedMsg | ResumedMsg | EndedMsg | PongMsg | ChooseMsg;
 
 export type TapTarget = { x: number; y: number } | { hook: number };
 
 export type BrowserMessage =
-  | { t: 'auth'; token: string }
+  /**
+   * `choose`: this page can show the fish screen, so a newcomer of a running game is sent `choose` first. `check`: not a
+   * visit but the host's page, after its Close room, asking the course's room to read its row again (`checkRoom`).
+   */
+  | { t: 'auth'; token: string; choose?: boolean; check?: boolean }
+  /** The fish picked on the fish screen, after `choose`. */
+  | { t: 'enter'; look: string }
   | { t: 'look'; id: string }
   | { t: 'mode'; plays: boolean }
   | { t: 'start' } | { t: 'pause' } | { t: 'resume' } | { t: 'end' }
@@ -140,7 +158,12 @@ export const CLOSE = {
   serverError: 1011,
   tryLater: 1013,
   broken: 1006,
+  /** A check socket's close (`checkRoom`), once the room has read its row; no visit ever gets it. */
+  checked: 1000,
 } as const;
+
+/** The reason of a 4003 when the host closed the room (`LiveProtocol.HOST_CLOSED`); any other reason, or none, is not the host's. */
+export const HOST_CLOSED = 'The host closed the room.';
 
 /** The server's limits the browser keeps under (`LiveProtocol`, `application.fisher`). */
 export const SERVER = {
@@ -218,7 +241,7 @@ const reveal = obj({
   t: tIs('reveal'), n: int, right: v => hookIndex(v) || str(v), net: nullOr(oneOf('torn', 'pulled')),
   fastest: nullOr(str), players: arr(revealRow), nextAt: nullOr(int),
 });
-const brk = obj({ t: tIs('break'), until: int, rainbow: nullOr(str), slimed: arr(str) });
+const brk = obj({ t: tIs('break'), until: int, rainbow: nullOr(str), slimed: arr(str), first: v => v === undefined || bool(v) });
 const standing = obj({ id: str, points: int, streak: int, place: int });
 /** A snapshot in a break carries the break; any other may leave it out. */
 const snapshot: Check = v => obj({
@@ -244,6 +267,7 @@ const CHECKS: Record<ServerMessage['t'], Check> = {
   resumed: obj({ t: tIs('resumed') }),
   ended: obj({ t: tIs('ended'), early: bool, ranking: arr(obj({ id: str, name: str, look: str, points: int, place: int })) }),
   pong: obj({ t: tIs('pong'), now: int }),
+  choose: obj({ t: tIs('choose'), look: str }),
 };
 
 /**
@@ -291,8 +315,8 @@ const MAX_INT = 2 ** 31 - 1;
 /**
  * The text of `m` as one frame, or null when the server would close the connection for it (4008): the shape checks
  * of the backend's `LiveRooms.command`, a frame of at most `SERVER.maxFrameBytes` in UTF-8. Only the fields the
- * server reads go out. Stricter than the server in two places: a `look` id is never blank, and a tap never carries
- * both a hook and a point.
+ * server reads go out. Stricter than the server in two places: a `look` id (and an `enter`'s `look`) is never blank, and a
+ * tap never carries both a hook and a point.
  */
 export function frameOf(m: BrowserMessage): string | null {
   const f = m as unknown as Record<string, unknown>;
@@ -300,7 +324,14 @@ export function frameOf(m: BrowserMessage): string | null {
   switch (m.t) {
     case 'auth':
       if (typeof f['token'] !== 'string') return null;
+      if ((f['choose'] !== undefined && typeof f['choose'] !== 'boolean') || (f['check'] !== undefined && typeof f['check'] !== 'boolean')) return null;
       clean = { t: m.t, token: f['token'] };
+      if (f['choose'] !== undefined) clean['choose'] = f['choose'];
+      if (f['check'] !== undefined) clean['check'] = f['check'];
+      break;
+    case 'enter':
+      if (typeof f['look'] !== 'string' || f['look'] === '') return null;
+      clean = { t: m.t, look: f['look'] };
       break;
     case 'look':
       if (typeof f['id'] !== 'string' || f['id'] === '') return null;

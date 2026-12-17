@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { FisherRoom } from '../../shared/models';
 import { Bridge } from './bridge';
-import { LiveConnection } from './engine/connection';
+import { checkRoom, LiveConnection, TokenSource } from './engine/connection';
 import { NET } from './engine/numbers';
 import { RefusedOf } from './engine/room';
 import { After, SocketFactory } from './engine/socket';
@@ -125,6 +125,12 @@ export class Visits {
     const visit = this.visit;
     this.visit = null;
     visit?.close();
+  }
+
+  /** After the host's Close room on Home: asks the live room at `url` to read its row again (`checkRoom`). Not once disposed. */
+  check(url: string, token: TokenSource): void {
+    if (this.disposed) return;
+    checkRoom({ url, token, socket: this.deps.socket, after: this.deps.after });
   }
 
   /** The page or the game goes: closes the visit and opens no other. */

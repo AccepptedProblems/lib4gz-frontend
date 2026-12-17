@@ -311,7 +311,7 @@ function hookRow(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void
   put(sea.object);
   items.push(sea);
   const answers: { answer: string; mode: HookMode }[] = [
-    { answer: 'Paris', mode: 'carrying' },
+    { answer: 'Paris', mode: 'aimed' },
     { answer: LONG, mode: 'carrying' },
     { answer: 'Sông Mê Kông', mode: 'locked' },
     { answer: 'Hà Nội', mode: 'right' },

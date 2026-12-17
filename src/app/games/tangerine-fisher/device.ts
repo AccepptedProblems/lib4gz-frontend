@@ -9,6 +9,8 @@ export interface Device {
   portrait(): boolean;
   /** The person asked for less motion: drawings stand still, fade in place and never shake. Fish still swim. */
   reducedMotion(): boolean;
+  /** The device has a precise pointer (a mouse or a trackpad: the `(pointer: fine)` media query), so a tag shows its key's number; a phone shows none. Keys work either way. */
+  finePointer(): boolean;
   /** Loads the page again: the way out of a game stopped by an error (`scenes/guard.ts`). */
   reload(): void;
 }
@@ -17,7 +19,7 @@ export interface Device {
 export const DEVICE_KEY = 'fisherDevice';
 
 /** A device held sideways, motion on: what a game with no `Device` in its registry gets. */
-export const PLAIN_DEVICE: Device = { portrait: () => false, reducedMotion: () => false, reload: () => window.location.reload() };
+export const PLAIN_DEVICE: Device = { portrait: () => false, reducedMotion: () => false, finePointer: () => false, reload: () => window.location.reload() };
 
 /** The `Device` of a scene's game, or of the game itself: both hold the game's registry. */
 export function deviceOf(holder: { registry: Phaser.Data.DataManager }): Device {
@@ -32,4 +34,9 @@ export function motionOf(scene: Phaser.Scene): boolean {
 /** Whether the game is covered for being held upright: a scene takes no tap while it is. */
 export function upright(scene: Phaser.Scene): boolean {
   return deviceOf(scene).portrait();
+}
+
+/** Whether tags show their key's number: a precise pointer, read live. */
+export function finePointer(scene: Phaser.Scene): boolean {
+  return deviceOf(scene).finePointer();
 }

@@ -9,6 +9,8 @@ const K = UI.confirm;
 export interface Confirm {
   /** The dim, the panel, the texts and both buttons: every object, for specs. */
   readonly objects: readonly Phaser.GameObjects.GameObject[];
+  /** Ends the question and leaves its objects to the caller, which fades them out: no handler runs from now on. */
+  settle(): void;
   destroy(): void;
 }
 
@@ -28,7 +30,7 @@ export interface ConfirmOptions {
 /**
  * Dims the whole stage, takes every tap on it (nothing behind can be pressed), and asks: the acting button on the
  * right in tangerine, the safe one on the left in teal. One press of either calls its handler once, a frame later;
- * the caller destroys the box.
+ * the caller destroys the box, or settles it and fades it out.
  */
 export function confirmBox(scene: Phaser.Scene, o: ConfirmOptions): Confirm {
   const { w, h } = UI.stage;
@@ -54,6 +56,9 @@ export function confirmBox(scene: Phaser.Scene, o: ConfirmOptions): Confirm {
   for (const t of [text, minor, no, yes]) t?.setDepth(o.depth + 0.2);
   return {
     objects,
+    settle() {
+      done = true;
+    },
     destroy() {
       done = true;
       for (const obj of objects) obj.destroy();

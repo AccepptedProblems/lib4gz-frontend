@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { Bridge, FinishedList, GameData } from '../bridge';
+import { C } from '../constants';
 import { finishedGame, quiz, room } from '../testing/fakes';
 import { buttonsOf, headlessGame, iconButtonsOf, mouse, mouseMove, tap, texts, wheel } from '../testing/scene';
 import { SpecClock } from '../testing/spec-clock';
 import { SCENE } from './keys';
+import { Fades } from './fade';
 import { HomeScene } from './home';
 import { LobbyScene } from './lobby';
 
@@ -17,15 +19,18 @@ describe('tangerine fisher flow', () => {
   let game: Phaser.Game;
   let bridge: Bridge;
   let calls: ReturnType<typeof headlessGame>['calls'];
+  let sound: ReturnType<typeof headlessGame>['sound'];
   const clock = new SpecClock();
   const { until, play } = clock;
+  /** Lets what just left the screen finish its fade (`C.ui.fadeMs` of the scene's time) and go; the server's clock stands still. */
+  const faded = (): Promise<void> => play(C.ui.fadeMs);
 
   let destroyed = false;
 
   /** `before` sees the bridge before the first scene is created. */
   async function start(data: Partial<GameData>, before: (bridge: Bridge) => void = () => undefined): Promise<Phaser.Scene> {
     destroyed = false;
-    ({ game, bridge, calls } = headlessGame(data));
+    ({ game, bridge, calls, sound } = headlessGame(data));
     before(bridge);
     await clock.take(game);
     await until(() => game.scene.isActive(SCENE.home), 'Home');
@@ -36,6 +41,22 @@ describe('tangerine fisher flow', () => {
   afterEach(async () => {
     if (!destroyed) await clock.destroy(game);
     destroyed = false;
+  });
+
+  it('stops the tune when Home opens, the lobby starts it, and Back to Home stops it again', async () => {
+    const home = await start({ quizzes: [quiz(1, 3)] });
+    expect(sound.stops).toBe(1);
+    expect(sound.plays).toBe(0);
+    tap(buttonsOf(home, 'Open room')[0]);
+    await play(100);
+    calls.opens[0].resolve(room('usr_me'));
+    await until(() => game.scene.isActive(SCENE.lobby), 'the lobby');
+    expect(sound.plays).toBe(1);
+    expect(sound.stops).toBe(1);
+    tap(buttonsOf(game.scene.getScene(SCENE.lobby), 'Back')[0]);
+    await until(() => game.scene.isActive(SCENE.home), 'Home');
+    expect(sound.stops).toBe(2);
+    expect(sound.plays).toBe(1);
   });
 
   it('shows a teacher their quizzes and a page of finished games, and Open room reaches the lobby', async () => {
@@ -122,6 +143,7 @@ describe('tangerine fisher flow', () => {
     expect(texts(home)).toContain('Close the room for everyone?');
     tap(inBox(home, 'Keep it open'));
     await play(100);
+    await faded();
     expect(texts(home)).not.toContain('Close the room for everyone?');
     expect(calls.closes).toEqual([]);
     tap(buttonsOf(home, 'Close room')[0]);
@@ -129,6 +151,51 @@ describe('tangerine fisher flow', () => {
     tap(inBox(home, 'Close room'));
     await play(100);
     expect(calls.closes.map(c => c.roomId)).toEqual(['fgm_open']);
+  });
+
+  it('fades the notice out over Home drawn again within its fade: drawn over every live object of its depth until it goes, then destroyed once', async () => {
+    const home = await start({ quizzes: [quiz(1)], room: room('usr_me') });
+    const said = 'Only the host can close the room.';
+    tap(buttonsOf(home, 'Close room')[0]);
+    await play(50);
+    tap(inBox(home, 'Close room'));
+    await play(50);
+    calls.closes[0].reject(said);
+    await until(() => texts(home).includes(said), 'the refusal');
+    await faded();
+    const notice = home.children.list.find((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text && o.text === said)!;
+    expect(notice.alpha).toBe(1);
+    let destroyedTimes = 0;
+    notice.on(Phaser.GameObjects.Events.DESTROY, () => destroyedTimes++);
+    const fades = (home as unknown as { fades: Fades }).fades;
+    /** Nothing that stays is drawn after `o` at its depth: the display list as the renderer sorts it. */
+    const drawnOver = (o: Phaser.GameObjects.GameObject & { depth: number }): boolean => {
+      home.children.queueDepthSort();
+      home.children.depthSort();
+      const list = home.children.list as (Phaser.GameObjects.GameObject & { depth: number })[];
+      return list.slice(list.indexOf(o) + 1).every(x => x.depth > o.depth || fades.leaving(x));
+    };
+    // asked again, and Yes: the message is cleared and Home drawn again a tick later, so the notice starts to leave
+    tap(buttonsOf(home, 'Close room')[0]);
+    await play(50);
+    tap(inBox(home, 'Close room'));
+    await play(32);
+    expect(fades.leaving(notice)).toBeTrue();
+    // Home drawn again within the fade: a new backdrop at the notice's depth
+    bridge.set({ finished: [finishedGame(1)] });
+    expect(drawnOver(notice)).withContext('right after the redraw').toBeTrue();
+    for (let t = 32; t < C.ui.fadeMs - 32; t += 32) {
+      await play(32);
+      expect(notice.scene).withContext(`${t} ms`).toBeDefined();
+      expect(notice.alpha).toBeGreaterThan(0);
+      expect(notice.alpha).toBeLessThan(1);
+      expect(drawnOver(notice)).withContext(`${t} ms`).toBeTrue();
+      if (t === 64) bridge.set({ finished: [finishedGame(2)] });
+    }
+    await faded();
+    expect(notice.scene).toBeUndefined();
+    expect(destroyedTimes).toBe(1);
+    expect(texts(home)).not.toContain(said);
   });
 
   it('offers Close room to the host only', async () => {
@@ -152,6 +219,49 @@ describe('tangerine fisher flow', () => {
     tap(join[0]);
     await until(() => game.scene.isActive(SCENE.lobby), 'the lobby');
     expect((game.scene.getScene(SCENE.lobby) as LobbyScene).room?.hostId).toBe('usr_teacher');
+  });
+
+  it('dips a held Join and puts it back when the press is released elsewhere or leaves it; a plain press still joins', async () => {
+    const home = await start({ teaches: false, room: room('usr_teacher', 'LOBBY') });
+    await play(8);
+    const join = buttonsOf(home, 'Join')[0];
+    const text = join.list.find((c): c is Phaser.GameObjects.Text => c instanceof Phaser.GameObjects.Text)!;
+    const hit = { ...join.input!.hitArea };
+    const size = [join.width, join.height];
+    const dip = C.ui.button.press.dip;
+    expect(text.y).toBe(0);
+    mouse(game, 'down', join.x, join.y);
+    expect(text.y).toBe(dip);
+    mouse(game, 'up', 5, 5);
+    expect(text.y).withContext('released elsewhere').toBe(0);
+    mouse(game, 'down', join.x, join.y);
+    expect(text.y).toBe(dip);
+    mouseMove(game, 5, 5, true);
+    expect(text.y).withContext('the pointer left').toBe(0);
+    mouse(game, 'up', 5, 5);
+    await play(8);
+    expect(game.scene.isActive(SCENE.lobby)).toBeFalse();
+    expect([join.width, join.height, { ...join.input!.hitArea }]).toEqual([...size, hit]);
+    mouse(game, 'down', join.x, join.y);
+    mouse(game, 'up', join.x, join.y);
+    await until(() => game.scene.isActive(SCENE.lobby), 'the lobby');
+  });
+
+  it('fires a Join pressed by one pointer on that pointer\'s release over it, whatever another pointer did meanwhile, and leaves no look stuck (the look is paint only)', async () => {
+    const home = await start({ teaches: false, room: room('usr_teacher', 'LOBBY') });
+    await play(8);
+    const join = buttonsOf(home, 'Join')[0];
+    const text = join.list.find((c): c is Phaser.GameObjects.Text => c instanceof Phaser.GameObjects.Text)!;
+    const dip = C.ui.button.press.dip;
+    const finger = { id: 1 } as Phaser.Input.Pointer;
+    const mouseP = { id: 0 } as Phaser.Input.Pointer;
+    join.emit('pointerdown', finger);
+    expect(text.y).toBe(dip);
+    // another pointer's release elsewhere changes the action's state not at all: the finger's release over the button fires
+    home.input.emit(Phaser.Input.Events.POINTER_UP, mouseP, []);
+    join.emit('pointerup', finger);
+    expect(text.y).withContext('every pointer is up').toBe(0);
+    await until(() => game.scene.isActive(SCENE.lobby), 'the lobby');
   });
 
   it('Back on the lobby returns Home', async () => {
@@ -418,6 +528,24 @@ describe('tangerine fisher flow', () => {
       await play(50);
       expect(scrolled(home)).toBe(90);
       expect(calls.rankings.length).toBe(1);
+    });
+
+    it('puts a Ranking button back to rest the moment its press becomes a drag, and shows it pressed before', async () => {
+      const home = await start({ finished: games(12), finishedList: MORE });
+      const ranking = buttonsOf(home, 'Ranking')[0];
+      const text = ranking.list.find((c): c is Phaser.GameObjects.Text => c instanceof Phaser.GameObjects.Text)!;
+      const dip = C.ui.button.press.dip;
+      mouse(game, 'down', RANKING.x, RANKING.y);
+      expect(text.y).withContext('held').toBe(dip);
+      mouseMove(game, RANKING.x, RANKING.y - 5, true);
+      expect(text.y).withContext('under the drag threshold').toBe(dip);
+      mouseMove(game, RANKING.x, RANKING.y - 15, true); // past dragPx, still inside the button
+      expect(scrolled(home)).toBeGreaterThan(0);
+      expect(text.y).withContext('a drag').toBe(0);
+      mouse(game, 'up', RANKING.x, RANKING.y - 15);
+      await play(50);
+      expect(text.y).toBe(0);
+      expect(calls.rankings.length).toBe(0);
     });
 
     it('fires a Ranking button on a plain press in the view, and takes no press on one scrolled out of it', async () => {

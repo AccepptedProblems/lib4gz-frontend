@@ -23,8 +23,9 @@ const MOMENTS = [
   'host-plays', 'host-paused', 'host-pausing', 'end-confirm', 'reconnecting', 'other-tab', 'room-closed', 'refused',
   'not-understood', 'signed-out', 'unreachable', 'sideways', 'early-end', 'reduced-reveal',
   'net-sending', 'net-sent', 'net-keyboard', 'hook-long', 'class-of-30', 'break', 'net-swim',
-  'menu-host-30', 'menu-player-30', 'menu-host-3', 'menu-player-3', 'menu-break-rejoin',
+  'menu-host-30', 'menu-player-30', 'menu-host-3', 'menu-player-3', 'menu-break-rejoin', 'start-count',
   'hook-two-lead', 'hook-two-play', 'hook-two-reveal', 'hook-three-play', 'hook-three-host', 'hook-three-reveal',
+  'late-pick', 'late-watch', 'hook-locked',
 ];
 // What a moment needs beyond loading: presses on the stage (in stage units, 1600 by 900) once it is ready, the
 // person's wish for less motion, a phone held upright (one picture of the whole page, at a phone's size), and a
@@ -254,6 +255,8 @@ async function main() {
         const shown = extra.portrait ? PORTRAIT : size;
         await cdp.send('Emulation.setDeviceMetricsOverride', metrics(shown));
         await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: extra.reduced ? 'reduce' : 'no-preference' }] });
+        // a computer has a mouse (`(pointer: fine)`: tags show their key's number); a phone a finger (touch emulation makes the pointer coarse: none)
+        await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: shown.mobile, maxTouchPoints: 1 });
         // the device's own screen: headless Brave reports the host's monitor whatever the metrics say, and the game
         // covers itself only on a phone-sized screen
         const screenSize = (await cdp.send('Page.addScriptToEvaluateOnNewDocument', {

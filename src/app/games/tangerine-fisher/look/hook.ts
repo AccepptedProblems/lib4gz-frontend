@@ -20,10 +20,13 @@ export interface HookState {
   /** An option, up to 200 characters, Vietnamese included. Empty: an empty hook with no tag. */
   answer: string;
   /**
-   * carrying: the answer on the hook; locked: the player's own choice once their fish has bitten;
+   * carrying: the answer on the hook; aimed: the player's own choice, made and not yet bitten (a tangerine outline and a pop);
+   * locked: the player's own choice once their fish has bitten;
    * right: at the reveal, the right hook, lit up; dimmed: at the reveal, every other hook.
    */
   mode: HookMode;
+  /** The key that chooses this hook, 1 to 4: a small number on the tag's top-left corner. Null: none. A change of it alone never remakes the answer's Text. */
+  key: number | null;
 }
 
 export interface Hook {
@@ -39,7 +42,7 @@ export interface Hook {
   readonly lines: readonly string[];
   /** The text's font size in stage units: `C.tag.startPx` down to `C.tag.floorPx`. The tag grows upward with as many lines as the answer needs. */
   readonly fontPx: number;
-  /** What the tag covers, in the scene's coordinates; null for an empty hook. */
+  /** What the tag's plate covers, in the scene's coordinates, with or without a key's number; null for an empty hook. */
   readonly tagBox: Box | null;
   setState(state: Partial<HookState>): void;
   /** Moves the hook and its tag: a fish reeled up carries its hook with it. */
@@ -177,8 +180,11 @@ class HookView implements Hook {
   private readonly hook: Art;
   private readonly tagArt: Art;
   private text: Phaser.GameObjects.Text | null = null;
-  private state: HookState = { answer: '', mode: 'carrying' };
+  private keyText: Phaser.GameObjects.Text | null = null;
+  private state: HookState = { answer: '', mode: 'carrying', key: null };
   private destroyed = false;
+  /** The time of the first tick in `aimed`: the pop counts from it. Null outside that mode. */
+  private popAt: number | null = null;
 
   private tagSize = { w: 0, h: 0 };
   private shownAnswer: string | null = null;
@@ -213,7 +219,14 @@ class HookView implements Hook {
     if (this.destroyed) return;
     const pulse = motion && this.state.mode === 'right' ? 1 + Math.sin(timeMs / 220) * 0.05 : 1;
     this.object.setScale(pulse);
-    this.tag.setScale(motion && this.state.mode === 'right' ? 1 + Math.sin(timeMs / 220) * 0.015 : 1);
+    // aimed: one pop of the tag over `aimPopMs` from the first tick in the mode, none with motion off
+    let pop = 1;
+    if (this.state.mode === 'aimed') {
+      this.popAt ??= timeMs;
+      const t = (timeMs - this.popAt) / C.round.aimPopMs;
+      if (motion && t >= 0 && t < 1) pop = 1 + C.round.aimPop * Math.sin(Math.PI * t);
+    } else this.popAt = null;
+    this.tag.setScale(motion && this.state.mode === 'right' ? 1 + Math.sin(timeMs / 220) * 0.015 : pop);
   }
 
   destroy(): void {
@@ -224,7 +237,7 @@ class HookView implements Hook {
   }
 
   private apply(): void {
-    const { answer, mode } = this.state;
+    const { answer, mode, key } = this.state;
     this.hook.show(`hook:${mode}`, g => drawHook(g, mode));
     this.object.setAlpha(mode === 'dimmed' ? 0.55 : 1);
     if (answer !== this.shownAnswer) {
@@ -246,11 +259,13 @@ class HookView implements Hook {
         };
         this.textMode = mode;
         this.text.setPosition(0, -T.pointer - this.tagSize.h / 2);
-        this.tag.add(this.text);
+        this.tag.addAt(this.text, 1); // under the key's number, which `tag.list.find(Text)` must not meet first
       }
     }
     if (!this.text) {
       this.tagArt.hide();
+      this.keyText?.destroy();
+      this.keyText = null;
       this.tagBox = null;
       return;
     }
@@ -259,7 +274,21 @@ class HookView implements Hook {
       this.textMode = mode;
       this.text.setColor(mode === 'dimmed' ? C.ui.colors.muted : C.ui.colors.text);
     }
-    this.tagArt.show(`hook-tag:${mode}:${w}:${h}`, g => drawTag(g, w, h, mode));
+    const keyed = key !== null;
+    this.tagArt.show(`hook-tag:${mode}:${w}:${h}:${keyed ? 'k' : ''}`, g => drawTag(g, w, h, mode, keyed));
+    if (keyed) {
+      if (!this.keyText) {
+        this.keyText = safeText(this.scene, {
+          text: '',
+          style: { fontFamily: C.ui.read.stack, fontSize: `${T.key.px}px`, fontStyle: '700', color: T.key.text, resolution: stageScale(this.scene) },
+        }).setOrigin(0.5, 0.5);
+        this.tag.add(this.keyText);
+      }
+      this.keyText.setText(String(key)).setPosition(-w / 2, -T.pointer - h);
+    } else if (this.keyText) {
+      this.keyText.destroy();
+      this.keyText = null;
+    }
     this.tagArt.node.setVisible(true);
     this.tag.setAlpha(mode === 'dimmed' ? 0.7 : 1);
     this.place();
@@ -269,6 +298,7 @@ class HookView implements Hook {
   private place(): void {
     if (!this.text) return;
     const { w, h } = this.tagSize;
+    // the plate alone: the key's disc is decoration, it may hang past this box and moves nothing
     this.tagBox = { left: this.at.x - w / 2, right: this.at.x + w / 2, top: this.at.y - T.lift - T.pointer - h, bottom: this.at.y - T.lift };
   }
 }

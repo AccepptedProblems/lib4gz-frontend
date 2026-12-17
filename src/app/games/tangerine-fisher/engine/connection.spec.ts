@@ -1,7 +1,9 @@
-import { LiveConnection, LiveOptions, TokenResult } from './connection';
-import { FakeNet, FakeSocket, FakeTime, ended, fill, joined, question, roster, rosterRow, settle } from './fakes';
+import { checkRoom, LiveConnection, LiveOptions, TokenResult } from './connection';
+import { FakeNet, FakeSocket, FakeTime, ended, fill, joined, question, reveal, roster, rosterRow, settle } from './fakes';
 import { NET } from './numbers';
-import { Snapshot, SERVER, JoinedMsg, BrowserMessage } from './wire';
+import { Snapshot, SERVER, JoinedMsg, BrowserMessage, CLOSE } from './wire';
+
+const CLOSE_BROKEN = CLOSE.broken;
 
 /** One connection on a fake clock and fake sockets. The token is `tok`, or `renewed` when forced. */
 function harness(more: Partial<LiveOptions> = {}) {
@@ -162,7 +164,7 @@ describe('LiveConnection', () => {
       expect(h.net.sockets.length).toBe(1);
       expect(h.net.last.url).toBe('wss://live.test/api/v1/courses/crs_1/games/tangerine-fisher/live');
       h.net.last.open();
-      expect(h.net.last.sent).toEqual([{ t: 'auth', token: 'fresh' }, { t: 'ping' }]);
+      expect(h.net.last.sent).toEqual([{ t: 'auth', token: 'fresh', choose: true }, { t: 'ping' }]);
       expect(status(h)).toEqual({ kind: 'signing-in' });
       h.net.last.say(joined('usr_me'));
       expect(status(h)).toEqual({ kind: 'in-room' });
@@ -193,7 +195,7 @@ describe('LiveConnection', () => {
       });
       now = h.time.now;
       await enter(h);
-      expect(h.net.sockets[0].sent[0]).toEqual({ t: 'auth', token: 'tok0' });
+      expect(h.net.sockets[0].sent[0]).toEqual({ t: 'auth', token: 'tok0', choose: true });
       await stayUp(h, 7 * 60_000, 3000);
       expect(h.time.t).toBeGreaterThan(expiry);
       expect(h.net.sockets.length).toBe(1);
@@ -202,7 +204,7 @@ describe('LiveConnection', () => {
       expect(renewals).toBe(1);
       expect(h.net.sockets.length).toBe(2);
       h.net.last.open();
-      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'tok1' });
+      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'tok1', choose: true });
     });
   });
 
@@ -271,7 +273,7 @@ describe('LiveConnection', () => {
       expect(h.asks).toEqual([false, true]);
       expect(h.net.sockets.length).toBe(2);
       h.net.last.open();
-      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'renewed' });
+      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'renewed', choose: true });
       h.net.last.drop(4001, 'Sign-in failed. Sign in again.');
       await h.time.advance(60_000);
       expect(h.net.sockets.length).toBe(2);
@@ -1071,7 +1073,7 @@ describe('LiveConnection', () => {
       expect(asks).toEqual([false, true, true]);
       expect(h.net.sockets.length).toBe(2);
       h.net.last.open();
-      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'renewed' });
+      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'renewed', choose: true });
       h.net.last.say(joined('usr_me'));
       expect(status(h)).toEqual({ kind: 'in-room' });
     });
@@ -1100,18 +1102,18 @@ describe('LiveConnection', () => {
       h.net.last.drop(4001);
       await h.time.advance(0);
       h.net.last.open();
-      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'mine1' });
+      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'mine1', choose: true });
       h.net.last.drop(1006);
       stored = 'other-tab';
       await h.time.advance(NET.backoffBaseMs);
       h.net.last.open();
-      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'other-tab' });
+      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'other-tab', choose: true });
       h.net.last.drop(4001);
       await h.time.advance(0);
       expect(status(h).kind).toBe('reconnecting');
       expect(h.asks).toEqual([false, true, false, true]);
       h.net.last.open();
-      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'mine2' });
+      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'mine2', choose: true });
       h.net.last.drop(4001, 'Sign-in failed. Sign in again.');
       await h.time.advance(60_000);
       expect(status(h)).toEqual({ kind: 'over', why: 'signed-out', reason: 'Sign-in failed. Sign in again.' });
@@ -1197,7 +1199,7 @@ describe('LiveConnection', () => {
       await h.time.advance(NET.backoffBaseMs);
       await enter(h, 'usr_host', { phase: 'question', question: q }, { hostPlays: true });
       await h.time.advance(2000);
-      expect(h.net.last.sent.filter(m => m.t !== 'ping')).toEqual([{ t: 'auth', token: 'tok' }]);
+      expect(h.net.last.sent.filter(m => m.t !== 'ping')).toEqual([{ t: 'auth', token: 'tok', choose: true }]);
     });
 
     it('sends a look again after a reconnect only when the roster still shows another', async () => {
@@ -1247,6 +1249,349 @@ describe('LiveConnection', () => {
     });
   });
 
+  describe('joining late: choose, the fish screen, enter', () => {
+    const S = 1_000_000;
+    /** Opens the visit; the server asks this newcomer of a running game to pick a fish, in place of joined. */
+    async function asked(h: H, look = 'koi'): Promise<FakeSocket> {
+      if (h.conn.state.status.kind === 'idle') h.conn.open();
+      await h.time.advance(0);
+      const s = h.net.last;
+      s.open();
+      s.say({ t: 'choose', look });
+      return s;
+    }
+    const lateHook = (opensAt: number) => ({ ...question(3, { opensAt }), member: false });
+
+    it('asks with choose: true, and a choose shows the fish screen; nothing but auth and pings goes, pings keep the socket alive', async () => {
+      const h = harness();
+      const s = await asked(h);
+      expect(s.sent[0]).toEqual({ t: 'auth', token: 'tok', choose: true });
+      expect(status(h)).toEqual({ kind: 'choosing', look: 'koi' });
+      expect(h.conn.tap({ x: 10, y: 300 })).toBeFalse();
+      expect(h.conn.look('clown')).toBeFalse();
+      expect(h.conn.mode(true)).toBeFalse();
+      expect(h.conn.start()).toBeFalse();
+      expect(h.conn.pause()).toBeFalse();
+      expect(h.conn.resume()).toBeFalse();
+      expect(h.conn.end()).toBeFalse();
+      expect(h.conn.answer('x')).toBeFalse();
+      await stayUp(h, 60_000, 700);
+      expect(h.net.sockets.length).toBe(1);
+      expect(s.clientClosed).toBeNull();
+      expect(status(h)).toEqual({ kind: 'choosing', look: 'koi' });
+      expect([...new Set(s.sent.map(m => m.t))]).toEqual(['auth', 'ping']);
+      // the server closes a connection silent for 15 s: no gap that long
+      const at = h.net.frames.map(f => f.at);
+      const gaps = at.slice(1).map((t, i) => t - at[i]);
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(NET.pingMs);
+      expect(h.time.t - at[at.length - 1]).toBeLessThan(SERVER.silentMs);
+    });
+
+    it('sends enter once, whatever is pressed after, then signs in until joined, which lands in the running game', async () => {
+      const h = harness();
+      const s = await asked(h);
+      expect(h.conn.enter('clown')).toBeTrue();
+      expect(h.conn.enter('clown')).toBeFalse();
+      expect(h.conn.enter('koi')).toBeFalse();
+      await h.time.advance(0);
+      expect(sentOf(h, 'enter').map(f => f.m)).toEqual([{ t: 'enter', look: 'clown' }]);
+      expect(status(h)).toEqual({ kind: 'signing-in' });
+      await stayUp(h, 5000);
+      expect(sentOf(h, 'enter').length).toBe(1);
+      s.say(joined('usr_me', { phase: 'question', question: lateHook(S - 2000) }));
+      s.say(roster(rosterRow('usr_a', 0), rosterRow('usr_me', 1, 'clown')));
+      expect(status(h)).toEqual({ kind: 'in-room' });
+      expect(h.conn.state.notMember).toBe(3);
+      expect(h.conn.enter('koi')).toBeFalse();
+      await stayUp(h, 5000);
+      expect(sentOf(h, 'enter').length).toBe(1);
+      expect(h.net.violations).toEqual([]);
+    });
+
+    const phases: [string, Partial<Snapshot>, { point: boolean; answer: boolean }][] = [
+      ['a hook question\'s lead-in', { phase: 'lead-in', question: lateHook(S + 4000) }, { point: true, answer: false }],
+      ['a hook question\'s clock', { phase: 'question', question: lateHook(S - 2000), count: { t: 'count', answered: 1, of: 2 } }, { point: false, answer: false }],
+      ['a net question', { phase: 'question', question: { ...fill(3, { opensAt: S - 2000 }), member: false }, clock: { t: 'clock', deadline: S + 18_000, safe: false } }, { point: true, answer: false }],
+      ['a reveal', { phase: 'reveal', question: lateHook(S - 30_000), reveal: reveal(3) }, { point: false, answer: false }],
+      ['a break', { phase: 'break', question: question(3, { opensAt: S - 40_000 }), break: { t: 'break', until: S + 8000, rainbow: null, slimed: [] } }, { point: true, answer: false }],
+      ['a pause', { phase: 'paused', question: question(3, { opensAt: S - 40_000 }), until: S + 60_000 }, { point: false, answer: false }],
+      ['the start countdown', { phase: 'break', break: { t: 'break', until: S + 3000, rainbow: null, slimed: [], first: true } }, { point: true, answer: false }],
+    ];
+    for (const [where, part, can] of phases) {
+      it(`enters into ${where}: sends only the taps the server takes from a newcomer, never a hook, never an answer`, async () => {
+        const h = harness();
+        const s = await asked(h);
+        h.conn.enter('clown');
+        await h.time.advance(100);
+        s.say(joined('usr_me', part));
+        s.say(roster(rosterRow('usr_a', 0), rosterRow('usr_me', 1, 'clown')));
+        expect(status(h)).toEqual({ kind: 'in-room' });
+        expect(h.conn.tap({ hook: 1 })).toBeFalse();
+        await h.time.advance(NET.tapGapMs + 10);
+        expect(h.conn.tap({ x: 10, y: 300 })).toBe(can.point);
+        expect(h.conn.canAnswer()).toBe(can.answer);
+        expect(h.conn.answer('Hà Nội')).toBe(can.answer);
+        await h.time.advance(NET.tapGapMs + 10);
+        expect(sentOf(h, 'tap').map(f => f.m)).toEqual(can.point ? [{ t: 'tap', x: 10, y: 300 }] : []);
+        expect(sentOf(h, 'answer')).toEqual([]);
+      });
+    }
+
+    it('reconnects after a drop while choosing as after any drop, and the server asks again, with the look it says now', async () => {
+      const h = harness();
+      await asked(h, 'koi');
+      h.net.last.drop(CLOSE_BROKEN);
+      await h.time.advance(0);
+      expect(status(h)).toEqual({ kind: 'reconnecting', attempt: 1 });
+      await h.time.advance(NET.backoffBaseMs);
+      expect(h.net.sockets.length).toBe(2);
+      const s2 = h.net.last;
+      s2.open();
+      expect(status(h)).toEqual({ kind: 'signing-in' });
+      expect(s2.sent[0]).toEqual({ t: 'auth', token: 'tok', choose: true });
+      s2.say({ t: 'choose', look: 'puffer' });
+      expect(status(h)).toEqual({ kind: 'choosing', look: 'puffer' });
+      await stayUp(h, 3000);
+      expect(sentOf(h, 'enter')).toEqual([]);
+    });
+
+    it('after a drop between enter and joined: takes the joined the server sends at once, sending nothing more', async () => {
+      const h = harness();
+      const s = await asked(h);
+      h.conn.enter('clown');
+      await h.time.advance(0);
+      s.drop(CLOSE_BROKEN);
+      await h.time.advance(NET.backoffBaseMs);
+      const s2 = h.net.last;
+      s2.open();
+      s2.say(joined('usr_me', { phase: 'question', question: lateHook(S - 2000) }));
+      expect(status(h)).toEqual({ kind: 'in-room' });
+      await stayUp(h, 3000);
+      expect(s2.sent.filter(m => m.t === 'enter')).toEqual([]);
+    });
+
+    it('after a drop between enter and joined: answers the server asking again with the fish already picked, once, never the fish screen', async () => {
+      const seen: string[] = [];
+      const h = harness({ onChange: st => seen.push(st.status.kind) });
+      const s = await asked(h);
+      h.conn.enter('clown');
+      await h.time.advance(0);
+      s.drop(CLOSE_BROKEN);
+      await h.time.advance(NET.backoffBaseMs);
+      const s2 = h.net.last;
+      s2.open();
+      seen.length = 0;
+      s2.say({ t: 'choose', look: 'koi' });
+      expect(status(h)).toEqual({ kind: 'signing-in' });
+      expect(seen).not.toContain('choosing');
+      expect(h.conn.enter('koi')).toBeFalse();
+      await stayUp(h, 3000);
+      expect(s2.sent.filter(m => m.t === 'enter')).toEqual([{ t: 'enter', look: 'clown' }]);
+      s2.say(joined('usr_me', { phase: 'question', question: lateHook(S - 2000) }));
+      expect(status(h)).toEqual({ kind: 'in-room' });
+      // once joined the pick is spent: a later choose (a server that forgot) shows the fish screen again
+      s2.drop(CLOSE_BROKEN);
+      await h.time.advance(NET.backoffCeilingMs);
+      h.net.last.open();
+      h.net.last.say({ t: 'choose', look: 'koi' });
+      expect(status(h)).toEqual({ kind: 'choosing', look: 'koi' });
+      expect(h.net.last.sent.filter(m => m.t === 'enter')).toEqual([]);
+    });
+
+    it('starts the back-off again after a choosing connection that stayed up', async () => {
+      const h = harness();
+      await asked(h);
+      h.net.last.drop(CLOSE_BROKEN);
+      await h.time.advance(1000);
+      await asked(h);
+      h.net.last.drop(CLOSE_BROKEN);
+      await h.time.advance(2000);
+      await asked(h);
+      await stayUp(h, NET.stableMs + 500);
+      const before = h.time.t;
+      h.net.last.drop(CLOSE_BROKEN);
+      await h.time.advance(1000);
+      expect(h.net.openedAt[h.net.openedAt.length - 1] - before).toBe(500);
+    });
+
+    const finals: [string, number, string, { kind: 'over'; why: string; reason: string | null }][] = [
+      ['another tab', 4002, 'You opened the game somewhere else. Play there.', { kind: 'over', why: 'other-tab', reason: 'You opened the game somewhere else. Play there.' }],
+      ['the game ending', 4004, 'This game has ended.', { kind: 'over', why: 'refused', reason: 'This game has ended.' }],
+      ['a full room', 4004, 'The room is full.', { kind: 'over', why: 'refused', reason: 'The room is full.' }],
+      ['a Start in flight', 4004, 'The game is starting.', { kind: 'over', why: 'refused', reason: 'The game is starting.' }],
+      ['a bad message', 4008, 'Not understood.', { kind: 'over', why: 'not-understood', reason: 'Not understood.' }],
+    ];
+    for (const [what, code, reason, end] of finals) {
+      for (const when of ['while choosing', 'after enter']) {
+        it(`ends on ${what} (${code}) ${when}, as it does today, with no reconnect`, async () => {
+          const h = harness();
+          const s = await asked(h);
+          if (when === 'after enter') {
+            h.conn.enter('clown');
+            await h.time.advance(0);
+          }
+          await stayUp(h, 2000);
+          s.drop(code, reason);
+          await h.time.advance(120_000);
+          expect(h.net.sockets.length).toBe(1);
+          expect(status(h)).toEqual(end as never);
+          expect(h.conn.state.ended).toBeNull();
+        });
+      }
+    }
+
+    it('reads the room on a 4003 while choosing: gone ends the visit, still there reconnects and is asked again', async () => {
+      const g = harness({ roomOpen: () => Promise.resolve(false) });
+      await asked(g);
+      g.net.last.drop(4003, 'The room closed.');
+      await g.time.advance(120_000);
+      expect(g.net.sockets.length).toBe(1);
+      expect(g.conn.state.status).toEqual({ kind: 'over', why: 'room-closed', reason: 'The room closed.' });
+
+      const h = harness();
+      const s = await asked(h);
+      h.conn.enter('clown');
+      await h.time.advance(0);
+      s.drop(4003, 'The room closed.');
+      await h.time.advance(NET.backoffBaseMs);
+      expect(h.net.sockets.length).toBe(2);
+      h.net.last.open();
+      h.net.last.say({ t: 'choose', look: 'koi' });
+      await h.time.advance(0);
+      expect(h.net.last.sent.filter(m => m.t === 'enter')).toEqual([{ t: 'enter', look: 'clown' }]);
+    });
+
+    it('reconnects on a server error or a broken socket while choosing, with back-off', async () => {
+      for (const code of [1011, 1006, 1001]) {
+        const h = harness();
+        await asked(h);
+        h.net.last.drop(code);
+        await h.time.advance(0);
+        expect(status(h)).toEqual({ kind: 'reconnecting', attempt: 1 });
+        // the first delay is random * backoffBaseMs, 0.5 in the harness: just before it, and just after
+        await h.time.advance(NET.backoffBaseMs / 2 - 10);
+        expect(h.net.sockets.length).withContext(`${code} before`).toBe(1);
+        await h.time.advance(20);
+        expect(h.net.sockets.length).withContext(`${code} after`).toBe(2);
+      }
+    });
+
+    it('takes a 4001 while choosing as today: soon after auth it renews the token, later it retries; a refused renewal signs out', async () => {
+      // soon after auth: a forced renewal, then the renewed token refused signs out
+      const h = harness();
+      await asked(h);
+      await h.time.advance(1000);
+      h.net.last.drop(4001, 'Sign-in failed. Sign in again.');
+      await h.time.advance(0);
+      expect(h.asks).toEqual([false, true]);
+      h.net.last.open();
+      expect(h.net.last.sent[0]).toEqual({ t: 'auth', token: 'renewed', choose: true });
+      h.net.last.drop(4001, 'Sign-in failed. Sign in again.');
+      await h.time.advance(60_000);
+      expect(status(h)).toEqual({ kind: 'over', why: 'signed-out', reason: 'Sign-in failed. Sign in again.' });
+
+      // long after auth: not the token's fault, retried with back-off
+      const g = harness();
+      await asked(g);
+      await stayUp(g, 30_000);
+      g.net.last.drop(4001);
+      await g.time.advance(NET.backoffBaseMs);
+      expect(g.asks).toEqual([false, false]);
+      expect(g.net.sockets.length).toBe(2);
+
+      // the token cannot be renewed when the dropped visit comes back
+      let calls = 0;
+      const k = harness({ token: () => Promise.resolve(calls++ === 0 ? { kind: 'token', token: 'tok' } : { kind: 'signed-out' }) });
+      await asked(k);
+      k.net.last.drop(CLOSE_BROKEN);
+      await k.time.advance(60_000);
+      expect(k.net.sockets.length).toBe(1);
+      expect(k.conn.state.status).toEqual({ kind: 'over', why: 'signed-out', reason: null });
+    });
+
+    it('does nothing on nudge while choosing, and keeps the socket while the tab is hidden', async () => {
+      const h = harness({ hidden: () => true });
+      await asked(h);
+      await stayUp(h, 30_000);
+      h.conn.nudge();
+      await h.time.advance(0);
+      expect(h.net.sockets.length).toBe(1);
+      expect(status(h)).toEqual({ kind: 'choosing', look: 'koi' });
+    });
+
+    it('does no harm with a choose that makes no sense: once joined, a second on one socket, one after enter', async () => {
+      const h = harness();
+      const s = await enter(h);
+      const before = h.conn.state;
+      s.say({ t: 'choose', look: 'koi' });
+      expect(h.conn.state).toBe(before);
+      expect(h.conn.enter('koi')).toBeFalse();
+
+      const g = harness();
+      const t = await asked(g, 'koi');
+      t.say({ t: 'choose', look: 'puffer' });
+      expect(g.conn.state.status).toEqual({ kind: 'choosing', look: 'koi' });
+      g.conn.enter('clown');
+      t.say({ t: 'choose', look: 'puffer' });
+      await g.time.advance(0);
+      expect(g.conn.state.status).toEqual({ kind: 'signing-in' });
+      expect(t.sent.filter(m => m.t === 'enter')).toEqual([{ t: 'enter', look: 'clown' }]);
+      expect(g.net.violations).toEqual([]);
+    });
+
+    it('drops a choose whose look is not a string and stays signing in; takes any string, and enter takes no blank or non-string fish', async () => {
+      const h = harness();
+      h.conn.open();
+      await h.time.advance(0);
+      const s = h.net.last;
+      s.open();
+      s.say({ t: 'choose', look: 5 });
+      s.say({ t: 'choose' });
+      expect(h.conn.ignored).toBe(2);
+      expect(status(h)).toEqual({ kind: 'signing-in' });
+      s.say({ t: 'choose', look: 'shark' });
+      expect(status(h)).toEqual({ kind: 'choosing', look: 'shark' });
+      expect(h.conn.enter('')).toBeFalse();
+      expect(h.conn.enter(5 as never)).toBeFalse();
+      expect(h.conn.enter(null as never)).toBeFalse();
+      expect(status(h)).toEqual({ kind: 'choosing', look: 'shark' });
+      await h.time.advance(0);
+      expect(sentOf(h, 'enter')).toEqual([]);
+      expect(h.conn.unsendable).toBe(0);
+    });
+
+    it('with a server that never sends choose: joined at once as today, and enter is never taken', async () => {
+      const h = harness();
+      h.conn.open();
+      await h.time.advance(0);
+      h.net.last.open();
+      expect(h.conn.enter('koi')).toBeFalse();
+      h.net.last.say(joined('usr_me', { phase: 'question', question: question(3, { opensAt: S - 2000 }) }));
+      expect(status(h)).toEqual({ kind: 'in-room' });
+      expect(h.conn.state.notMember).toBeNull();
+      expect(h.conn.enter('koi')).toBeFalse();
+      expect(h.conn.tap({ hook: 1 })).toBeTrue();
+      await stayUp(h, 2000);
+      expect(sentOf(h, 'enter')).toEqual([]);
+    });
+
+    it('leaves the visit on close() while choosing and after enter: no reconnect, no frame after it', async () => {
+      for (const entered of [false, true]) {
+        const h = harness();
+        const s = await asked(h);
+        if (entered) h.conn.enter('clown');
+        h.conn.close();
+        expect(s.clientClosed).toBe(1000);
+        expect(status(h)).toEqual({ kind: 'over', why: 'left', reason: null });
+        const frames = h.net.frames.length;
+        await h.time.advance(120_000);
+        expect(h.net.sockets.length).toBe(1);
+        expect(h.net.frames.length).toBe(frames);
+        expect(h.net.violations).toEqual([]);
+      }
+    });
+  });
+
   it('drops and counts a frame it does not understand, and carries on', async () => {
     const h = harness();
     const s = await enter(h);
@@ -1260,5 +1605,64 @@ describe('LiveConnection', () => {
     expect(h.conn.state).toBe(before);
     s.say(question(1, { opensAt: 1_000_000 }));
     expect(h.conn.state.question?.n).toBe(1);
+  });
+});
+
+describe('checkRoom', () => {
+  const URL = 'wss://live.test/api/v1/courses/crs_1/games/tangerine-fisher/live';
+
+  function check(token: () => Promise<TokenResult>) {
+    const time = new FakeTime();
+    const net = new FakeNet(time);
+    const asks: number[] = [];
+    checkRoom({ url: URL, token: force => { asks.push(force ? 1 : 0); return token(); }, socket: net.factory, after: time.after });
+    return { time, net, asks };
+  }
+
+  it('opens one socket to the room\'s live address, sends auth with check: true and the token, nothing else, and lets the server close it', async () => {
+    const c = check(() => Promise.resolve({ kind: 'token', token: 'tok' }));
+    await c.time.advance(0);
+    expect(c.asks).toEqual([0]);
+    expect(c.net.sockets.length).toBe(1);
+    expect(c.net.last.url).toBe(URL);
+    c.net.last.open();
+    expect(c.net.last.sent).toEqual([{ t: 'auth', token: 'tok', check: true }]);
+    await c.time.advance(5000);
+    expect(c.net.last.sent.length).withContext('no ping, nothing more').toBe(1);
+    c.net.last.drop(CLOSE.checked);
+    await c.time.advance(NET.checkMs);
+    expect(c.net.sockets.length).withContext('never tried again').toBe(1);
+    expect(c.net.last.clientClosed).toBeNull();
+    expect(c.net.violations).toEqual([]);
+  });
+
+  it('closes the socket itself after NET.checkMs when the server has not, also one that never opened, and tries nothing again', async () => {
+    const c = check(() => Promise.resolve({ kind: 'token', token: 'tok' }));
+    await c.time.advance(0);
+    c.net.last.open();
+    await c.time.advance(NET.checkMs - 1);
+    expect(c.net.last.clientClosed).toBeNull();
+    await c.time.advance(1);
+    expect(c.net.last.clientClosed).not.toBeNull();
+
+    const never = check(() => Promise.resolve({ kind: 'token', token: 'tok' }));
+    await never.time.advance(NET.checkMs);
+    expect(never.net.last.clientClosed).not.toBeNull();
+    never.net.last.open();
+    expect(never.net.last.sent).withContext('a late open sends nothing').toEqual([]);
+    await never.time.advance(60_000);
+    expect(never.net.sockets.length).toBe(1);
+  });
+
+  it('opens no socket without a token: signed out, a passing failure or a rejected ask', async () => {
+    for (const answer of [
+      () => Promise.resolve<TokenResult>({ kind: 'signed-out' }),
+      () => Promise.resolve<TokenResult>({ kind: 'failed' }),
+      () => Promise.reject(new Error('no')),
+    ]) {
+      const c = check(answer);
+      await c.time.advance(NET.checkMs);
+      expect(c.net.sockets.length).toBe(0);
+    }
   });
 });

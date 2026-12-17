@@ -40,12 +40,12 @@ describe('tangerine fisher round tags', () => {
   const backRight = R.back.x + R.back.w / 2;
   const badgeLeft = R.badge.x - R.badge.w / 2;
 
-  for (const [name, text] of Object.entries(CASES)) {
-    it(`puts ${name} whole on the stage at every hook, never under Back or the badge`, () => {
+  for (const [name, text] of Object.entries(CASES)) for (const fine of [false, true]) {
+    it(`puts ${name} whole on the stage at every hook, never under Back or the badge${fine ? ', with the key\'s number on every tag' : ''}`, () => {
       const boxes = HOOKS.map((p, i) => {
         const room = hookRoom(p.x, XS);
         const hook = createHook(scene, p, undefined, room);
-        hook.setState({ answer: text });
+        hook.setState({ answer: text, key: fine ? i + 1 : null });
         expect(squash(hook.lines.join(''))).withContext(`${name}@${i}`).toBe(squash(text));
         expect(hook.lines.some(l => l.includes('…'))).withContext(`${name}@${i}`).toBeFalse();
         const box = movedBox(hook.tagBox!, p.x, tagShift(hook.tagBox!, p.x, room.wide));
@@ -59,6 +59,24 @@ describe('tangerine fisher round tags', () => {
         return box;
       });
       for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1].right).withContext(`${name} tags ${i - 1} and ${i}`).toBeLessThan(boxes[i].left);
+    });
+  }
+
+  for (const [name, text] of Object.entries(CASES)) {
+    it(`keeps ${name} where it stands, and its tap box, whether or not a number shows: the number is decoration`, () => {
+      HOOKS.forEach((p, i) => {
+        const room = hookRoom(p.x, XS);
+        const hook = createHook(scene, p, undefined, room);
+        hook.setState({ answer: text, key: null });
+        const plain = { ...hook.tagBox! };
+        const move = tagShift(plain, p.x, room.wide);
+        const placed = movedBox(plain, p.x, move);
+        hook.setState({ key: i + 1 });
+        expect(hook.tagBox).withContext(`${name}@${i} box`).toEqual(plain);
+        expect(tagShift(hook.tagBox!, p.x, room.wide)).withContext(`${name}@${i} move`).toEqual(move);
+        expect(movedBox(hook.tagBox!, p.x, move)).withContext(`${name}@${i} placed`).toEqual(placed);
+        hook.destroy();
+      });
     });
   }
 

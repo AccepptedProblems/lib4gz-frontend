@@ -42,6 +42,8 @@ export interface MenuModel {
   note: string | null;
   /** End game asked, in place of the buttons. */
   confirming: boolean;
+  /** Sound is on: the speaker shows its waves. */
+  sound: boolean;
 }
 
 export interface MenuActions {
@@ -52,6 +54,8 @@ export interface MenuActions {
   keepPlaying(): void;
   confirmEnd(): void;
   quit(): void;
+  /** The speaker: switches all sound. */
+  sound(): void;
 }
 
 export interface MenuDrawn {
@@ -117,7 +121,8 @@ export function drawMenu(scene: Phaser.Scene, m: MenuModel, act: MenuActions): M
   // the header: the quiz, the question and its clock; close at the top right
   let y = top + M.pad;
   put(keepPress(scene, 'menu-close', iconButton(scene, right - M.pad - M.close / 2 + M.closeIn, y + M.close / 2 - M.closeIn - 8, M.close, 'close', act.close)));
-  const textW = inner - M.close - M.gap;
+  put(keepPress(scene, 'sound', iconButton(scene, right - M.pad - M.close * 1.5 + M.closeIn - M.soundGap, y + M.close / 2 - M.closeIn - 8, M.close, m.sound ? 'sound-on' : 'sound-off', act.sound)));
+  const textW = inner - 2 * M.close - M.soundGap - M.gap;
   put(clipped(scene, left + M.pad, y + M.titlePx * 0.7, m.title, textW, { size: M.titlePx, typed: true, bold: true, originX: 0 }));
   const line = put(label(scene, left + M.pad, y + M.headH - M.linePx * 0.9, '', { size: M.linePx, bold: true, color: UI.colors.muted, originX: 0 }));
   y += M.headH;

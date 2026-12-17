@@ -5,8 +5,9 @@ import { RankRow } from '../engine/wire';
 import { fishPortrait } from '../look/fish';
 import { backdrop, button, clipped, label, plate, setupStage } from '../look/ui';
 import { visitsOf } from '../visit';
+import { Fades } from './fade';
 import { SCENE } from './keys';
-import { ordinal } from './round';
+import { countWords, ordinal } from './round';
 
 const UI = C.ui;
 const R = C.round;
@@ -25,6 +26,8 @@ export interface RankingStart {
   saved: boolean;
   /** When a saved game finished, ms since 1970. */
   finishedAt?: number;
+  /** A notice over the ranking and the time after which the scene goes Home by itself, as Back does. Not set for the host, a full game or a saved ranking. */
+  leave?: { notice: string; ms: number };
 }
 
 /** Gold, silver and bronze. */
@@ -40,6 +43,12 @@ export class RankingScene extends Phaser.Scene {
   podiumShown: { id: string; medal: number }[] = [];
   /** The podium's portraits, which bob: the celebration. */
   private bobbing: { node: Phaser.GameObjects.Container; y: number; phase: number }[] = [];
+  /** The notice's count, its start in the scene's time, and whether the scene has left: Back and the count's end in one frame leave once. */
+  private count: Phaser.GameObjects.Text | null = null;
+  private since: number | null = null;
+  private leaving = false;
+  /** The notice fades in (`fade.ts`), which owns it. */
+  fades: Fades | null = null;
 
   constructor() {
     super(SCENE.ranking);
@@ -52,6 +61,11 @@ export class RankingScene extends Phaser.Scene {
   create(): void {
     this.bobbing = [];
     this.podiumShown = [];
+    this.count = null;
+    this.since = null;
+    this.leaving = false;
+    this.fades = new Fades(this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.fades?.clear());
     setupStage(this);
     this.draw(this.shown ?? { title: '', early: false, rows: [], me: null, saved: true });
   }
@@ -62,6 +76,7 @@ export class RankingScene extends Phaser.Scene {
     clipped(this, STAGE.w / 2, K.titleY, d.title, 1000, { size: UI.font.heading, bold: true, typed: true, color: UI.colors.text });
     const facts = ['Final ranking', d.early ? 'ended early' : '', d.finishedAt ? formatDate(d.finishedAt) : ''].filter(Boolean).join('  ·  ');
     label(this, STAGE.w / 2, K.factsY, facts, { size: R.small, bold: true, color: UI.colors.text });
+    if (d.leave) this.notice(d.leave);
     const mine = d.rows.find(r => r.id === d.me);
     if (mine) {
       label(this, STAGE.w / 2, K.mineY, `You came ${ordinal(mine.place)} of ${d.rows.length} with ${points(mine.points)}`, { size: R.text, bold: true, color: UI.colors.text });
@@ -74,10 +89,29 @@ export class RankingScene extends Phaser.Scene {
     this.columns(d);
   }
 
-  /** The podium's portraits bob, except under reduced motion, where they stand still. */
+  /** The podium's portraits bob, except under reduced motion, where they stand still. A notice's count runs on this scene's time. */
   override update(time: number): void {
+    this.fades?.tick(time);
     const motion = motionOf(this);
     for (const b of this.bobbing) b.node.y = motion ? b.y + Math.sin(time / 320 + b.phase) * K.bob : b.y;
+    const L = this.shown?.leave;
+    if (!L || this.leaving) return;
+    this.since ??= time;
+    const left = Math.ceil((L.ms - (time - this.since)) / 1000);
+    if (left <= 0) this.leave();
+    else this.count?.setText(countWords(left));
+  }
+
+  /** The host's notice on a dark plate under the columns, and "Back to Home in N" under it: the count's text is set every frame, never drawn again. */
+  private notice(L: NonNullable<RankingStart['leave']>): void {
+    const P = K.leave;
+    const x = (STAGE.w - P.w) / 2;
+    const objects = [
+      plate(this, x, P.y, P.w, P.h, R.dark, P.alpha, 0xffffff),
+      label(this, STAGE.w / 2, P.y + P.noticeDy, L.notice, { size: R.small, bold: true, color: UI.colors.onAccent }),
+      (this.count = label(this, STAGE.w / 2, P.y + P.countDy, countWords(Math.ceil(L.ms / 1000)), { size: R.small, color: UI.colors.onAccent })),
+    ];
+    this.fades?.draw('ranking', { notice: objects }, this.time.now);
   }
 
   /** The top three in the server's order, the first in the middle and raised, each with its place's medal colour. */
@@ -121,6 +155,8 @@ export class RankingScene extends Phaser.Scene {
   }
 
   private leave(): void {
+    if (this.leaving) return;
+    this.leaving = true;
     if (!this.shown?.saved) visitsOf(this).end();
     this.scene.start(SCENE.home, { fresh: false });
   }

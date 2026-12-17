@@ -51,6 +51,12 @@ describe('parseServer', () => {
     for (const bad of [{ ...brk, until: 1.5 }, { ...brk, until: null }, { ...brk, slimed: 'usr_b' }, { ...brk, rainbow: 3 }]) {
       expect(parseServer(json(bad))).withContext(json(bad)).toBeNull();
     }
+    // `first` marks the start countdown: a boolean or absent, nothing else
+    expect(parseServer(json({ ...brk, first: true }))).toEqual({ ...brk, first: true } as never);
+    expect(parseServer(json({ ...brk, first: false }))).not.toBeNull();
+    for (const first of ['yes', 1, null]) expect(parseServer(json({ ...brk, first }))).withContext(String(first)).toBeNull();
+    const firstJoined = joined('usr_me', { phase: 'break', break: { ...brk, first: true } });
+    expect(parseServer(json(firstJoined))).toEqual(firstJoined as never);
     const inBreak = joined('usr_me', { phase: 'break', question: question(1), break: brk });
     expect(parseServer(json(inBreak))).toEqual(inBreak as never);
     expect(parseServer(json(joined('usr_me', { phase: 'break', question: question(1), break: null })))).toBeNull();
@@ -98,6 +104,20 @@ describe('parseServer', () => {
     }
   });
 
+  it('takes choose with a string look, any string, and drops one whose look is missing or not a string', () => {
+    for (const look of ['koi', 'shark', '']) expect(parseServer(json({ t: 'choose', look }))).withContext(look).toEqual({ t: 'choose', look } as never);
+    for (const bad of [{ t: 'choose' }, { t: 'choose', look: 5 }, { t: 'choose', look: null }, { t: 'choose', look: ['koi'] }]) {
+      expect(parseServer(json(bad))).withContext(json(bad)).toBeNull();
+    }
+  });
+
+  it('lets a snapshot question\'s member through, whatever it holds: the reducer reads only false', () => {
+    for (const member of [false, true, 'no', undefined]) {
+      const j = joined('usr_me', { phase: 'question', question: { ...question(2), member } as never });
+      expect(parseServer(json(j))).withContext(String(member)).toEqual(JSON.parse(json(j)));
+    }
+  });
+
   it('lets through a field the server adds later', () => {
     expect(parseServer(json({ t: 'pong', now: 1, extra: true }))).not.toBeNull();
   });
@@ -134,6 +154,11 @@ describe('frameOf', () => {
 
   it('writes each message with the fields the server reads and no others', () => {
     expect(frameOf(m({ t: 'auth', token: 'abc' }))).toBe('{"t":"auth","token":"abc"}');
+    expect(frameOf(m({ t: 'auth', token: 'abc', choose: true, x: 1 }))).toBe('{"t":"auth","token":"abc","choose":true}');
+    expect(frameOf(m({ t: 'auth', token: 'abc', choose: false }))).toBe('{"t":"auth","token":"abc","choose":false}');
+    expect(frameOf(m({ t: 'auth', token: 'abc', check: true }))).toBe('{"t":"auth","token":"abc","check":true}');
+    expect(frameOf(m({ t: 'auth', token: 'abc', choose: true, check: false }))).toBe('{"t":"auth","token":"abc","choose":true,"check":false}');
+    expect(frameOf(m({ t: 'enter', look: 'koi', id: 'x' }))).toBe('{"t":"enter","look":"koi"}');
     expect(frameOf(m({ t: 'look', id: 'koi', extra: 1 }))).toBe('{"t":"look","id":"koi"}');
     expect(frameOf(m({ t: 'mode', plays: false }))).toBe('{"t":"mode","plays":false}');
     expect(frameOf(m({ t: 'tap', x: 1.5, y: -2 }))).toBe('{"t":"tap","x":1.5,"y":-2}');
@@ -147,7 +172,8 @@ describe('frameOf', () => {
       { t: 'auth' }, { t: 'auth', token: 5 }, { t: 'look', id: '' }, { t: 'look', id: 7 }, { t: 'mode', plays: 'true' },
       { t: 'mode' }, { t: 'answer', text: null }, { t: 'tap' }, { t: 'tap', x: NaN, y: 1 }, { t: 'tap', x: 1, y: Infinity },
       { t: 'tap', x: '1', y: 1 }, { t: 'tap', hook: 1.5 }, { t: 'tap', hook: 2 ** 31 }, { t: 'tap', hook: 1, x: 1, y: 1 },
-      { t: 'hello' },
+      { t: 'hello' }, { t: 'auth', token: 'a', choose: 'yes' }, { t: 'auth', token: 'a', choose: null }, { t: 'enter' },
+      { t: 'enter', look: 5 }, { t: 'enter', look: '' }, { t: 'auth', token: 'a', check: 'yes' }, { t: 'auth', token: 'a', check: null },
     ];
     for (const b of bad) expect(frameOf(m(b))).withContext(JSON.stringify(b)).toBeNull();
   });

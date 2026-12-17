@@ -15,6 +15,7 @@ import { LiveConnection } from './engine/connection';
 import { FakeNet, FakeTime } from './engine/fakes';
 import { NET } from './engine/numbers';
 import { browserDevice, TangerineFisherComponent } from './tangerine-fisher.component';
+import { Sound } from './sound';
 import { finishedGame, quiz, room } from './testing/fakes';
 import { VisitDeps, Visits } from './visit';
 
@@ -23,6 +24,7 @@ const OPEN = `${GAME}/rooms/open`;
 
 /** The host's one private member the spec needs: the bridge it builds in `ngAfterViewInit`. */
 interface Host {
+  sound: Sound;
   bridge: Bridge;
   visits: Visits;
 }
@@ -211,6 +213,27 @@ describe('TangerineFisherComponent calls', () => {
     fixture.destroy();
   }));
 
+  it('after a close, asks the live room to check its row through the room\'s live address with the live token, and not after a refused close', fakeAsync(() => {
+    loaded(room('usr_me'));
+    const check = spyOn(host.visits, 'check');
+    host.bridge.calls.closeRoom('fgm_open').catch(() => undefined);
+    http.expectOne(`${GAME}/rooms/fgm_open`).flush({ errors: [{ reason: 'Only the teacher who opened this room can close it.' }] }, { status: 401, statusText: 'No' });
+    flushMicrotasks();
+    expect(check).not.toHaveBeenCalled();
+    host.bridge.calls.closeRoom('fgm_open');
+    http.expectOne(`${GAME}/rooms/fgm_open`).flush(null);
+    flushMicrotasks();
+    expect(check).toHaveBeenCalledOnceWith(room('usr_me').liveUrl, jasmine.any(Function));
+    // The token source is the host's own live token.
+    const liveToken = spyOn(host as unknown as { liveToken(force: boolean): Promise<unknown> }, 'liveToken').and.resolveTo({ kind: 'token', token: 't9' });
+    let token: unknown = null;
+    void check.calls.mostRecent().args[1](false).then(t => { token = t; });
+    flushMicrotasks();
+    expect(liveToken).toHaveBeenCalledOnceWith(false);
+    expect(token).toEqual({ kind: 'token', token: 't9' });
+    fixture.destroy();
+  }));
+
   it('goes to the sign-in page on the signIn intent', fakeAsync(() => {
     loaded(null);
     host.bridge.intent('signIn');
@@ -225,6 +248,60 @@ describe('TangerineFisherComponent calls', () => {
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(host.visits.begin(room('usr_t'), host.bridge)).toBeNull();
   }));
+
+  describe('the sound', () => {
+    const address = window.location.href;
+    afterEach(() => window.history.replaceState(null, '', address));
+
+    it('is the browser\'s: the tune is fetched from /audio, its file in public/, and disposed when the page goes', fakeAsync(() => {
+      const get = spyOn(window, 'fetch').and.rejectWith(new Error('no file here'));
+      const warn = spyOn(console, 'warn');
+      loaded(room('usr_t'));
+      host.sound.play();
+      flushMicrotasks();
+      expect(get.calls.allArgs().map(a => a[0])).toEqual(['/audio/fisher-loop.ogg', '/audio/fisher-loop.m4a']);
+      expect(warn).toHaveBeenCalledTimes(1);
+      const dispose = spyOn(host.sound, 'dispose').and.callThrough();
+      fixture.destroy();
+      expect(dispose).toHaveBeenCalledTimes(1);
+    }));
+
+    it('listens for a person\'s gesture on pointerup, keydown and click on the document, in capture, and lets all three go when the page goes', fakeAsync(() => {
+      const added = spyOn(document, 'addEventListener').and.callThrough();
+      const removed = spyOn(document, 'removeEventListener').and.callThrough();
+      const f = TestBed.createComponent(TangerineFisherComponent);
+      const mine = (spy: jasmine.Spy): string[] => spy.calls.allArgs().filter(a => a[2] === true).map(a => a[0] as string).sort();
+      expect(mine(added)).toEqual(['click', 'keydown', 'pointerup']);
+      expect(mine(removed)).toEqual([]);
+      f.destroy();
+      expect(mine(removed)).toEqual(['click', 'keydown', 'pointerup']);
+    }));
+
+    for (const search of ['?demo=rounds&moment=hook-play', '?sheet=1', '?sheet=2']) {
+      it(`is a silent one in ${search}: nothing is fetched, the switch still holds, and it is disposed when the page goes`, fakeAsync(() => {
+        const get = spyOn(window, 'fetch').and.rejectWith(new Error('no request in this mode'));
+        window.history.replaceState(null, '', `${window.location.pathname}${search}`);
+        const f = TestBed.createComponent(TangerineFisherComponent);
+        f.detectChanges();
+        const sound = (f.componentInstance as unknown as Host).sound;
+        const context = spyOn(window, 'AudioContext');
+        sound.play();
+        sound.set(false);
+        sound.set(true);
+        for (const name of ['choose', 'tap', 'press', 'send', 'pick'] as const) sound.fx(name);
+        flushMicrotasks();
+        expect(get).not.toHaveBeenCalled();
+        expect(context).withContext('no audio context is made').not.toHaveBeenCalled();
+        expect(sound.on()).toBeTrue();
+        sound.set(false);
+        expect(sound.on()).toBeFalse();
+        const dispose = spyOn(sound, 'dispose').and.callThrough();
+        f.destroy();
+        expect(dispose).toHaveBeenCalledTimes(1);
+        http.expectNone(() => true);
+      }));
+    }
+  });
 
   it('hands a visit the tab\'s visibility from real visibilitychange events, and timers that cancel', fakeAsync(() => {
     loaded(room('usr_t'));
@@ -706,7 +783,7 @@ describe('TangerineFisherComponent calls', () => {
       expect(socketsAtRenewal).toBe(0);
       expect(net.sockets.length).toBe(1);
       net.last.open();
-      expect(net.last.sent[0]).toEqual({ t: 'auth', token: 'acc2' });
+      expect(net.last.sent[0]).toEqual({ t: 'auth', token: 'acc2', choose: true });
       live.close();
 
       stored(1000);
@@ -726,9 +803,9 @@ describe('TangerineFisherComponent calls', () => {
 
 describe('tangerine fisher browserDevice', () => {
   /** A window as `browserDevice` reads it: the screen, its orientation, and two media queries that can change. */
-  function win(screen: { width: number; height: number; type?: string }, media: { portrait: boolean; reduce: boolean }): Window {
+  function win(screen: { width: number; height: number; type?: string }, media: { portrait: boolean; reduce: boolean; fine?: boolean }): Window {
     const live = (q: string): MediaQueryList => ({
-      get matches(): boolean { return q.includes('portrait') ? media.portrait : media.reduce; },
+      get matches(): boolean { return q.includes('pointer') ? media.fine === true : q.includes('portrait') ? media.portrait : media.reduce; },
     }) as MediaQueryList;
     return {
       screen: { width: screen.width, height: screen.height, orientation: screen.type ? { type: screen.type } : undefined },
@@ -754,5 +831,14 @@ describe('tangerine fisher browserDevice', () => {
     expect(device.reducedMotion()).toBeFalse();
     media.reduce = true;
     expect(device.reducedMotion()).toBeTrue();
+  });
+
+  it('says a precise pointer from the (pointer: fine) query, live, and none where the browser cannot ask', () => {
+    const media = { portrait: false, reduce: false, fine: false };
+    const device = browserDevice(win({ width: 1440, height: 900 }, media));
+    expect(device.finePointer()).toBeFalse();
+    media.fine = true;
+    expect(device.finePointer()).toBeTrue();
+    expect(browserDevice({ screen: { width: 1440, height: 900 } } as unknown as Window).finePointer()).toBeFalse();
   });
 });

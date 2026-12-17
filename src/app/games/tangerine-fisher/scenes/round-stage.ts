@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { C } from '../constants';
 import { Player, RoomState } from '../engine/room';
 import { positionAt, slotPoint } from '../engine/swim';
-import { Phase, Point, QuestionMsg, RevealMsg, spotUsed } from '../engine/wire';
+import { Phase, Point, QuestionMsg, RevealMsg, RevealRow, spotUsed, usedHooks } from '../engine/wire';
 import { Angler, AnglerPose, anglerOffset, createAngler } from '../look/angler';
 import { createFish, depthOf, Fish, LABEL_DEPTH, sizeOf } from '../look/fish';
 import { createHook, Hook, HookMode, tagWideAt } from '../look/hook';
@@ -112,13 +112,11 @@ interface RevealPlan {
   /** Where each fish stood then, and its streak before the reveal: a fish with no hook stays there. */
   from: Map<string, Point>;
   before: Map<string, number>;
-  /** Hook round: where each fish that bit stands, in a cluster under its hook. */
-  cluster: Map<string, Point>;
   /** Hooks a wrong fish bit: reeled up with their fish. */
   reeled: Set<number>;
   /** Net round, pulled: where each fish goes in the sack at rest, by id. */
   packed: Map<string, { x: number; y: number; scale: number }>;
-  /** Hook round: each right fish's points in a column beside the cluster, most first (a cluster has no room for them). */
+  /** Hook round: each right fish's points in a column beside the right hook, most first (the fish under it leave no room for them). */
   gains: Map<string, { x: number; y: number; left: boolean }>;
 }
 
@@ -126,10 +124,10 @@ interface RevealPlan {
  * Everything drawn in the sea of a round: the sea and shore, the four anglers and their hooks with the answers on
  * tags (an angler whose spot the question does not use rests, idle, with no hook), a fish per roster player, the
  * octopus, the jellyfish school, the net and the ring. Driven every frame by the room's state at the server's time;
- * it never decides what the server takes. Where a fish is: its server swim, but in a reveal (where it was, a cluster
- * under the hook it bit, the sack), inside a net question's net, and in an octopus's belly or mouth: places the scene
- * works out and eases toward. A swim far from where the fish shows (a break or a hook question puts every fish back
- * on its slot) is swum to fast, not jumped to.
+ * it never decides what the server takes. Where a fish is: its server swim, in every phase, a fish that bit a hook
+ * included (the server gives it its place under the hook); but in a reveal a fish with no bite stays where it was, and
+ * the sack, a net question's net and an octopus's belly or mouth hold a fish: places the scene works out and eases
+ * toward. A swim far from where the fish shows (a reveal's end) is swum to fast, not jumped to.
  */
 export class RoundStage {
   private readonly sea: Sea;
@@ -143,6 +141,9 @@ export class RoundStage {
   private tagMoves: TagMove[] = [];
   private hookAnswers: string[] = [];
   private hookModes: HookMode[] = [];
+  private choice: { n: number; hook: number | null; at: number } | null = null;
+  /** The key's number each tag shows (1 to 4), null for none. */
+  private hookKeys: (number | null)[] = [];
   private anglerKeys: string[] = [];
   private school: School | null = null;
   /** The scene's time the school was shown this question, or null while it is not. */
@@ -159,14 +160,20 @@ export class RoundStage {
   private mark: Mark | null = null;
   private players: readonly Player[] | null = null;
   private me: string | null = null;
+  /** The question held: its `n` and `opensAt`. A question is new when either differs (the course's next game starts at 1 again). */
   private qn = -1;
+  private qOpensAt = -1;
   private lastDeadline: number | null = null;
   private frozen: number | null = null;
   private reveal: RevealPlan | null = null;
+  /** The sea of the last `joined` this stage drew. */
+  private seaSeen: RoomState['sea'] = null;
   private lastTime = 0;
   private destroyed = false;
   /** Whether drawings may move this frame: false under reduced motion. Fish still swim. */
   private motion = true;
+  /** Whether tags show their key's number this frame: the device has a precise pointer. */
+  private keys = false;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.sea = createSea(scene, C.sea);
@@ -196,6 +203,11 @@ export class RoundStage {
   shows(id: string): boolean {
     const f = this.fish.get(id);
     return !!f && f.view.object.visible && f.view.label.visible;
+  }
+
+  /** The mode last set on hook `i`, for specs. */
+  modeOf(i: number): HookMode | undefined {
+    return this.hookModes[i];
   }
 
   hookOf(i: number): Hook | undefined {
@@ -260,16 +272,24 @@ export class RoundStage {
   /**
    * Call every frame with the state, the server's time, the phase at that time, the scene's time and whether drawings
    * may move (false under reduced motion: the rainbow stands still, the school, the octopus and the net fade in place,
-   * nothing shakes; fish still swim).
+   * nothing shakes; fish still swim) and whether tags show their key's number (`keys`).
    */
-  frame(s: RoomState, now: number, phase: Phase | null, time: number, motion = true): void {
+  frame(s: RoomState, now: number, phase: Phase | null, time: number, motion = true, keys = false): void {
     if (this.destroyed) return;
     this.motion = motion;
+    this.keys = keys;
+    if (s.status.kind !== 'in-room') this.choice = null; // a tap sent before the connection was lost is not known to have arrived
     const dt = Math.max(0, Math.min(100, time - this.lastTime));
     this.lastTime = time;
     this.sea.tick(time, motion);
     const sea = s.sea;
     if (sea === null) return;
+    // Each `joined` brings a new sea: its snapshot may put a fish elsewhere (one that swam while the page was away), so
+    // every fish swims there by the catch-up, never jumps.
+    if (sea !== this.seaSeen) {
+      if (this.seaSeen !== null) for (const f of this.fish.values()) f.catching = f.at !== null;
+      this.seaSeen = sea;
+    }
     const kx = STAGE.w / sea.width;
     const ky = STAGE.h / sea.height;
     const stage = (p: Point): Point => ({ x: p.x * kx, y: p.y * ky });
@@ -277,7 +297,8 @@ export class RoundStage {
     if (s.players !== this.players || s.me !== this.me) this.sync(s);
 
     const q = s.question;
-    if (q && q.n !== this.qn) this.newQuestion(q);
+    const fresh = q !== null && (q.n !== this.qn || q.opensAt !== this.qOpensAt);
+    if (fresh) this.newQuestion(q);
     if (phase === 'break') this.breakAt ??= time;
     else this.breakAt = null;
     const reveal = phase === 'reveal' && q && s.reveal && s.reveal.n === q.n ? s.reveal : null;
@@ -288,11 +309,11 @@ export class RoundStage {
       this.netBorn ??= time;
       this.net.object.setAlpha(Math.min(1, (time - this.netBorn) / R.net.fadeMs));
     } else this.netBorn = null;
-    if (reveal && this.reveal?.n !== reveal.n) this.startReveal(s, q!, reveal, time, stage);
+    if (reveal && this.reveal?.n !== reveal.n) this.startReveal(s, q!, reveal, now, time, stage, fresh);
     if (!reveal) this.reveal = null;
 
     this.placeAnglers(q, phase, playing);
-    this.placeHooks(s, q, phase, reveal, time);
+    this.placeHooks(s, q, phase, reveal, time, now);
     this.placeSchool(s, q, phase, time);
 
     for (const p of s.players) {
@@ -442,36 +463,29 @@ export class RoundStage {
       f.gain = null;
     }
     this.qn = q.n;
+    this.qOpensAt = q.opensAt;
   }
 
-  private startReveal(s: RoomState, q: QuestionMsg, reveal: RevealMsg, time: number, stage: (p: Point) => Point): void {
+  /**
+   * `landed`: the question came in this frame, already in its reveal; nothing drawn before it counts, as on a fresh page.
+   * A fish with no drawn place is where its swim puts it at the server's time `now`: where it stands, never where that
+   * swim began (a swim outlives questions).
+   */
+  private startReveal(s: RoomState, q: QuestionMsg, reveal: RevealMsg, now: number, time: number, stage: (p: Point) => Point, landed: boolean): void {
     const from = new Map<string, Point>();
     const before = new Map<string, number>();
     for (const p of s.players) {
-      const f = this.fish.get(p.id);
-      from.set(p.id, f?.at ?? stage(this.swimPoint(s, p, Number.NEGATIVE_INFINITY)));
+      const f = landed ? undefined : this.fish.get(p.id);
+      from.set(p.id, f?.at ?? stage(this.swimPoint(s, p, now)));
       before.set(p.id, f && f.streak >= 0 ? f.streak : p.streak);
     }
-    const plan: RevealPlan = { n: reveal.n, at: time, from, before, cluster: new Map(), reeled: new Set(), packed: new Map(), gains: new Map() };
+    const plan: RevealPlan = { n: reveal.n, at: time, from, before, reeled: new Set(), packed: new Map(), gains: new Map() };
     if (q.kind === 'choice') {
-      const byHook = new Map<number, string[]>();
       for (const row of reveal.players) {
-        if (row.hook === null || row.hook === undefined || !this.hookAt[row.hook] || !spotUsed(q, row.hook)) continue;
-        byHook.set(row.hook, [...(byHook.get(row.hook) ?? []), row.id]);
-        if (row.outcome === 'wrong') plan.reeled.add(row.hook);
+        const hook = this.bitHook(q, row);
+        if (hook !== null && row.outcome === 'wrong') plan.reeled.add(hook);
       }
-      const K = R.reveal.cluster;
-      for (const [hook, ids] of byHook) {
-        // the bigger fish nearer the hook; the smaller are drawn in front anyway
-        ids.sort((a, b) => (before.get(b) ?? 0) - (before.get(a) ?? 0) || a.localeCompare(b));
-        ids.forEach((id, i) => {
-          const row = Math.floor(i / K.perRow);
-          const inRow = Math.min(K.perRow, ids.length - row * K.perRow);
-          const col = i % K.perRow;
-          plan.cluster.set(id, { x: this.hookAt[hook].x + (col - (inRow - 1) / 2) * K.dx, y: this.hookAt[hook].y + K.below + row * K.dy });
-        });
-      }
-      this.spreadOctopi(plan, s, reveal);
+      this.spreadOctopi(plan, s, q, reveal);
       const right = typeof reveal.right === 'number' && spotUsed(q, reveal.right) ? this.hookAt[reveal.right] : undefined;
       if (right) {
         const left = right.x > STAGE.w * R.reveal.gains.flipX;
@@ -484,10 +498,16 @@ export class RoundStage {
       ids.forEach((id, i) => plan.packed.set(id, spots[i]));
     } else if (reveal.net === 'torn' && this.net) {
       this.net.setOutcome('torn');
-      // The freed fish are spread over their slots, too close for points beside each: a column at the right edge.
+      // The freed fish go to where they swam, too close for points beside each: a column at the right edge.
       this.gainColumn(plan, s, reveal, STAGE.w - R.reveal.gains.edge, R.reveal.gains.tornTop, true);
     }
     this.reveal = plan;
+  }
+
+  /** The hook a reveal's row says its fish bit, when the question uses that spot; else null. */
+  private bitHook(q: QuestionMsg, row: RevealRow | null): number | null {
+    const hook = row?.hook;
+    return typeof hook === 'number' && this.hookAt[hook] !== undefined && spotUsed(q, hook) ? hook : null;
   }
 
   /**
@@ -495,8 +515,8 @@ export class RoundStage {
    * drawn on top of one another. Each is pushed right of the one before (by x) until their octopi clear, and the row
    * is kept on the stage.
    */
-  private spreadOctopi(plan: RevealPlan, s: RoomState, reveal: RevealMsg): void {
-    const none = reveal.players.filter(r => r.outcome === 'none' && !plan.cluster.has(r.id)).map(r => r.id)
+  private spreadOctopi(plan: RevealPlan, s: RoomState, q: QuestionMsg, reveal: RevealMsg): void {
+    const none = reveal.players.filter(r => r.outcome === 'none' && this.bitHook(q, r) === null).map(r => r.id)
       .filter(id => plan.from.has(id))
       .sort((a, b) => plan.from.get(a)!.x - plan.from.get(b)!.x || a.localeCompare(b));
     const growth = (id: string): number => sizeOf(plan.before.get(id) ?? s.players.find(p => p.id === id)?.streak ?? 0);
@@ -566,8 +586,9 @@ export class RoundStage {
     });
   }
 
-  private placeHooks(s: RoomState, q: QuestionMsg | null, phase: Phase | null, reveal: RevealMsg | null, time: number): void {
+  private placeHooks(s: RoomState, q: QuestionMsg | null, phase: Phase | null, reveal: RevealMsg | null, time: number, now: number): void {
     const out = q?.kind === 'choice' && (phase === 'question' || reveal !== null);
+    const aimed = reveal ? null : this.aimedHook(s, q, phase, now);
     this.hooks.forEach((h, i) => {
       const shown = out && spotUsed(q, i);
       if (h.object.visible !== shown) {
@@ -575,7 +596,7 @@ export class RoundStage {
         h.tag.setVisible(shown);
       }
       if (!shown) return;
-      let mode: HookMode = !s.watching && s.lockedHook === i ? 'locked' : 'carrying';
+      let mode: HookMode = !s.watching && s.lockedHook === i ? 'locked' : aimed === i ? 'aimed' : 'carrying';
       let at = this.hookAt[i];
       if (reveal) {
         mode = reveal.right === i ? 'right' : 'dimmed';
@@ -585,6 +606,13 @@ export class RoundStage {
         h.setState({ mode });
         this.hookModes[i] = mode;
       }
+      // the number of the key that would choose this hook now: the n-th used spot, shown in an open hook question to a reader with a fine pointer who is neither a watching host nor a non-member
+      const live = this.keys && !reveal && phase === 'question' && !s.watching && q?.member !== false;
+      const key = live ? usedHooks(q!.options!.filter(o => typeof o === 'string').length).indexOf(i) + 1 || null : null;
+      if (key !== (this.hookKeys[i] ?? null)) {
+        h.setState({ key });
+        this.hookKeys[i] = key;
+      }
       h.setPosition(at.x, at.y);
       this.moveTag(i);
       // A reeled hook's tag would rise off the stage with it: it fades out as the reel starts.
@@ -593,6 +621,28 @@ export class RoundStage {
       if (fade < 1) h.tag.setAlpha(0.7 * fade);
       this.anglers[i]?.setHook(at);
     });
+  }
+
+  /**
+   * The hook marked `aimed`, or null. The reader's last tap the engine sent decides for `C.round.aimWaitMs`: a hook tap marks
+   * that hook, a water tap marks none. Outside that wait, with no tap, or once the connection was lost since the tap, the
+   * reader's own swim of this question alone decides. Never after the bite (`lockedHook` takes over), once the clock
+   * closes, at the reveal, for a watching host or a non-member.
+   */
+  private aimedHook(s: RoomState, q: QuestionMsg | null, phase: Phase | null, now: number): number | null {
+    if (!q || q.kind !== 'choice' || phase !== 'question' || s.watching || s.me === null || s.notMember === q.n || s.answered) return null;
+    if (now >= q.opensAt + q.clockMs) return null;
+    const c = this.choice;
+    if (c && c.n === q.n && now - c.at < C.round.aimWaitMs) return c.hook !== null && spotUsed(q, c.hook) ? c.hook : null;
+    const swim = s.swims[s.me];
+    if (!swim || !s.sea || swim.at < q.opensAt) return null;
+    const i = s.sea.hooks.findIndex(h => Math.hypot(h.x - swim.to.x, h.y - swim.to.y) <= 1);
+    return i >= 0 && spotUsed(q, i) ? i : null;
+  }
+
+  /** The round tells the stage each tap the engine sent: question `n`, the hook chosen (null for open water), at server time `now`. */
+  chose(n: number, hook: number | null, now: number): void {
+    this.choice = { n, hook, at: now };
   }
 
   /** The right fish's points as a column of "+850  Name" from (x, top), most first; as many rows as fit, my own always. */
@@ -683,10 +733,16 @@ export class RoundStage {
     this.mark.place(at.x, at.y, sizeOf(mine.streak), spot.scale);
   }
 
-  /** Whether the player's latest swim goes to a hook the question uses: in a hook question a tap on a hook is an answer. */
+  /**
+   * Whether the player's latest swim is an answer to the open question: it goes to a hook the question uses and was made in
+   * it (`at` not before `opensAt`). A bite's `at` is the server's time of the tap, inside the clock, which starts at `opensAt`;
+   * a swim said again keeps its old `at`, so one kept from an earlier question is no answer.
+   */
   private onAHook(s: RoomState, p: Player): boolean {
-    const to = s.swims[p.id]?.to;
-    return !!to && !!s.sea && s.sea.hooks.some((h, i) => spotUsed(s.question, i) && Math.hypot(h.x - to.x, h.y - to.y) <= 1);
+    const swim = s.swims[p.id];
+    const q = s.question;
+    return !!swim && !!q && !!s.sea && swim.at >= q.opensAt
+      && s.sea.hooks.some((h, i) => spotUsed(q, i) && Math.hypot(h.x - swim.to.x, h.y - swim.to.y) <= 1);
   }
 
   /** Where the server's latest swim puts the fish at `now`, or its slot, in the sea's units. */
@@ -754,11 +810,12 @@ export class RoundStage {
       exact = false;
       target = plan.from.get(p.id) ?? target;
       if (q.kind === 'choice') {
-        const spot = plan.cluster.get(p.id);
-        if (spot) {
-          target = spot;
-          // A cluster's names would pile up: only my own and the fastest's show, unless the fish is alone there.
-          const alone = row?.hook != null && reveal.players.filter(r => r.hook === row.hook).length === 1;
+        const hook = this.bitHook(q, row);
+        if (hook !== null) {
+          // It swims from its hook to the place the server gave it under the hook (its swim, eased toward).
+          target = stage(this.swimPoint(s, p, now));
+          // Names would pile up where fish share a hook: only my own and the fastest's show, unless the fish is alone there.
+          const alone = reveal.players.filter(r => r.hook === hook).length === 1;
           nameShown = mine || reveal.fastest === p.id || alone;
         }
         if (row?.outcome === 'wrong' && row.hook != null && plan.reeled.has(row.hook)) {
@@ -773,7 +830,8 @@ export class RoundStage {
           if (!this.motion) octopusAlpha = a;
         }
       } else {
-        target = stage(slotPoint(p.slot));
+        // a torn net lines nobody up: each freed fish goes to its swim (its slot if it never swam)
+        target = stage(this.swimPoint(s, p, now));
         const spot = plan.packed.get(p.id);
         if (reveal.net === 'pulled' && spot && this.net) {
           target = this.net.carry(spot);
@@ -815,9 +873,9 @@ export class RoundStage {
       f.octopus = null;
     }
 
-    // Where it shows: the server's swim exactly, a place of the scene's eased toward; the drawn body on the stage. After
-    // a change of phase or of hold, an exact place is swum to fast, never jumped to (the break or a new question puts
-    // every fish back on its slot), and kept to exactly once reached.
+    // Where it shows: the server's swim exactly, a place of the scene's eased toward (no faster than the catch-up); the drawn body on the stage. After
+    // a change of phase or of an octopus's hold, an exact place is swum to fast, never jumped to (a reveal's end, a
+    // spit), and kept to exactly once reached.
     const half = HALF_FISH * sizeOf(streak) * scale;
     target = { x: Math.max(half, Math.min(STAGE.w - half, target.x)), y: target.y };
     const placedBy = `${phase}:${held}`;
@@ -835,8 +893,13 @@ export class RoundStage {
       f.catching = d > Math.max(step, R.catchUp.near);
       f.at = f.catching ? { x: f.at.x + (dx * step) / d, y: f.at.y + (dy * step) / d } : target;
     } else {
+      // eased, never faster than the catch-up: a reveal landed in by a `joined` may start far from where it was drawn
       const k = 1 - Math.exp(-dt / R.easeMs);
-      f.at = { x: f.at.x + (target.x - f.at.x) * k, y: f.at.y + (target.y - f.at.y) * k };
+      const mx = (target.x - f.at.x) * k;
+      const my = (target.y - f.at.y) * k;
+      const m = Math.sqrt(mx * mx + my * my);
+      const c = Math.min(1, (R.catchUp.perMs * dt) / (m || 1));
+      f.at = { x: f.at.x + mx * c, y: f.at.y + my * c };
     }
     const swim = s.swims[p.id];
     let facing = f.facing;

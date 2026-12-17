@@ -5,6 +5,7 @@ import { slotPoint } from './engine/swim';
 import {
   BreakMsg, BrowserMessage, JoinedMsg, Point, QuestionMsg, RevealMsg, RevealRow, RosterEntry, ServerMessage, Snapshot, Standing, SwimMsg,
 } from './engine/wire';
+import { C } from './constants';
 import { VisitDeps } from './visit';
 
 /**
@@ -27,8 +28,14 @@ export const DEMO_MOMENTS = [
   'break', 'net-swim', 'menu-host-30', 'menu-player-30', 'menu-host-3', 'menu-player-3',
   // a reconnect inside a break: the server's snapshot holds no question and no reveal
   'menu-break-rejoin',
+  // the start countdown: big letters in the middle of the sea, each fish where it swam in the lobby
+  'start-count',
   // two and three answers: the outer two anglers rest, or the last one; a resting angler may still ask
   'hook-two-lead', 'hook-two-play', 'hook-two-reveal', 'hook-three-play', 'hook-three-host', 'hook-three-reveal',
+  // a newcomer of a running game: the fish screen (`choose`), then the round's line for one who is not a member of the open question
+  'late-pick', 'late-watch',
+  // the reader's fish has bitten: the tag locked, to set beside `hook-play`'s aimed one
+  'hook-locked',
 ] as const;
 export type DemoMoment = typeof DEMO_MOMENTS[number];
 
@@ -38,6 +45,14 @@ export function demoMoment(search: string): DemoMoment | null {
   if (q.get('demo') !== 'rounds') return null;
   const m = q.get('moment') ?? 'hook-play';
   return (DEMO_MOMENTS as readonly string[]).includes(m) ? (m as DemoMoment) : 'hook-play';
+}
+
+/**
+ * Sets the ready mark `ms` from now and `C.ui.fadeMs` more: what came or went on the screen by `ms` has finished its
+ * fade (`scenes/fade.ts`), so a picture shows every widget at full strength.
+ */
+function markReady(ms: number): void {
+  setTimeout(() => { document.documentElement.dataset['fisherDemo'] = 'ready'; }, ms + C.ui.fadeMs);
 }
 
 const ME = 'usr_lan';
@@ -57,7 +72,7 @@ export function demoIsHost(m: DemoMoment): boolean {
 export function demoToken(m: DemoMoment): TokenResult {
   if (m !== 'signed-out') return { kind: 'token', token: 'demo' };
   // no socket is ever made, so the mark is set here
-  setTimeout(() => { document.documentElement.dataset['fisherDemo'] = 'ready'; }, 1200);
+  markReady(1200);
   return { kind: 'signed-out' };
 }
 
@@ -130,11 +145,39 @@ function swimTo(i: number, hook: number, at: number, k = 1): SwimMsg {
   return { t: 'swim', player: ROSTER[i].id, from, to: { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }, at };
 }
 
+/** Where the fish swam before a question: away from their slots, here and there; the server says these swims again at the break and the open. */
+const AWAY = (t0: number): SwimMsg[] => ([
+  [0, { x: 330, y: 520 }], [1, { x: 700, y: 640 }], [3, { x: 480, y: 780 }], [4, { x: 1180, y: 430 }], [6, { x: 960, y: 560 }], [8, { x: 1380, y: 720 }], [11, { x: 1500, y: 560 }],
+] as [number, Point][]).map(([i, to]) => swimFrom(i, to, t0 - 6000));
+
 /** Which hook each of the twelve bit: hook 2 is right; Lan (3) right; Huy (2) and Tú (9) no answer; the rest spread. */
 const BIT4 = [2, 0, null, 2, 1, 3, 2, 0, 2, null, 2, 1];
 /** The same with two answers on spots 1 and 2, and with three on spots 0 to 2. */
 const BIT2 = [2, 1, null, 2, 1, 1, 2, 1, 2, null, 2, 1];
 const BIT3 = [2, 0, null, 2, 1, 0, 2, 0, 2, null, 2, 1];
+
+/**
+ * Where the server puts each fish that bit, by player, for BIT4, BIT2 and BIT3: in rows of 3 under its hook, 76 apart, the
+ * first row 70 under the hook's point and the next 58 lower, the longer streak first. Null for a fish that bit none.
+ */
+const P = (x: number, y: number): Point => ({ x, y });
+const PLACE4 = [P(980, 400), P(222, 400), null, P(942, 458), P(582, 400), P(1340, 400), P(904, 400), P(298, 400), P(1018, 458), null, P(1056, 400), P(658, 400)];
+const PLACE2 = [P(980, 400), P(544, 400), null, P(942, 458), P(620, 400), P(582, 458), P(904, 400), P(658, 458), P(1018, 458), null, P(1056, 400), P(696, 400)];
+const PLACE3 = [P(980, 400), P(184, 400), null, P(942, 458), P(582, 400), P(260, 400), P(904, 400), P(336, 400), P(1018, 458), null, P(1056, 400), P(658, 400)];
+
+/**
+ * The swims the server sends to everyone right after a hook result at `at`, one per player: each fish that bit from its hook
+ * to its place, the others standing still on their slots (none of them swam in these moments).
+ */
+function resultSwims(bit: (number | null)[], places: (Point | null)[], at: number): SwimMsg[] {
+  return ROSTER.map((r, i) => {
+    const hook = bit[i];
+    const place = places[i];
+    return hook !== null && place
+      ? { t: 'swim', player: r.id, from: HOOKS[hook], to: place, at }
+      : { t: 'swim', player: r.id, from: slotPoint(r.slot), to: slotPoint(r.slot), at };
+  });
+}
 
 /** A hook round's reveal: who bit which hook, what they gained and where they stand. */
 function hookReveal(n: number, nextAt: number | null, bit = BIT4): RevealMsg {
@@ -160,7 +203,7 @@ function netReveal(n: number, net: 'torn' | 'pulled', nextAt: number): RevealMsg
   return { t: 'reveal', n, right: 'Hà Nội', net, fastest: idOf(6), players: rows, nextAt };
 }
 
-/** Player `i` swims from its slot, where the break or the lead-in put it, to `to` from `at`. */
+/** Player `i` swims from its slot to `to` from `at`. */
 function swimFrom(i: number, to: Point, at: number): SwimMsg {
   return { t: 'swim', player: ROSTER[i].id, from: slotPoint(ROSTER[i].slot), to, at };
 }
@@ -181,6 +224,8 @@ interface Script {
   refuse?: { code: number; reason: string };
   /** The server takes an answer (`locked`) a moment after it comes; otherwise an answer gets no word. */
   locks?: boolean;
+  /** The server asks this newcomer to pick a fish (`choose` with this look) and joins them at their `enter`. */
+  choose?: string;
 }
 
 function script(m: DemoMoment, t0: number): Script {
@@ -190,13 +235,22 @@ function script(m: DemoMoment, t0: number): Script {
   });
   switch (m) {
     case 'hook-lead':
-      return { ...base, snapshot: snap({ phase: 'lead-in', question: HOOK_Q(2, t0 + 4500) }), later: [], readyMs: 1600 };
+      // the break before it: each fish where it swam stays there into the lead-in, nobody lined up
+      return {
+        ...base,
+        snapshot: snap({ phase: 'break', break: { t: 'break', until: t0 + 200, rainbow: idOf(6), slimed: [idOf(2)] }, swims: AWAY(t0) }),
+        later: [{ ms: 100, m: HOOK_Q(2, t0 + 4500) }, { ms: 110, m: AWAY(t0).find(m => m.player === ME)! }],
+        readyMs: 1600,
+      };
     case 'hook-play': {
       const q = HOOK_Q(2, t0 - 4000, { slimed: [] });
       return {
         ...base,
-        snapshot: snap({ question: q, count: { t: 'count', answered: 5, of: 12 } }),
-        later: [{ ms: 900, m: swimTo(3, 0, t0 + 900) }, { ms: 1000, m: { t: 'count', answered: 6, of: 12 } }],
+        snapshot: snap({ phase: 'break', break: { t: 'break', until: t0 + 200, rainbow: idOf(6), slimed: [] }, swims: AWAY(t0) }),
+        later: [
+          { ms: 100, m: q }, { ms: 110, m: AWAY(t0).find(m => m.player === ME)! }, { ms: 150, m: { t: 'count', answered: 5, of: 12 } }, { ms: 900, m: swimTo(3, 0, t0 + 900) },
+          { ms: 1000, m: { t: 'count', answered: 6, of: 12 } },
+        ],
         readyMs: 1350,
       };
     }
@@ -214,30 +268,39 @@ function script(m: DemoMoment, t0: number): Script {
       const r = hookReveal(2, t0 + 5000);
       return {
         ...base,
-        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: [swimTo(3, 2, t0 - 15_000)], players: afterReveal(r) }),
+        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: resultSwims(BIT4, PLACE4, t0 - 2000), players: afterReveal(r) }),
         later: [], readyMs: 2900,
       };
     }
     case 'hook-next': {
       const r = hookReveal(2, t0 + 600);
-      // The next lead-in: every fish back on its slot, the swallowed ones slimed, the fastest in the rainbow.
+      // The next lead-in: each fish where the result left it, the swallowed ones slimed, the fastest in the rainbow; the
+      // server says my swim again at the open.
       const q3 = HOOK_Q(3, t0 + 6000, { text: 'Đỉnh núi nào cao nhất Việt Nam?', options: ['Fansipan', 'Pu Si Lung', 'Bạch Mã', 'Langbiang'], rainbow: idOf(6), slimed: [idOf(2), idOf(9)] });
+      const placed = resultSwims(BIT4, PLACE4, t0 - 4400);
       return {
         ...base,
-        snapshot: snap({ phase: 'reveal', question: HOOK_Q(2, t0 - 22_000), reveal: r, answered: true, players: afterReveal(r) }),
-        later: [{ ms: 600, m: q3 }], readyMs: 3200,
+        snapshot: snap({ phase: 'reveal', question: HOOK_Q(2, t0 - 22_000), reveal: r, answered: true, swims: placed, players: afterReveal(r) }),
+        later: [{ ms: 600, m: q3 }, { ms: 610, m: placed[3] }], readyMs: 3200,
       };
     }
     case 'break': {
-      // The reveal of hook-reveal, its octopi come; then the break: each octopus spits its fish out, every fish swims.
+      // The question's clock runs out and its reveal comes, its octopi with it, and right after it the server's swims: each
+      // fish that bit from its hook to its own place under it. Then the break: each octopus spits its fish out, the server
+      // says every swim again as it stands, three swim away, and the ranking board slides from the old order to the new
+      // (a hold, then the slide).
       const r = hookReveal(2, t0 + 2600);
-      const brk: BreakMsg = { t: 'break', until: t0 + 2600 + 5000, rainbow: idOf(6), slimed: [idOf(2), idOf(9)] };
-      const swims: [number, Point, number][] = [[0, { x: 420, y: 330 }, 2700], [1, { x: 760, y: 420 }, 2750], [3, { x: 640, y: 760 }, 2650], [4, { x: 1180, y: 380 }, 2800], [6, { x: 1000, y: 520 }, 2700], [11, { x: 1420, y: 640 }, 2850]];
+      const brk: BreakMsg = { t: 'break', until: t0 + 2600 + 10_000, rainbow: idOf(6), slimed: [idOf(2), idOf(9)] };
+      const placed = resultSwims(BIT4, PLACE4, t0 + 300);
+      const swims: [number, Point, number][] = [[0, { x: 420, y: 330 }, 2700], [4, { x: 1180, y: 380 }, 2800], [11, { x: 1420, y: 640 }, 2850]];
       return {
         ...base,
-        snapshot: snap({ phase: 'reveal', question: HOOK_Q(2, t0 - 22_000), reveal: r, answered: true, swims: [swimTo(3, 2, t0 - 15_000)], players: afterReveal(r) }),
-        later: [{ ms: 2600, m: brk }, ...swims.map(([i, to, ms]) => ({ ms, m: swimFrom(i, to, t0 + ms) }))],
-        readyMs: 3000,
+        snapshot: snap({ question: HOOK_Q(2, t0 - 19_000), answered: true, swims: [swimTo(3, 2, t0 - 15_000)] }),
+        later: [
+          { ms: 300, m: r }, ...placed.map(m => ({ ms: 300, m })), { ms: 2600, m: brk }, ...placed.map(m => ({ ms: 2610, m })),
+          ...swims.map(([i, to, ms]) => ({ ms, m: { ...swimFrom(i, to, t0 + ms), from: PLACE4[i]! } })),
+        ],
+        readyMs: 5000,
       };
     }
     case 'net-swim': {
@@ -258,6 +321,11 @@ function script(m: DemoMoment, t0: number): Script {
         snapshot: snap({ question: q, players: placed(people), count: { t: 'count', answered: Math.floor(people.length / 3), of: people.length } }),
         later: [], readyMs: 1200,
       };
+    }
+    case 'start-count': {
+      // the game just started: the countdown's "3" over a sea where the fish stand as they swam in the lobby
+      const brk: BreakMsg = { t: 'break', until: t0 + 4000, rainbow: null, slimed: [], first: true };
+      return { ...base, snapshot: snap({ phase: 'break', question: null, break: brk, swims: AWAY(t0) }), later: [], readyMs: 700 };
     }
     case 'menu-break-rejoin': {
       const brk: BreakMsg = { t: 'break', until: t0 + 4000, rainbow: idOf(6), slimed: [idOf(2)] };
@@ -280,11 +348,11 @@ function script(m: DemoMoment, t0: number): Script {
     case 'net-pulled': {
       const q = NET_Q(4, t0 - 21_000);
       const r = netReveal(4, m === 'net-torn' ? 'torn' : 'pulled', t0 + 5000);
-      return { ...base, snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, players: afterReveal(r) }), later: [], readyMs: 2300 };
+      return { ...base, snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, players: afterReveal(r), swims: AWAY(t0) }), later: [], readyMs: 2300 };
     }
     case 'pause': {
       const r = hookReveal(5, null);
-      return { ...base, snapshot: snap({ phase: 'paused', question: HOOK_Q(5, t0 - 60_000), reveal: r, until: t0 + 272_000, players: afterReveal(r) }), later: [], readyMs: 900 };
+      return { ...base, snapshot: snap({ phase: 'paused', question: HOOK_Q(5, t0 - 60_000), reveal: r, until: t0 + 272_000, swims: resultSwims(BIT4, PLACE4, t0 - 40_000), players: afterReveal(r) }), later: [], readyMs: 900 };
     }
     case 'host-plays': {
       const q = NET_Q(4, t0 - 7000);
@@ -297,7 +365,7 @@ function script(m: DemoMoment, t0: number): Script {
     }
     case 'host-paused': {
       const r = hookReveal(5, null);
-      return { you: HOST, hostPlays: false, snapshot: snap({ phase: 'paused', question: HOOK_Q(5, t0 - 60_000), reveal: r, until: t0 + 272_000, players: afterReveal(r) }), later: [], readyMs: 900 };
+      return { you: HOST, hostPlays: false, snapshot: snap({ phase: 'paused', question: HOOK_Q(5, t0 - 60_000), reveal: r, until: t0 + 272_000, swims: resultSwims(BIT4, PLACE4, t0 - 40_000), players: afterReveal(r) }), later: [], readyMs: 900 };
     }
     case 'host-pausing':
     case 'end-confirm':
@@ -314,7 +382,7 @@ function script(m: DemoMoment, t0: number): Script {
       return { ...script('hook-play', t0), later: [{ ms: 500, m: { close: 4002 } }], readyMs: 1300 };
     case 'room-closed':
       // closed over REST from another tab: a 4003, then the host reads no room
-      return { ...script('net-play', t0), later: [{ ms: 500, m: { close: 4003 } }], readyMs: 1500 };
+      return { ...script('net-play', t0), later: [{ ms: 500, m: { close: 4003, reason: 'The host closed the room.' } }], readyMs: 1500 };
     case 'refused':
       return { ...script('hook-play', t0), refuse: { code: 4004, reason: 'The room is full: 30 players are in it.' }, readyMs: 1200 };
     case 'not-understood':
@@ -358,7 +426,7 @@ function script(m: DemoMoment, t0: number): Script {
       const r = hookReveal(6, t0 + 5000, BIT2);
       return {
         ...base,
-        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: [swimTo(3, 2, t0 - 15_000)], players: afterReveal(r) }),
+        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: resultSwims(BIT2, PLACE2, t0 - 2000), players: afterReveal(r) }),
         later: [], readyMs: 2900,
       };
     }
@@ -386,14 +454,26 @@ function script(m: DemoMoment, t0: number): Script {
       const r = hookReveal(4, t0 + 5000, BIT3);
       return {
         ...base,
-        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: [swimTo(3, 2, t0 - 15_000)], players: afterReveal(r) }),
+        snapshot: snap({ phase: 'reveal', question: q, reveal: r, answered: true, swims: resultSwims(BIT3, PLACE3, t0 - 2000), players: afterReveal(r) }),
         later: [], readyMs: 2900,
       };
+    }
+    case 'hook-locked': {
+      const q = HOOK_Q(2, t0 - 4000, { slimed: [] });
+      return { ...base, snapshot: snap({ question: q, answered: true, swims: [swimTo(3, 0, t0 - 3500)], count: { t: 'count', answered: 6, of: 12 } }), later: [], readyMs: 1350 };
     }
     case 'hook-long': {
       const long = 'Sông Mê Kông, còn gọi là sông Cửu Long, chảy qua sáu quốc gia từ cao nguyên Tây Tạng tới biển Đông và bồi đắp nên vùng đồng bằng rộng lớn nhất cả nước ta';
       const q = HOOK_Q(2, t0 - 4000, { slimed: [], options: [long, 'Sông Đà', 'Sông Hồng', 'W'.repeat(200)] });
       return { ...base, snapshot: snap({ question: q, count: { t: 'count', answered: 5, of: 12 } }), later: [], readyMs: 1350 };
+    }
+    case 'late-pick':
+      return { ...script('late-watch', t0), choose: 'koi', readyMs: 900 };
+    case 'late-watch': {
+      // a newcomer in a hook question's clock: not a member of it, with no points yet
+      const q: QuestionMsg = { ...HOOK_Q(2, t0 - 4000, { slimed: [] }), member: false };
+      const players = standings().map(p => (p.id === ME ? { ...p, points: 0, streak: 0, place: standings().length } : p));
+      return { ...base, snapshot: snap({ question: q, players, count: { t: 'count', answered: 5, of: 12 } }), later: [], readyMs: 1350 };
     }
     case 'ranking': {
       // a tie for first: the same points, both 1st, two golds
@@ -436,7 +516,7 @@ function demoSocket(m: DemoMoment): SocketFactory {
     let open = true;
     // Sockets that never open: every one of `unreachable`, every one after the drop of `reconnecting`.
     const hangs = m === 'unreachable' || (m === 'reconnecting' && made > 1);
-    if (m === 'unreachable' && made === 1) setTimeout(() => { document.documentElement.dataset['fisherDemo'] = 'ready'; }, script(m, 0).readyMs);
+    if (m === 'unreachable' && made === 1) markReady(script(m, 0).readyMs);
     const later = (ms: number, fn: () => void): void => { timers.push(setTimeout(() => { if (open) fn(); }, ms)); };
     const say = (msg: object): void => on.message(JSON.stringify(msg));
     const socket: SocketLike = {
@@ -444,7 +524,12 @@ function demoSocket(m: DemoMoment): SocketFactory {
         const msg = JSON.parse(text) as BrowserMessage;
         if (msg.t === 'ping') later(5, () => say({ t: 'pong', now: serverNow() }));
         if (msg.t === 'answer' && script(m, serverNow()).locks) later(300, () => say({ t: 'locked' }));
-        if (msg.t === 'auth') {
+        if (msg.t === 'auth' && script(m, 0).choose !== undefined) {
+          later(5, () => say({ t: 'choose', look: script(m, 0).choose }));
+          markReady(script(m, 0).readyMs);
+          return;
+        }
+        if (msg.t === 'auth' || msg.t === 'enter') {
           const t0 = serverNow();
           const s = script(m, t0);
           if (s.refuse) {
@@ -453,7 +538,7 @@ function demoSocket(m: DemoMoment): SocketFactory {
               open = false;
               on.close(code, reason);
             });
-            setTimeout(() => { document.documentElement.dataset['fisherDemo'] = 'ready'; }, s.readyMs);
+            markReady(s.readyMs);
             return;
           }
           const joined: JoinedMsg = {
@@ -472,7 +557,7 @@ function demoSocket(m: DemoMoment): SocketFactory {
               });
             }
             // not held by the socket: the ranking's moment is ready after the server has closed it
-            setTimeout(() => { document.documentElement.dataset['fisherDemo'] = 'ready'; }, s.readyMs);
+            markReady(s.readyMs);
           });
         }
       },

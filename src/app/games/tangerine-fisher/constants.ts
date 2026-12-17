@@ -35,10 +35,14 @@ export const C = {
     mode: { x: 900, w: 220 },
     close: { x: 1140, w: 220 },
     start: { x: 1390, w: 220 },
+    /** The speaker button in the top bar's right corner, `touch` square, centred on `x`, clear of Start (which ends at 1500) and of the stage's edge; on the lobby and on the fish screen. */
+    sound: { x: 1550 },
     /** What the person is waiting for, under the shore. */
     messageY: 232,
     /** The eight fish in a row above the slots, which start at y 505 (the first row's fish and names). */
     picker: { y: 330, card: 104, gap: 14, portrait: 80, captionY: 410 },
+    /** The fish screen's Join game, under the picker's caption. */
+    join: { y: 510, w: 320 },
     /** One line of names, cut with an ellipsis, between the picker and the slots. */
     names: { y: 458, w: 1440, chars: 160 },
     toast: { y: 150, w: 1000, h: 72, ms: 4000 },
@@ -46,6 +50,8 @@ export const C = {
     board: { y: 290, w: 1040, h: 320 },
     /** A tapped fish or Watch or Play shows as pending at most this long (ms of game time) while the roster disagrees. */
     pendingMs: 5000,
+    /** The mode button reads Switching… and stays disabled at least this long (ms of game time) after a press, even if the server answers sooner: a double click must not switch twice. */
+    modeHoldMs: 400,
     /** A person who is not connected is drawn at this alpha. */
     awayAlpha: 0.4,
   },
@@ -103,6 +109,12 @@ export const C = {
     /** The tag's pointer tip stands this far above its hook's point. */
     lift: 38,
     pointer: 10,
+    /**
+     * The key's number (1 to 4) on a tag: a disc centred on the plate's top-left corner, so it stays clear of the answer (the
+     * answer keeps `pad` from the plate's sides and half of it from its top: the corner's distance from the answer's box,
+     * about 13.4, is more than the radius plus half the edge line, 1.5). It hangs past the plate and is no part of the tag's box.
+     */
+    key: { radius: 11, px: 15, fill: 0x0e2a47, text: '#ffffff' },
   },
   /**
    * The round screens: the lead-in, the hook and net rounds, their reveal, the waits and the ranking. Stage units
@@ -122,6 +134,8 @@ export const C = {
     marginMs: 300,
     /** A pause first seen with this long or less to go is the wait after a restart (the server's 20 s), not a host's (5 min). */
     restartWaitMs: 30000,
+    /** A player whose host ended the game, or closed the room under it, goes Home by itself this long after the notice first shows. */
+    hostEndMs: 10000,
     /** The swim area in the sea's units, the plan's Fixed numbers: the server does not send it. The school covers it. */
     swim: { left: 20, right: 1580, top: 200, bottom: 880 },
     /** A tap this close to a hook's point, in the sea's units, is a tap on that hook (the plan's Hooks row); a tap on a hook's tag is one too. */
@@ -133,14 +147,24 @@ export const C = {
     badge: { x: 1480, y: 62, w: 220, h: 104 },
     /** A tag that would reach under the corner's button or the badge stays below this stage y. */
     barBottom: 136,
-    /** The question while people read it: a cream panel under the shore that grows to fit, font from `maxPx` down to `minPx`. */
-    lead: { y: 210, w: 1240, maxPx: 44, minPx: 28, maxH: 600, pad: 28, headPx: 30 },
     /**
-     * The question while the clock runs, whole, in a strip along the bottom: clear of the anglers on the shore. While
-     * a net question is open it stands `barRoom` higher, over the water under the net, so the typing bar (about 200
-     * stage units on a phone) does not cover it. Font from `maxPx` down to `minPx`.
+     * The question, from the lead-in through its result, whole, in one box along the bottom: clear of the anglers on the
+     * shore. A net question's box stands `barRoom` higher the whole time, over the water under the net, so the typing bar
+     * (about 200 stage units on a phone) does not cover it. The question's letters go from `maxPx` down to `minPx`; the
+     * box is never lower than `cellH` of content, which holds the left cell, and the result's two lines. `secondsPx` is
+     * the size of the seconds in the left cell.
      */
-    strip: { w: 1560, cell: 190, maxPx: 30, minPx: 24, pad: 14, maxH: 420, edge: 8, barRoom: 210 },
+    strip: { w: 1560, cell: 190, maxPx: 40, minPx: 24, pad: 14, maxH: 420, edge: 8, barRoom: 210, cellH: 96, secondsPx: 52 },
+    /**
+     * The time bar along the strip's top edge: `top` under the edge, `h` thick, inset by the strip's corner radius, on a
+     * `track`. Green above `half`, amber down to `quarter`, red below. The seconds pulse in the last quarter, `amp` of
+     * their size over `ms`.
+     */
+    timeBar: {
+      top: 4, h: 8, track: 0x0e2a47, trackAlpha: 0.12,
+      green: 0x2fb36a, amber: 0xf2a900, red: 0xc62f2f, half: 0.5, quarter: 0.25,
+      pulse: { amp: 0.08, ms: 700 },
+    },
     /** The reveal's own line, in the strip's place: what happened to the player, or to the class. */
     result: { px: 34, minor: 26 },
     /** A board for a wait or a final state. */
@@ -161,23 +185,37 @@ export const C = {
       arriveMs: 800,
       /** Half an octopus's width at growth 1: octopi of fish that stood close are pushed this far apart, times their growth. */
       octopusHalf: 70,
-      /** The fish of one hook stand in rows of `perRow` under it, `dx` apart, the first row `below` under the hook's point, then `dy` lower. */
-      cluster: { perRow: 3, dx: 76, dy: 58, below: 70 },
       /** The points a right answer gained float up this far over the reveal. */
       gainRise: 40,
       gainPx: 30,
-      /** A hook round's points, a column beside the right hook's cluster: past `flipX` of the stage it goes on the left. */
+      /** A hook round's points, a column beside the right hook: past `flipX` of the stage it goes on the left. */
       gains: { dx: 190, top: 20, rowH: 36, px: 24, flipX: 0.7, max: 10, edge: 24, tornTop: 230 },
     },
-    /** A fish held by the octopus through the lead-in is spat out over this long once the clock starts (server ms). */
+    /** An aimed tag pops (grows by `aimPop`, then back) over `aimPopMs`; with motion off it only changes look. */
+    aimPopMs: 220,
+    /** A choice shows `aimed` at once; without the server's swim to that hook (a dropped tap) the mark goes after this long (server ms). */
+    aimWaitMs: 1500,
+    aimPop: 0.08,
+    /** A tap the engine took on open water leaves a ring that widens from `from` to `to` stage units of radius and fades over `rippleMs`; with motion off it stays `still` wide and only fades. */
+    rippleMs: 600,
+    ripple: { from: 12, to: 60, still: 36, width: 5, color: 0xffffff, alpha: 0.85 },
+    /** A fish an octopus holds from a reveal is spat out over this long from the break's first frame (the scene's ms). */
     spitMs: 700,
     /**
-     * After a change of phase or of an octopus's hold, a fish swims to its new place (the break's slots, a new question's,
-     * its swim after a spit) at this many stage units a ms rather than jump; once within `near` it keeps to it exactly.
+     * After a change of phase or of an octopus's hold, or a `joined` whose snapshot puts it elsewhere, a fish swims to its
+     * swim (after a reveal, after a spit) at this many stage units a ms rather than jump; once within `near` it keeps to it
+     * exactly. A place the scene eases toward is never neared faster.
      */
     catchUp: { perMs: 2.5, near: 2 },
     /** The break's "Next question in N": a quiet plate at the bottom of the open sea. */
     breakLine: { w: 360, h: 56 },
+    /** "You can answer the next question.": a quiet line on the strip's top edge, at its left end, `gap` above it. */
+    lateLine: { w: 460, h: 56, gap: 10 },
+    /**
+     * The start countdown, big letters in the middle of the sea: "3", "2", "1" while more than 3000, 2000 and 1000 ms are left to
+     * the break's end, then "Let's go!". A change pops: the letters start at `pop.from` times their size and ease to 1 over `pop.ms`.
+     */
+    startCount: { y: 400, px: 260, goPx: 190, ink: 8, color: '#ffd23f', pop: { from: 1.5, ms: 280 } },
     /**
      * The menu the corner's gear (or Esc) opens over the running game (`scenes/round-menu.ts`): a scrim of `R.dark` at
      * `scrim`, then one centred cream plate `w` wide and at most `maxH` tall, at least `edge` from the stage's top. Its
@@ -187,9 +225,23 @@ export const C = {
      */
     menu: {
       depth: 140, gearAlpha: 0.7, scrim: 0.55, w: 1040, maxH: 852, edge: 24, pad: 30,
-      headH: 100, titlePx: 36, linePx: 26, close: 88, closeIn: 8,
+      headH: 100, titlePx: 36, linePx: 26, close: 88, closeIn: 8, soundGap: 12,
       captionH: 46, captionPx: 22, rowH: 56, rowGap: 6, rowPx: 26, pointsPx: 28, pointsW: 130, placeW: 60, medalR: 20, fishPx: 46,
       youW: 70, pinGap: 30, footH: 103, noteH: 40, confirmH: 200, buttonW: 270, gap: 24, buttonPx: 28, askPx: 32,
+    },
+    /**
+     * The ranking board of the break (`scenes/break-board.ts`): at the right of the sea, `right` the stage's edge less
+     * its margin, `w` wide, from `top` under the corner badge, `max` rows of `rowH` (a plate `rowH - rowGap` tall) and,
+     * when the reader stands below them, `pinGap` more above their row. Inside a row: the place at `placeX`, the arrow
+     * (`arrowPx` wide, green up and red down) at `arrowX` with the places moved right of it, the fish at `fishX`, the
+     * name from `nameX`; the points won end `edge` from the row's right edge, the points `gainW` from it and are
+     * `pointsW` wide; `medalR` is a medal's disc; `youW` is kept for the reader's "YOU". Names the person typed use `px`, the rest `smallPx`.
+     * The rows stand in the old order for `holdMs`, then slide to the new one over `slideMs`.
+     */
+    breakBoard: {
+      right: 1584, w: 520, top: 140, max: 10, rowH: 52, rowGap: 6, pinGap: 22, holdMs: 1200, slideMs: 900,
+      px: 24, smallPx: 20, arrowPx: 18, medalR: 17, placeX: 28, arrowX: 70, fishX: 138, fishPx: 40, nameX: 166, edge: 10, gainW: 86, pointsW: 84, youW: 56,
+      up: 0x2fb36a, down: 0xc62f2f,
     },
     /** The "YOU" beside the reader's own name in the menu's standings: a deep tangerine that reads on the light row. */
     youInk: '#c2560a',
@@ -210,12 +262,34 @@ export const C = {
     ranking: {
       titleY: 44, factsY: 90, mineY: 128, podiumTop: 190, rise: 30, card: { w: 300, h: 170 }, portrait: 92,
       rowsY: 392, rowH: 46, rowGap: 6, columnW: 380, columnGap: 16, perColumn: 7, bob: 6,
+      /** The notice "The host ended the game." with its count, on a dark plate under the columns (30 players end at y 750). */
+      leave: { y: 792, w: 640, h: 92, noticeDy: 28, countDy: 64, alpha: 0.85 },
     },
   },
   ui: {
     /** Stage units. The canvas is this times the pixel ratio, which `maxPixelRatio` caps so the canvas stays about 2000 px wide. */
     stage: { w: 1600, h: 900 },
     maxPixelRatio: 1.25,
+    /**
+     * The music's gain and the short sounds' gain, 0 to 1 (`sound.ts`). Each short sound is one oscillator: its wave, its
+     * pitch in Hz (gliding to `toHz` when given) and its length in ms.
+     */
+    sound: {
+      musicVolume: 0.175,
+      fxVolume: 0.11,
+      fx: {
+        /** A hook chosen: a bright pop that rises. */
+        choose: { wave: 'triangle', hz: 520, toHz: 780, ms: 90 },
+        /** A tap on the water: a soft drop that falls. */
+        tap: { wave: 'sine', hz: 320, toHz: 170, ms: 80 },
+        /** Any button: a short, low tick. */
+        press: { wave: 'triangle', hz: 400, ms: 45 },
+        /** A typed answer sent: a longer rising note. */
+        send: { wave: 'sine', hz: 600, toHz: 900, ms: 140 },
+        /** A fish picked: a high chirp. */
+        pick: { wave: 'square', hz: 880, toHz: 1100, ms: 60 },
+      },
+    },
     /** A screen whose short side is under this many CSS px is a phone's: held upright, the game asks to be turned. */
     phoneMaxPx: 600,
     /**
@@ -223,6 +297,8 @@ export const C = {
      * answer, or a finger lifted from a press begun before the stop, would reload the page unasked.
      */
     reloadArmMs: 1000,
+    /** How long a widget that comes or goes inside a screen takes to fade in or out, in ms of the scene's time (`scenes/fade.ts`), and the typing bar's opacity. */
+    fadeMs: 200,
     // A bright cartoon sea: tangerine accent, clear blues and teals, cream panels, navy text.
     colors: {
       seaTop: 0x8fe3f7,
@@ -254,7 +330,8 @@ export const C = {
     read: { family: 'Open Sans', stack: '"Open Sans", Arial, sans-serif', weight: '600' },
     pad: 60,
     sea: { bands: 48, surfaceY: 90 },
-    button: { w: 240, h: 64, radius: 16 },
+    /** A button held down dips `dip` stage units and its colour goes `shade` of itself (the hit box does not move). */
+    button: { w: 240, h: 64, radius: 16, press: { dip: 3, shade: 0.8 } },
     /** The question asked once before End or Close room (`look/confirm.ts`), over the stage dimmed. */
     confirm: { w: 900, h: 340, textY: 100, minorY: 175, minorPx: 26, buttonW: 300, buttonH: 88, gap: 40, pad: 34, dim: 0x0e2a47, dimAlpha: 0.6 },
     panel: { radius: 24, edge: 4 },

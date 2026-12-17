@@ -2,7 +2,7 @@
 
 Owns: everything that decides how anything looks, as drawings a scene composes and never draws. A
 scene imports one door per drawing: `fish.ts`, `sea.ts`, `angler.ts`, `hook.ts`, `octopus.ts`,
-`jelly.ts`, `net.ts`, `ui.ts` for the widgets, `scroll-thumb.ts` for the thumb of a scrolling list and `confirm.ts` for the question asked before Close room. The `-draw` and `-catalogue` files behind a door
+`jelly.ts`, `net.ts`, `ui.ts` for the widgets (its `arrow`, a filled triangle up or down, is the break board's: Oswald has no arrow letters), `scroll-thumb.ts` for the thumb of a scrolling list, `time-bar.ts` for the bar on the question strip's top edge, `ripple.ts` for the rings of water taps and `confirm.ts` for the question asked before Close room. The `-draw` and `-catalogue` files behind a door
 are not imported by scenes. `bake.ts`, `ink.ts`, `layers.ts` and `canvas-pool.ts` are the shared
 kit. `spec-recording.ts` is imported only by specs.
 
@@ -87,7 +87,7 @@ kit. `spec-recording.ts` is imported only by specs.
   (position, scale, rotation, alpha, a swapped texture). Text is made with `safeText`, which drops
   opaque pooled canvases first.
 - Depths are `LAYER` in `layers.ts`, back to front: sea, angler, fish (`depthOf`, 0 to 6), octopus,
-  label, net, school, line, hook, mark, own fish (`LAYER.own + depthOf`), own octopus, own label, tag. The
+  label, net, school, line, hook, mark, own fish (`LAYER.own + depthOf`), own octopus, own label, ripple, tag. The
   school hides every fish and name under it, and never a hook, its tag, an angler's line or the player's
   own fish and name. A scene puts every object directly on its display list at the depth the drawing
   sets, and gives the player's own fish and name `LAYER.own + depthOf(streak)` and `LAYER.ownLabel`. An
@@ -126,8 +126,12 @@ past the box, or above the box where the stage has no room at the side.
 origin at the hook's point; the tag stands `C.tag.lift` above it, toward the shore. The hook is a J about
 60 tall: an eye `HOOK_EYE` above the origin, a shank straight down through the origin, a round bend
 curling to its right and a point with a thin barb rising to half the shank's height. `setPosition(x, y)` moves
-hook, tag and `tagBox`. Mode `carrying`, `locked` (the player's own choice), `right` (lit) or `dimmed`;
-an empty answer is an empty hook with no tag.
+hook, tag and `tagBox`. Mode `carrying`, `aimed` (the player's own choice, made and not yet bitten: a cream tag in a heavy tangerine outline with no padlock, a bare tangerine ring on the hook with no halo, and a pop of the tag by `C.round.aimPop` over `C.round.aimPopMs` from its first tick in the mode, none with `motion` false), `locked` (the player's own choice once bitten: padlock, halo), `right` (lit) or `dimmed`;
+an empty answer is an empty hook with no tag. `key` (1 to 4, or null) puts a small number on the tag: a disc
+(`C.tag.key`) centred on the plate's top-left corner, drawn with the plate (`drawTag`'s `keyed`), with the digit
+in a Text of its own that follows it in the tag (the answer's Text is always first in `tag.list`). The disc stays clear of the
+answer's text box at every size and hangs over the plate's top and left by its radius plus half the edge line. `tagBox` is the plate alone, with or without a number: the disc is
+decoration and moves nothing. A mode's drawing keeps the plate's box and fit. A change of `key` alone remakes no answer Text and does not change the fit.
 
 An answer is never cut, with no ellipsis, and its tag stays on the stage. `fitTag` wraps it (a binary
 search for each line's break; a word wider than a line breaks between graphemes) and shrinks the font by 2
@@ -193,6 +197,26 @@ so the mesh (`LAYER.net`) lies over every fish but the player's own. It hides ev
 scene adds at `LAYER.mark`, and `place(x, y, size, scale)` at that fish's carried position. A scene calls `mark.tick` and `mark.place` every
 frame, in either order (`tick` keeps the pulse, `place` the size and position), and destroys the mark with
 the net.
+
+## Time bar (`time-bar.ts`)
+
+`timeBar(scene, x, y, w)`: `x, y, w` are the question strip's top left and width. It makes one Graphics through
+`scene.add.graphics()`, as `scroll-thumb.ts` does, so it is on the display list at once; `object` is that Graphics and
+the scene sets its depth (the strip's plus 0.25). The bar lies along the strip's top edge, inset by the panel's corner
+radius. `set(fraction, color)` fills that share from the left end and redraws only when the width in whole stage units
+or the colour changes; `fraction` and `color` hold what was set. `timeColor(fraction)` gives the colour (`C.round.timeBar`).
+
+## Ripple (`ripple.ts`)
+
+`createRipples(scene)` gives `add(x, y)` (stage units), `tick(timeMs, motion)`, `rings` (each ring's `x`, `y`, `radius`, `alpha` as last drawn) and `destroy()`. Each ring is one Graphics through `scene.add.graphics()` at `LAYER.ripple` (over every fish and name,
+under every tag and widget). It is born at the next `tick`, widens from `C.round.ripple.from` to `to` and fades over `C.round.rippleMs` of the time passed to `tick`, with `motion` false it keeps `still` and only fades, and is destroyed when done. It owns no timer and no tween; the scene ticks it from `update` and calls `destroy()` on its end.
+
+## Buttons (`ui.ts`)
+
+`button` and `iconButton` paint a pressed look while held: the face and caption dip `C.ui.button.press.dip` and the colour goes `shade` of itself; the container's size and hit box never change. The look is paint only and never decides whether the button fires: the action's own state (`pressed`) is separate and works as it did before the look existed. The look starts at a `pointerdown` on the button and ends at the first of a `pointerup` on it, a `pointerout` from it, the next release of any pointer that the button's own scene hears (the scene input's `pointerup` and its release outside the canvas; the watcher is armed at a press and stays armed until that release) or `Button.release()` (Home's list, when a press becomes a drag; it ends the look only). A release taken by a scene above, the Sideways cover, is not heard: the look then stays until the next release. A button
+drawn again while held through `keepPress` looks pressed again from its emitted `pointerdown`.
+
+`iconButton`'s icons are `gear`, `close`, `left`, `right`, `sound-on` and `sound-off`; the button is named by its icon, and the sound pair is two names for one switch (`sound-on` while sound is on). The speaker is drawn in the button's own ink, so a disabled one greys it.
 
 ## Verify
 

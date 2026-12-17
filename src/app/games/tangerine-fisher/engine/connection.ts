@@ -37,8 +37,11 @@ export interface LiveOptions {
   onChange?: (state: RoomState) => void;
 }
 
-/** Where the connection is. `token`: asking for a token; `opening`: a socket not open yet; `open`: `auth` sent. */
-type Stage = 'idle' | 'token' | 'opening' | 'open' | 'joined' | 'waiting' | 'checking' | 'over';
+/**
+ * Where the connection is. `token`: asking for a token; `opening`: a socket not open yet; `open`: `auth` sent (and
+ * after `enter`, until `joined`); `choosing`: the server sent `choose` and waits for `enter`.
+ */
+type Stage = 'idle' | 'token' | 'opening' | 'open' | 'choosing' | 'joined' | 'waiting' | 'checking' | 'over';
 
 /** The frames of a second kept for taps and looks, which their own gaps already hold to this many: 4 + 2. */
 const RESERVED = Math.ceil(1000 / NET.tapGapMs) + Math.ceil(1000 / NET.lookGapMs);
@@ -65,7 +68,7 @@ const SILENT = new Set<string>(['look', 'mode', 'start', 'pause', 'resume']);
  * One visit to a room: signs in, stays alive, reconnects, keeps the server's clock, holds what it sends under the
  * server's limits, and turns what the server says into `state` through `reduce`. Screens read `state` and call the
  * commands; each command returns false when it was not taken. Nothing is sent before `auth`, and nothing but
- * pings before `joined`.
+ * pings before `joined`, except the one `enter` after `choose`.
  */
 export class LiveConnection {
   state: RoomState = initialRoom();
@@ -128,9 +131,13 @@ export class LiveConnection {
   /** The question my answer went out for on this socket; `joined` and the answer's own refusal clear it. */
   private answeredN: number | null = null;
   /** The text of my last answer and its question: kept through a refusal and a drop, for another try and to show it. */
-  private myText: { n: number; text: string } | null = null;
-  /** The question whose clock `phaseNow` has seen running. */
-  private openedN: number | null = null;
+  private myText: { n: number; opensAt: number; text: string } | null = null;
+  /** The question whose clock `phaseNow` has seen running: its `n` and `opensAt`, the two that tell a question. */
+  private openedQ: { n: number; opensAt: number } | null = null;
+  /** A `choose` came on the current socket, and when (local time): a second one there is no new question. */
+  private choseAt: number | null = null;
+  /** The fish of `enter`, kept through a drop until `joined`, sent again at once if the next socket's server asks again. */
+  private enterWanted: string | null = null;
 
   constructor(private readonly o: LiveOptions) {
     this.clock = new ServerClock(o.now);
@@ -213,19 +220,21 @@ export class LiveConnection {
     if (this.stage !== 'joined' || measured.kind !== 'ok') return false;
     if (q === null || !this.canAnswer()) return false;
     this.answeredN = q.n;
-    this.myText = { n: q.n, text: measured.text };
+    this.myText = { n: q.n, opensAt: q.opensAt, text: measured.text };
     this.queue.push({ t: 'answer', text: measured.text });
     this.pump();
     return true;
   }
 
   /**
-   * Whether `answer` would send now: an open net question, a player who has not answered, and no answer of mine
-   * out for it (one goes out again only after its own refusal, or a drop).
+   * Whether `answer` would send now: an open net question I am a member of, a player who has not answered, and no
+   * answer of mine out for it (one goes out again only after its own refusal, or a drop).
    */
   canAnswer(): boolean {
     const q = this.state.question;
     if (this.stage !== 'joined' || q === null || q.kind !== 'fill' || this.state.watching || this.state.answered || this.answeredN === q.n) return false;
+    // Not a member of this question (joined late, or away when it opened): the server refuses my answer.
+    if (this.state.notMember === q.n) return false;
     return this.phaseNow() === 'question';
   }
 
@@ -235,9 +244,9 @@ export class LiveConnection {
    */
   phaseNow(): Phase | null {
     const phase = phaseAt(this.state, this.serverNow());
-    const n = this.state.question?.n ?? null;
-    if (phase === 'question') this.openedN = n;
-    else if (phase === 'lead-in' && n !== null && this.openedN === n) return 'question';
+    const q = this.state.question;
+    if (phase === 'question') this.openedQ = q && { n: q.n, opensAt: q.opensAt };
+    else if (phase === 'lead-in' && q && this.openedQ?.n === q.n && this.openedQ.opensAt === q.opensAt) return 'question';
     return phase;
   }
 
@@ -250,11 +259,23 @@ export class LiveConnection {
   myAnswer(): MyAnswer | null {
     const q = this.state.question;
     if (q === null || q.kind !== 'fill' || this.state.watching) return null;
-    const text = this.myText?.n === q.n ? this.myText.text : null;
+    const text = this.myText?.n === q.n && this.myText.opensAt === q.opensAt ? this.myText.text : null;
     if (this.state.answered) return { state: 'taken', text };
     if (text === null) return null;
     // Through a drop it stays `sending`: only the next `joined`'s snapshot says whether the server had it.
     return { state: this.answeredN === q.n ? 'sending' : 'not-taken', text };
+  }
+
+  /**
+   * The fish picked on the fish screen: sent once, only while the server asks (`choosing`); the status is then
+   * `signing-in` until `joined`. The pick is kept through a drop until `joined`: the server asks again on the next
+   * socket and gets it at once. `look` is any non-blank string: the server takes an id that is no fish as the remembered one.
+   */
+  enter(look: string): boolean {
+    if (typeof look !== 'string' || look === '' || this.stage !== 'choosing') return false;
+    this.enterWanted = look;
+    this.sendEnter(look);
+    return true;
   }
 
   start(): boolean { return this.command('start'); }
@@ -348,7 +369,7 @@ export class LiveConnection {
     this.setStatus({ kind: 'signing-in' });
     this.lastFrame = this.o.now();
     this.authAt = this.lastFrame;
-    this.write({ t: 'auth', token });
+    this.write({ t: 'auth', token, choose: true });
     this.beat();
   }
 
@@ -394,6 +415,7 @@ export class LiveConnection {
       this.forceNext = false;
       this.renewedToken = null;
       this.answeredN = null;
+      this.enterWanted = null;
       this.apply(m);
       // A choice made before a drop survives it, and is sent again only if the server does not have it.
       if (this.state.phase !== 'lobby') this.lookWanted = null;
@@ -411,12 +433,33 @@ export class LiveConnection {
       this.ping();
       return;
     }
+    if (m.t === 'choose') return this.chose(m.look, now);
     if (this.stage !== 'joined') return;
     if (m.t === 'refused') this.apply({ t: '#refused', reason: m.reason, of: this.refusedOne() });
     else this.apply(m);
     if (m.t === 'roster') this.rosterCame();
     else if (m.t === 'locked') this.settle(a => a.kind === 'answer', true);
     this.startedOrNot();
+  }
+
+  /**
+   * The server asks this newcomer to pick a fish. Taken only once a socket, signed in and not joined: a `choose` after
+   * `joined` or a second one on the same socket changes nothing. With a fish already picked (a drop after `enter`)
+   * it is sent again at once and the fish screen does not show.
+   */
+  private chose(look: string, now: number): void {
+    if (this.stage !== 'open' || this.choseAt !== null) return;
+    this.choseAt = now;
+    if (this.enterWanted !== null) return this.sendEnter(this.enterWanted);
+    this.stage = 'choosing';
+    this.setStatus({ kind: 'choosing', look });
+  }
+
+  private sendEnter(look: string): void {
+    this.stage = 'open';
+    this.setStatus({ kind: 'signing-in' });
+    this.queue.push({ t: 'enter', look });
+    this.pump();
   }
 
   /** Out of the lobby, a Start has its outcome: nothing is refused for it any more. */
@@ -491,7 +534,9 @@ export class LiveConnection {
   private closed(code: number, reason: string): void {
     const wasOpening = this.stage === 'opening';
     const now = this.o.now();
-    const stayedUp = this.joinedAt !== null && now - this.joinedAt >= NET.stableMs;
+    // In the room, or asked to choose: a socket the server let that far.
+    const upSince = this.joinedAt ?? this.choseAt;
+    const stayedUp = upSince !== null && now - upSince >= NET.stableMs;
     // The server's 4001 for an `auth` that came after its 5 s: sent late, never sent, or answered that long after.
     const lateAuth = this.authAt === null || this.authAt - this.askedAt > NET.signInLateMs || now - this.authAt >= NET.signInLateMs;
     this.drop();
@@ -595,6 +640,7 @@ export class LiveConnection {
     this.modeReady = false;
     this.lookAfterJoin = false;
     this.joinedAt = null;
+    this.choseAt = null;
     this.authAt = null;
     if (sock) {
       try {
@@ -613,7 +659,7 @@ export class LiveConnection {
    * earliest moment more can go.
    */
   private pump(): void {
-    if (this.stage !== 'open' && this.stage !== 'joined') return;
+    if (this.stage !== 'open' && this.stage !== 'choosing' && this.stage !== 'joined') return;
     this.cancel('flush');
     const now = this.o.now();
     while (this.room(now) > 0) {
@@ -745,4 +791,37 @@ export class LiveConnection {
       cancel();
     }
   }
+}
+
+/** What `checkRoom` takes: the room's live address, the token source and the browser's socket and timers. */
+export interface CheckOptions {
+  url: string;
+  token: TokenSource;
+  socket: SocketFactory;
+  after: After;
+}
+
+/**
+ * After the host's Close room over REST: one short socket to the room's live address that only asks the live room to
+ * read its game row again, so a game still running there learns of the close at once and sends everyone away with the
+ * host's words. Signs in with `check: true` and sends nothing more; the server joins nothing for it and closes it once
+ * the room has looked (`CLOSE.checked`), else it is closed here after `NET.checkMs`. No token, no socket. Never tries
+ * again and never throws: a check that fails leaves the room to learn of the close at its next save, as before.
+ */
+export function checkRoom(o: CheckOptions): void {
+  void o.token(false).then(answer => {
+    if (answer.kind !== 'token') return;
+    let done = false;
+    let cancel: () => void = () => undefined;
+    const sock: SocketLike = o.socket(o.url, {
+      open: () => { if (!done) sock.send(frameOf({ t: 'auth', token: answer.token, check: true })!); },
+      message: () => undefined,
+      close: () => { done = true; cancel(); },
+    });
+    cancel = o.after(NET.checkMs, () => {
+      if (done) return;
+      done = true;
+      sock.close();
+    });
+  }).catch(() => undefined);
 }

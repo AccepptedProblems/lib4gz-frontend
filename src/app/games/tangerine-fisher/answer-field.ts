@@ -1,10 +1,12 @@
+import { C } from './constants';
 import { measureAnswer, SERVER } from './engine/wire';
 
 /**
  * The net round's typing bar: the one thing in the game that is not drawn in the canvas. A real text field, so a
  * phone brings up its keyboard and a person can type Vietnamese with their own input method. It makes its own
  * element inside `host` (the game's stage, which is `position: relative`) and takes it out again on `remove()`,
- * with every listener it added. It never touches Angular.
+ * with every listener it added. It never touches Angular. It fades in, and out when `remove(true)` asks, by a CSS
+ * opacity transition over `C.ui.fadeMs`; a bar fading out is disabled and inert from the first moment.
  *
  * On a phone the keyboard covers part of the screen: the bar follows the visual viewport so it sits just above the
  * keyboard, inside the stage, and the page's scroll is put back when the bar goes. While it is lifted so, it covers the
@@ -29,8 +31,12 @@ export interface AnswerField {
   /** The question over the field, shown only while the bar is lifted over the strip. */
   readonly question: HTMLElement;
   readonly removed: boolean;
-  /** Takes the bar out of the page, once, with its listeners; puts the page's scroll back. */
-  remove(): void;
+  /**
+   * Takes the bar away, once, with its listeners, and puts the page's scroll back. `fading`: its element stays,
+   * disabled and inert (it takes no tap, no key and no focus), and fades out until a later `remove()` takes it out of
+   * the page; else the element goes at once.
+   */
+  remove(fading?: boolean): void;
 }
 
 /** The class of the bar's element, for specs and for nothing else. */
@@ -52,6 +58,7 @@ export function openAnswerField(host: HTMLElement, opts: AnswerFieldOptions): An
     position: 'absolute', left: '0', right: '0', bottom: '0', zIndex: '5', boxSizing: 'border-box',
     display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', padding: '8px 12px',
     background: 'rgba(14, 42, 71, 0.92)', color: '#ffffff', fontFamily: '"Open Sans", Arial, sans-serif',
+    opacity: '0', transition: `opacity ${C.ui.fadeMs}ms ease`,
   } satisfies Partial<CSSStyleDeclaration>);
 
   const label = doc.createElement('label');
@@ -151,6 +158,9 @@ export function openAnswerField(host: HTMLElement, opts: AnswerFieldOptions): An
   host.appendChild(form);
   check();
   place();
+  // laid out at opacity 0 first, so the change to 1 is a transition: the bar fades in, and takes a tap and a key at once
+  void form.offsetHeight;
+  form.style.opacity = '1';
   // A mouse and a keyboard: ready to type. A touch screen waits for a tap, so no keyboard jumps up uninvited.
   if (win.matchMedia?.('(pointer: fine)').matches) input.focus({ preventScroll: true });
 
@@ -162,8 +172,11 @@ export function openAnswerField(host: HTMLElement, opts: AnswerFieldOptions): An
     verdict,
     question,
     get removed() { return removed; },
-    remove() {
-      if (removed) return;
+    remove(fading = false) {
+      if (removed) {
+        if (!fading) form.remove();
+        return;
+      }
       removed = true;
       if (frame !== 0) win.cancelAnimationFrame(frame);
       frame = 0;
@@ -174,7 +187,11 @@ export function openAnswerField(host: HTMLElement, opts: AnswerFieldOptions): An
       win.visualViewport?.removeEventListener('scroll', schedule);
       win.removeEventListener('resize', schedule);
       if (doc.activeElement === input) input.blur();
-      form.remove();
+      input.disabled = true;
+      button.disabled = true;
+      form.inert = true;
+      form.style.opacity = '0';
+      if (!fading) form.remove();
       if (win.scrollX !== scroll.x || win.scrollY !== scroll.y) win.scrollTo(scroll.x, scroll.y);
     },
   };

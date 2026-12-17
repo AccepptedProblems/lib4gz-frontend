@@ -4,11 +4,13 @@ import { bridgeOf, ColumnPage, GameData, PageMove } from '../bridge';
 import { C } from '../constants';
 import { Confirm, confirmBox } from '../look/confirm';
 import { scrollThumb, ScrollThumb } from '../look/scroll-thumb';
-import { backdrop, button, clearScene, clip, clipped, iconButton, label, listRow, panel, setupStage, wrapText } from '../look/ui';
+import { backdrop, button, type Button, clip, clipped, iconButton, label, listRow, panel, setupStage, wrapText } from '../look/ui';
+import { Fades } from './fade';
 import { SCENE } from './keys';
 import { LobbyStart } from './lobby';
 import { RankingStart } from './ranking';
 import { stagePoint } from './sea-view';
+import { soundOf } from '../sound';
 
 const UI = C.ui;
 const H = UI.home;
@@ -64,6 +66,10 @@ export class HomeScene extends Phaser.Scene {
   /** The closing line last drawn ('' for none), and whether the view stood at the end of the rows just before this redraw. */
   private footer = '';
   private atEnd = false;
+  /** The notice and the Close room question fade in and out (`fade.ts`), which owns and destroys them; the rest of Home is drawn again at once. */
+  fades: Fades | null = null;
+  /** What the last draw handed to `fades`, by name. */
+  private faded: Record<string, Phaser.GameObjects.GameObject[]> = {};
 
   constructor() {
     super(SCENE.home);
@@ -76,6 +82,7 @@ export class HomeScene extends Phaser.Scene {
 
   create(): void {
     this.visit++;
+    soundOf(this).stop();
     this.ended = false;
     this.busy = false;
     this.message = this.notice;
@@ -86,6 +93,8 @@ export class HomeScene extends Phaser.Scene {
     this.view = null;
     this.footer = '';
     this.atEnd = false;
+    this.fades = new Fades(this);
+    this.faded = {};
     setupStage(this);
     const bridge = bridgeOf(this);
     this.epoch = bridge.data.finishedList.epoch;
@@ -104,6 +113,7 @@ export class HomeScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, end);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       end();
+      this.fades?.clear();
       input.off(Phaser.Input.Events.POINTER_DOWN, this.pressDown, this);
       input.off(Phaser.Input.Events.POINTER_MOVE, this.pressMove, this);
       input.off(Phaser.Input.Events.POINTER_UP, this.pressUp, this);
@@ -118,10 +128,18 @@ export class HomeScene extends Phaser.Scene {
     }
   }
 
+  /** Moves the notice's and the question's fades, by the scene's time. */
+  override update(time: number): void {
+    this.fades?.tick(time);
+  }
+
   private show(data: GameData): void {
     if (this.ended) return;
-    clearScene(this);
+    // `clearScene`, but for what `fades` holds: the notice and the question, which it fades out over the new screen
+    for (const o of [...this.children.list]) if (!this.fades?.owns(o)) o.destroy();
+    this.confirm?.settle();
     this.confirm = null;
+    this.faded = {};
     const old = this.view;
     this.atEnd = old !== null && this.scroll >= old.max - H.moreWithin;
     this.view = null;
@@ -138,6 +156,7 @@ export class HomeScene extends Phaser.Scene {
     // The question survives a redraw, and goes when the room it asks about is no longer the one shown.
     if (this.closing && data.room?.id !== this.closing.id) this.closing = null;
     if (this.closing && !this.busy) this.askClose(this.closing);
+    else this.fades?.draw('home', this.faded, this.time.now);
   }
 
   private student(data: GameData): void {
@@ -303,7 +322,11 @@ export class HomeScene extends Phaser.Scene {
       return;
     }
     const dy = stagePoint(this.cameras.main, pointer.x, pointer.y).y - d.y;
-    if (Math.abs(dy) > H.dragPx) d.moved = true;
+    if (Math.abs(dy) > H.dragPx && !d.moved) {
+      d.moved = true;
+      // the press is a drag now: no Ranking button stays painted held (the tap rule is `canPress`, unchanged)
+      for (const b of this.view?.rankings ?? []) (b as Button).release();
+    }
     if (d.moved) this.scrollTo(d.from - dy, dy < 0);
   }
 
@@ -346,7 +369,7 @@ export class HomeScene extends Phaser.Scene {
 
   /** The last refusal, in red; `originX` 0.5 centres it on `x`. */
   private note(x: number, y: number, width: number, originX = 0.5): void {
-    if (this.message) wrapText(this, x, y, this.message, width, { size: UI.font.small, color: UI.colors.danger, originX, bold: true });
+    if (this.message) this.faded['notice'] = [wrapText(this, x, y, this.message, width, { size: UI.font.small, color: UI.colors.danger, originX, bold: true })];
   }
 
   private enter(room: FisherRoom): void {
@@ -391,6 +414,8 @@ export class HomeScene extends Phaser.Scene {
         this.show(bridgeOf(this).data);
       },
     });
+    this.faded['confirm'] = [...this.confirm.objects];
+    this.fades?.draw('home', this.faded, this.time.now);
   }
 
   private close(room: FisherRoom): void {

@@ -5,18 +5,19 @@ import { C } from '../constants';
 import { ended, fill, joined, question, reveal, roster, rosterRow, swim } from '../engine/fakes';
 import { NET } from '../engine/numbers';
 import { slotPoint } from '../engine/swim';
-import { Status } from '../engine/room';
+import { RoomState, Status } from '../engine/room';
 import { BrowserMessage, CLOSE, JoinedMsg, QuestionMsg, RevealRow, Snapshot, Standing } from '../engine/wire';
 import { FISH_IDS } from '../look/fish';
 import { School, SCHOOL_FADE_MS } from '../look/jelly';
 import { BAKE_MARGIN } from '../look/bake';
 import { PACK_SCALE } from '../look/net';
 import { finishedGame, room } from '../testing/fakes';
-import { brokenNotice, buttonsOf, HeadlessGame, headlessGame, mouse, pressReload, shown, tap, texts } from '../testing/scene';
+import { brokenNotice, buttonsOf, HeadlessGame, headlessGame, mouse, mouseMove, pressReload, shown, tap, texts } from '../testing/scene';
 import { SpecClock } from '../testing/spec-clock';
 import { DRAFT_KEY, SCENE } from './keys';
 import { LAYER } from '../look/layers';
 import { MEDALS, RankingScene } from './ranking';
+import { BoardDrawn, BoardRow } from './break-board';
 import { RoundScene } from './round';
 import { MenuDrawn, rowsThatFit, standingRows } from './round-menu';
 import { takeDrawingErrors } from './guard';
@@ -25,6 +26,8 @@ import { SidewaysScene } from './sideways';
 
 const R = C.round;
 const HOOK = [{ x: 260, y: 330 }, { x: 620, y: 330 }, { x: 980, y: 330 }, { x: 1340, y: 330 }];
+/** How far apart the server stands two fish in a row under one hook. */
+const DX = 76;
 
 /**
  * The rounds on headless Phaser, the visit on the engine's fake network and fake clock. The server's messages are
@@ -34,10 +37,14 @@ const HOOK = [{ x: 260, y: 330 }, { x: 620, y: 330 }, { x: 980, y: 330 }, { x: 1
 describe('tangerine fisher rounds', () => {
   let h: HeadlessGame;
   let destroyed = false;
+  /** A game was booted by this spec and not yet torn down: a spec that boots none (a pure function) leaves `h` unset or the last spec's, already destroyed. */
+  let booted = false;
   /** How far the fake server's clock is ahead of the browser's. */
   let offset = 0;
   const clock = new SpecClock();
   const { until, play } = clock;
+  /** Lets what just left the screen finish its fade (`C.ui.fadeMs` of the scene's time) and go; the server's clock stands still. */
+  const faded = (): Promise<void> => play(C.ui.fadeMs);
 
   const round = (): RoundScene => h.game.scene.getScene(SCENE.round) as RoundScene;
   const stage = (): RoundStage => round().stage!;
@@ -56,6 +63,7 @@ describe('tangerine fisher rounds', () => {
 
   async function boot(data: Partial<GameData>, width?: number, type?: number): Promise<void> {
     destroyed = false;
+    booted = true;
     h = headlessGame(data, width, type);
     await clock.take(h.game);
     await until(() => active(SCENE.home), 'Home');
@@ -103,6 +111,36 @@ describe('tangerine fisher rounds', () => {
     await play(48);
   }
 
+  /** Where every fish the stage shows stands now. */
+  const places = (): Map<string, { x: number; y: number }> => new Map(ROSTER.filter(r => stage().shownOf(r.id)?.at).map(r => [r.id, at(r.id)]));
+
+  /**
+   * A reconnect: the socket drops, comes back and the server lets the person in again with `snapshot`, on the same scene.
+   * Plays `ms` of frames and gives the most any fish moved in one of them. `as` a host reads it as the watching host.
+   */
+  async function rejoin(snapshot: Partial<Snapshot>, ms = 1000, as: 'player' | 'host' = 'player'): Promise<number> {
+    h.live.net.last.drop(CLOSE.broken);
+    await advance(NET.backoffBaseMs);
+    expect(h.live.net.sockets.length).toBeGreaterThan(1);
+    let last = places();
+    const host = as === 'host';
+    const message = host
+      ? joined('usr_me', { players: STANDING.filter(x => x.id !== 'usr_me'), ...snapshot }, { host: 'usr_me', hostPlays: false, now: h.live.time.t + offset })
+      : joined('usr_me', { players: STANDING, ...snapshot }, { host: 'usr_teacher', now: h.live.time.t + offset });
+    h.live.net.last.open();
+    offset = message.now - h.live.time.t;
+    h.live.net.last.say(message);
+    h.live.net.last.say(roster(...(host ? ROSTER.filter(r => r.id !== 'usr_me') : ROSTER)));
+    let worst = 0;
+    for (let t = 0; t < ms; t += 16) {
+      await play(16);
+      const now = places();
+      for (const id of last.keys()) worst = Math.max(worst, Math.hypot(now.get(id)!.x - last.get(id)!.x, now.get(id)!.y - last.get(id)!.y));
+      last = now;
+    }
+    return worst;
+  }
+
   /** The server opens question `q` now, with the lead-in's 5 s; the lobby hands over to the round. */
   async function opens(q: (opensAt: number) => QuestionMsg): Promise<QuestionMsg> {
     const now = h.live.time.t + offset;
@@ -119,6 +157,18 @@ describe('tangerine fisher rounds', () => {
   const HOOK_REVEAL = (): RevealRow[] => [
     row('usr_me', 'right', 2, 850, 850, 1, 1), row('usr_ana', 'wrong', 0, 0, 0, 0, 3),
     row('usr_bo', 'none', null, 0, 0, 0, 3), row('usr_cy', 'right', 2, 600, 600, 3, 2),
+  ];
+
+  /**
+   * Where the server puts the fish that bit in HOOK_REVEAL: under hook 2 Cy (the longer streak before it) then Me, a row of
+   * two `DX` apart 70 under the hook; under hook 0 Ana alone.
+   */
+  const PLACE = { usr_cy: { x: 942, y: 400 }, usr_me: { x: 1018, y: 400 }, usr_ana: { x: 260, y: 400 } };
+
+  /** The swims the server sends everyone right after HOOK_REVEAL's reveal at `at`: each fish that bit from its hook to its place, Bo (who never swam) on his slot. */
+  const resultSwims = (at: number): ReturnType<typeof swim>[] => [
+    swim('usr_me', HOOK[2], PLACE.usr_me, at), swim('usr_ana', HOOK[0], PLACE.usr_ana, at),
+    swim('usr_bo', slotPoint(2), slotPoint(2), at), swim('usr_cy', HOOK[2], PLACE.usr_cy, at),
   ];
 
   /** Presses on the stage at `x, y` (the canvas is stage size). */
@@ -138,13 +188,18 @@ describe('tangerine fisher rounds', () => {
   }
 
   afterEach(async () => {
+    if (!booted) return;
+    booted = false;
     if (!destroyed) await clock.destroy(h.game);
     expect(h.live.net.violations).toEqual([]);
     expect(field()).toBeNull();
   });
 
-  /** A player's hook round, from its lead-in to its reveal: the first half of the next specs. */
-  async function hookRoundToReveal(): Promise<QuestionMsg> {
+  /**
+   * A player's hook round, from its lead-in to its reveal: the first half of the next specs. The server's swims follow the
+   * reveal one frame later (`resultSwims`), unless `swimsAfter` is false.
+   */
+  async function hookRoundToReveal(swimsAfter = true): Promise<QuestionMsg> {
     await studentIn({ phase: 'lobby' });
     const q = await opens(o => question(1, { opensAt: o, asker: 1 }));
     expect(round().visit).toBe(h.live.visits.current);
@@ -152,7 +207,9 @@ describe('tangerine fisher rounds', () => {
     // The lead-in: the question to read, a countdown, no hook out, every fish back on its slot. A tap swims: a point,
     // even on a hook's place, since the hooks are still in the anglers' hands.
     expect(sees('Question 1 of 5')).toBeTrue();
-    expect(sees('Starts in 5')).toBeTrue();
+    expect(sees('Starts in')).toBeTrue();
+    expect(texts(round())).toContain('5');
+    expect(sees('then tap the hook')).toBeFalse();
     expect(stage().hookOf(0)!.object.visible).toBeFalse();
     expect(stage().hookOf(0)!.lines).toEqual(['a']); // fitted while people read
     expect(stage().schoolShown).toBeFalse();
@@ -199,7 +256,11 @@ describe('tangerine fisher rounds', () => {
     // The reveal.
     const lit = [0, 1, 2, 3].map(i => (i === 2 ? modes : spyOn(stage().hookOf(i)!, 'setState').and.callThrough()));
     expect(modes).not.toHaveBeenCalledWith({ mode: 'right' });
-    await say(reveal(1, { right: 2, fastest: 'usr_me', players: HOOK_REVEAL(), nextAt: server() + 5000 }));
+    // the question ended at the last bite, a moment before the reveal: the places' swims start then
+    const resultAt = server() - 500;
+    await say(reveal(1, { right: 2, fastest: 'usr_me', players: HOOK_REVEAL(), nextAt: server() + 5000 }), 16);
+    if (swimsAfter) for (const w of resultSwims(resultAt)) await say(w, 0);
+    await play(32);
     expect(lit[2]).toHaveBeenCalledWith({ mode: 'right' });
     for (const i of [0, 1, 3]) expect(lit[i]).toHaveBeenCalledWith({ mode: 'dimmed' });
     return q;
@@ -230,12 +291,13 @@ describe('tangerine fisher rounds', () => {
     expect(sees('Right! +850 points.  You are 1st of 4')).toBeTrue();
     expect(sees('The answer: c')).toBeTrue();
     await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
-    // every fish at the hook it bit, the right ones in a cluster under hook 2
-    expect(Math.abs(at('usr_me').x - HOOK[2].x)).toBeLessThan(R.reveal.cluster.dx + 1);
-    expect(Math.abs(at('usr_cy').x - HOOK[2].x)).toBeLessThan(R.reveal.cluster.dx + 1);
-    expect(at('usr_me').x).not.toBeCloseTo(at('usr_cy').x, 0);
+    // every fish that bit at the place the server gave it under its hook, the right ones side by side under hook 2
+    expect(at('usr_me').x).toBeCloseTo(PLACE.usr_me.x, 0);
+    expect(at('usr_me').y).toBeCloseTo(PLACE.usr_me.y, 0);
+    expect(at('usr_cy').x).toBeCloseTo(PLACE.usr_cy.x, 0);
+    expect(at('usr_cy').y).toBeCloseTo(PLACE.usr_cy.y, 0);
     // the wrong one reeled up out of the water with its hook and its line
-    expect(Math.abs(at('usr_ana').x - HOOK[0].x)).toBeLessThan(R.reveal.cluster.dx + 1);
+    expect(at('usr_ana').x).toBeCloseTo(PLACE.usr_ana.x, 0);
     expect(at('usr_ana').y).toBeLessThan(C.sea.waterline);
     expect(stage().hookOf(0)!.object.y).toBeCloseTo(R.reveal.reelY, 0);
     expect(stage().hookOf(2)!.object.y).toBe(HOOK[2].y);
@@ -274,20 +336,32 @@ describe('tangerine fisher rounds', () => {
     expect(h.live.timers()).toBe(0);
   });
 
-  it('breaks after a reveal: open sea and every fish, the swallowed one spat out slimed as it starts, a point for a tap; then the next question', async () => {
+  it('breaks after a reveal: open sea and every fish, the swallowed one spat out slimed as it starts, each fish where the server says (the ones that bit at their places under their hooks), a point for a tap; then the next question', async () => {
     await hookRoundToReveal();
     await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
     const octopus = stage().octopusOf('usr_bo')!;
     expect(at('usr_bo')).toEqual({ ...octopus.belly });
+    const held = round().visit!.live.state.swims;
+    const again = async (id: string): Promise<void> => say(swim(id, held[id].from, held[id].to, held[id].at), 0);
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }, what: string): void => {
+      expect(a.x).withContext(`${what} x`).toBeCloseTo(b.x, 0);
+      expect(a.y).withContext(`${what} y`).toBeCloseTo(b.y, 0);
+    };
+    expect(at('usr_me').x).toBeCloseTo(PLACE.usr_me.x, 0);
+    expect(at('usr_cy').x).toBeCloseTo(PLACE.usr_cy.x, 0);
     // the break: the octopus spits Bo out where it holds him, as it starts
     await say({ t: 'break', until: server() + 5000, rainbow: 'usr_me', slimed: ['usr_bo'] }, 16);
-    // every fish swims back to its slot, the reeled one too, never jumping there
+    // the server then says every swim again as it stands: the ones that bit at their places, each with the result's `at`
+    for (const id of ['usr_me', 'usr_cy', 'usr_ana']) await again(id);
+    // the reeled one comes back from the line without jumping, the others do not move
     const reeled = at('usr_ana');
-    expect(reeled).not.toEqual(slotPoint(1));
+    expect(reeled.y).toBeLessThan(PLACE.usr_ana.y - 100);
     await play(16);
     const step = Math.hypot(at('usr_ana').x - reeled.x, at('usr_ana').y - reeled.y);
     expect(step).toBeGreaterThan(0);
     expect(step).toBeLessThanOrEqual(R.catchUp.perMs * 100 + 1e-6);
+    near(at('usr_me'), PLACE.usr_me, 'me');
+    near(at('usr_cy'), PLACE.usr_cy, 'cy');
     await play(128);
     expect(stage().octopusOf('usr_bo')).toBe(octopus);
     expect(at('usr_bo')).toEqual(octopus.leaving(1));
@@ -300,35 +374,49 @@ describe('tangerine fisher rounds', () => {
     expect(sees('Next question in 5')).toBeTrue();
     expect(stage().shownOf('usr_me')!.rainbow).toBeTrue();
     for (const r of ROSTER) expect(stage().shows(r.id)).withContext(r.id).toBeTrue();
-    // free once spat out, slimed, and back on its slot like every fish
+    // free once spat out, slimed, and standing where its swim puts it: Bo none, so its slot
     await play(R.spitMs);
     expect(stage().octopusOf('usr_bo')).toBeNull();
     expect(stage().shownOf('usr_bo')!.slimed).toBeTrue();
     await play(1000);
-    for (const r of ROSTER) expect(at(r.id)).withContext(r.id).toEqual(slotPoint(r.slot));
-    // every swim is seen, and a tap, on a hook's place too, is a point
-    await say(swim('usr_ana', slotPoint(1), { x: 300, y: 700 }, server()));
-    await advance(1000);
+    expect(at('usr_bo')).toEqual(slotPoint(2));
+    // nobody was put back on a slot: the fish that bit keep their places under their hooks
+    expect(at('usr_ana')).toEqual(PLACE.usr_ana);
+    near(at('usr_me'), PLACE.usr_me, 'me');
+    near(at('usr_cy'), PLACE.usr_cy, 'cy');
+    // a swim that only repeats the one held (the server says it again at the next break and open) moves nobody
+    await again('usr_cy');
+    await play(200);
+    near(at('usr_cy'), PLACE.usr_cy, 'cy again');
+    // every swim is seen, and a tap, on a hook's place too, is a point; the fish swims from its place for it
+    await say(swim('usr_ana', PLACE.usr_ana, { x: 300, y: 700 }, server()));
+    await advance(2000, 2000);
     expect(at('usr_ana')).toEqual({ x: 300, y: 700 });
-    expect(sees('Next question in 4')).toBeTrue();
+    expect(sees('Next question in 3')).toBeTrue();
     const before = sent('tap').length;
     await press(HOOK[0].x, HOOK[0].y);
     expect(sent('tap').slice(before)).toEqual([{ t: 'tap', x: HOOK[0].x, y: HOOK[0].y }]);
-    await say(swim('usr_me', slotPoint(0), HOOK[0], server()));
-    await advance(1000);
+    await say(swim('usr_me', PLACE.usr_me, HOOK[0], server()));
+    await advance(2000, 2000);
     expect(at('usr_me')).toEqual(HOOK[0]);
 
-    // the next question: every fish back on its slot, Bo still slimed and in no octopus, the hooks home
+    // the next question: no fish put back, the server says my swim again as it stands, Bo still slimed and in no octopus, the hooks home
     await opens(o => question(2, { opensAt: o, slimed: ['usr_bo'], rainbow: 'usr_me' }));
+    await say(swim('usr_me', PLACE.usr_me, HOOK[0], round().visit!.live.state.swims['usr_me'].at), 0);
+    await faded();
     expect(sees('Next question in')).toBeFalse();
     await play(500);
-    for (const r of ROSTER) expect(at(r.id)).withContext(r.id).toEqual(slotPoint(r.slot));
+    expect(at('usr_me')).toEqual(HOOK[0]);
+    expect(at('usr_ana')).toEqual({ x: 300, y: 700 });
+    near(at('usr_cy'), PLACE.usr_cy, 'cy at the next lead-in');
+    expect(at('usr_bo')).toEqual(slotPoint(2));
     expect(stage().octopusOf('usr_bo')).toBeNull();
     expect(stage().shownOf('usr_bo')!.slimed).toBeTrue();
     expect(stage().shownOf('usr_me')!.rainbow).toBeTrue();
     expect(stage().shownOf('usr_ana')!.streak).toBe(0);
     expect(stage().hookOf(0)!.object.visible).toBeFalse();
-    await advance(5000);
+    await advance(5000, 5000);
+    expect(at('usr_me')).toEqual(HOOK[0]);
     expect(stage().octopusOf('usr_bo')).toBeNull();
     expect(stage().hookOf(0)!.object.y).toBe(HOOK[0].y);
   });
@@ -359,7 +447,8 @@ describe('tangerine fisher rounds', () => {
   async function netRoundOpen(): Promise<QuestionMsg> {
     await studentIn({ phase: 'lobby' });
     const q = await opens(o => fill(1, { opensAt: o, text: 'The capital of Viet Nam is ____.' }));
-    expect(sees('then type your answer')).toBeTrue();
+    expect(sees('Starts in')).toBeTrue();
+    expect(sees('then type your answer')).toBeFalse();
     expect(field()).toBeNull();
     expect(stage().net).toBeNull();
     await advance(5000);
@@ -426,6 +515,7 @@ describe('tangerine fisher rounds', () => {
     expect(standingRows(round().visit!.live.state.players, 'usr_me', 8).map(r => r.name)).toEqual(['cy', 'me', 'bo', 'ana']);
     // a pause after it: the break's line goes
     await say({ t: 'paused', until: server() + 300_000 });
+    await faded();
     expect(sees('Next question in')).toBeFalse();
     expect(sees('Paused  ·  back in 5:00')).toBeTrue();
   });
@@ -504,6 +594,7 @@ describe('tangerine fisher rounds', () => {
     submit();
     await advance(0);
     expect(sent('answer')).toEqual([{ t: 'answer', text: 'Hà Nội' }]);
+    await faded();
     expect(field()).toBeNull();
     // on its way until the server's word, sent only after it
     expect(sees('Your answer: Hà Nội, sending…')).toBeTrue();
@@ -545,6 +636,7 @@ describe('tangerine fisher rounds', () => {
     type('Sài Gòn');
     submit();
     await advance(0);
+    await faded();
     expect(field()).toBeNull();
     await say({ t: 'refused', reason: 'Your answer did not reach the game.' });
     expect(sees('Your answer did not reach the game.')).toBeTrue();
@@ -557,6 +649,7 @@ describe('tangerine fisher rounds', () => {
       right: 'Hà Nội', net: 'pulled', fastest: 'usr_cy', nextAt: server() + 5000,
       players: [row('usr_me', 'none', null, 0, 0, 0, 2), row('usr_ana', 'wrong', null, 0, 0, 0, 2), row('usr_bo', 'wrong', null, 0, 0, 0, 2), row('usr_cy', 'right', null, 800, 800, 0, 1)],
     }));
+    await faded();
     expect(field()).toBeNull();
     expect(outcome).toHaveBeenCalledWith('pulled');
     await play(1500);
@@ -645,7 +738,159 @@ describe('tangerine fisher rounds', () => {
     expect(sees('Resuming…')).toBeTrue();
     await say(question(4, { opensAt: h.live.time.t + offset + 5000 }));
     expect(sees('Question 4 of 5')).toBeTrue();
+    await faded();
     expect(sees('Resuming…')).toBeFalse();
+  });
+
+  describe('a person who is not a member of the open question (joined late, or away when it opened)', () => {
+    const S = 1_000_000;
+    const LINE = 'You can answer the next question.';
+    const late = (q: QuestionMsg): QuestionMsg => ({ ...q, member: false });
+    const lineShown = (): boolean => texts(round()).includes(LINE);
+
+    it('in a hook question\'s clock: the line, no hook, tag or point sent; the line stays through its reveal and goes with it; the next question plays', async () => {
+      const q = late(question(3, { opensAt: S - 4000 }));
+      await studentIn({ phase: 'question', question: q, count: { t: 'count', answered: 1, of: 3 } });
+      await until(() => active(SCENE.round), 'the round');
+      expect(lineShown()).toBeTrue();
+      expect(stage().hookOf(1)!.object.visible).toBeTrue();
+      await press(HOOK[1].x, HOOK[1].y);
+      const tag = stage().hookTargets()[2].tag!;
+      await press((tag.left + tag.right) / 2, (tag.top + tag.bottom) / 2);
+      await press(800, 700);
+      await advance(NET.tapGapMs * 2);
+      expect(sent('tap')).toEqual([]);
+
+      const rows = [row('usr_ana', 'right', 2, 900, 900, 1, 1), row('usr_bo', 'wrong', 0, 0, 0, 0, 2), row('usr_cy', 'none', null, 0, 0, 0, 2), row('usr_me', 'none', null, 0, 0, 0, 2)];
+      await say(reveal(3, { right: 2, players: rows, nextAt: server() + 3000 }));
+      expect(sees('No answer.')).toBeTrue();
+      expect(lineShown()).withContext('through the reveal').toBeTrue();
+      await press(800, 700);
+      expect(sent('tap')).toEqual([]);
+      await say({ t: 'break', until: server() + 9000, rainbow: null, slimed: ['usr_me'] });
+      await faded();
+      expect(lineShown()).withContext('gone with the reveal').toBeFalse();
+      await press(800, 700);
+      expect(sent('tap')).toEqual([{ t: 'tap', x: 800, y: 700 }]);
+      await say(question(4, { opensAt: server() + 5000 }));
+      expect(lineShown()).toBeFalse();
+      await advance(5100);
+      await press(HOOK[1].x, HOOK[1].y);
+      expect(sent('tap').at(-1)).toEqual({ t: 'tap', hook: 1 });
+    });
+
+    it('in a hook question\'s lead-in: the line and a point that swims, then nothing once the clock runs', async () => {
+      await studentIn({ phase: 'lead-in', question: late(question(3, { opensAt: S + 4000 })) });
+      await until(() => active(SCENE.round), 'the round');
+      expect(lineShown()).toBeTrue();
+      expect(sees('Starts in')).toBeTrue();
+      await press(800, 700);
+      expect(sent('tap')).toEqual([{ t: 'tap', x: 800, y: 700 }]);
+      await advance(4500);
+      expect(lineShown()).toBeTrue();
+      await press(HOOK[1].x, HOOK[1].y);
+      await press(900, 700);
+      await advance(NET.tapGapMs * 2);
+      expect(sent('tap')).toEqual([{ t: 'tap', x: 800, y: 700 }]);
+    });
+
+    it('in a net question: no typing bar, so no answer by any path, a point that swims, and the line', async () => {
+      await studentIn({ phase: 'question', question: late(fill(3, { opensAt: S - 2000 })), clock: { t: 'clock', deadline: S + 18_000, safe: false } });
+      await until(() => active(SCENE.round), 'the round');
+      await play(600);
+      expect(field()).toBeNull();
+      expect(lineShown()).toBeTrue();
+      expect(round().visit!.live.canAnswer()).toBeFalse();
+      expect(round().visit!.live.answer('Hà Nội')).toBeFalse();
+      await press(800, 700);
+      expect(sent('tap')).toEqual([{ t: 'tap', x: 800, y: 700 }]);
+      await advance(1000);
+      expect(sent('answer')).toEqual([]);
+      expect(field()).toBeNull();
+    });
+
+    it('shows the line again after a reconnect inside that question, and not after one in the next', async () => {
+      const q = late(question(3, { opensAt: S - 4000 }));
+      await studentIn({ phase: 'question', question: q });
+      await until(() => active(SCENE.round), 'the round');
+      expect(lineShown()).toBeTrue();
+      h.live.net.last.drop(CLOSE.broken);
+      await play(48);
+      await faded();
+      expect(lineShown()).withContext('the reconnecting board covers it').toBeFalse();
+      await advance(NET.backoffBaseMs);
+      await letIn(joined('usr_me', { phase: 'question', question: q, players: STANDING }, { host: 'usr_teacher', now: h.live.time.t + offset }));
+      expect(lineShown()).toBeTrue();
+      await press(HOOK[1].x, HOOK[1].y);
+      expect(sent('tap')).toEqual([]);
+      h.live.net.last.drop(CLOSE.broken);
+      await advance(NET.backoffCeilingMs);
+      const next = question(4, { opensAt: h.live.time.t + offset - 1000 });
+      await letIn(joined('usr_me', { phase: 'question', question: next, players: STANDING }, { host: 'usr_teacher', now: h.live.time.t + offset }));
+      await faded();
+      expect(lineShown()).toBeFalse();
+      await press(HOOK[1].x, HOOK[1].y);
+      expect(sent('tap')).toEqual([{ t: 'tap', hook: 1 }]);
+    });
+
+    it('never shows the line to a watching host, whatever the snapshot says', async () => {
+      await hostIn({ phase: 'question', question: late(question(3, { opensAt: S - 4000 })), count: { t: 'count', answered: 1, of: 3 } });
+      await until(() => active(SCENE.round), 'the round');
+      expect(texts(round())).toContain('Watching');
+      expect(lineShown()).toBeFalse();
+      await advance(1000);
+      expect(lineShown()).toBeFalse();
+    });
+
+    it('dims the round under its board with Back when the server asks to choose after a reconnect; Back goes Home and nothing is left or sent', async () => {
+      await studentIn({ phase: 'question', question: question(3, { opensAt: S - 4000 }) });
+      await until(() => active(SCENE.round), 'the round');
+      h.live.net.last.drop(CLOSE.broken);
+      await advance(NET.backoffBaseMs);
+      expect(h.live.net.sockets.length).toBe(2);
+      const second = h.live.net.last;
+      second.open();
+      second.say({ t: 'choose', look: 'koi' });
+      await play(48);
+      expect(sees('The game asks you to pick a fish.')).toBeTrue();
+      expect(sees('Go back and join again to pick one.')).toBeTrue();
+      expect(buttonsOf(round(), 'Join game').length).toBe(0);
+      // the dim takes the taps meant for the sea
+      await press(HOOK[1].x, HOOK[1].y);
+      await press(800, 700);
+      await advance(5000);
+      expect([...new Set(second.sent.map(m => m.t))]).toEqual(['auth', 'ping']);
+      tap(buttonsOf(round(), 'Back')[0]);
+      await until(() => active(SCENE.home), 'Home');
+      expect(second.clientClosed).toBe(1000);
+      expect(h.live.timers()).toBe(0);
+      expect(h.live.listeners()).toBe(0);
+      expect(h.live.visits.current).toBeNull();
+      await advance(NET.wakeWindowMs);
+      expect(h.live.net.sockets.length).toBe(2);
+    });
+
+    it('takes a join during the reveal, with no line of the reader\'s: the class\'s result, the line, then the break\'s board with the reader\'s row', async () => {
+      const others = HOOK_REVEAL().filter(r => r.id !== 'usr_me');
+      await studentIn({
+        phase: 'reveal', question: late(question(3, { opensAt: S - 30_000 })), reveal: reveal(3, { right: 2, players: others, nextAt: S + 2000 }),
+        players: STANDING.filter(x => x.id !== 'usr_me'),
+      });
+      await until(() => active(SCENE.round), 'the round');
+      expect(sees('1 of 3 right')).toBeTrue();
+      expect(lineShown()).toBeTrue();
+      await say({ t: 'break', until: server() + 9000, rainbow: null, slimed: [] });
+      await faded();
+      expect(lineShown()).toBeFalse();
+      expect(texts(round())).toContain('YOU');
+      expect(texts(round())).toContain('me');
+      // and the next reveal, with the reader's line of no answer, then its break's board
+      await say(question(4, { opensAt: server() - 100 }));
+      await say(reveal(4, { right: 2, players: [...HOOK_REVEAL().filter(r => r.id !== 'usr_me'), row('usr_me', 'none', null, 0, 0, 0, 4)], nextAt: server() + 2000 }));
+      expect(sees('No answer.  You are 4th of 4')).toBeTrue();
+      await say({ t: 'break', until: server() + 9000, rainbow: null, slimed: ['usr_me'] });
+      expect(texts(round())).toContain('YOU');
+    });
   });
 
   it('says what follows a reveal with no next moment: the last question, or a pause the host holds for after it, whose break counts to nothing', async () => {
@@ -730,6 +975,36 @@ describe('tangerine fisher rounds', () => {
     await play(16);
   }
 
+  it('puts a speaker in the menu, beside its close and clear of the title: it switches all sound and the menu stays open; the corner has none', async () => {
+    await hostIn({ phase: 'lobby' });
+    await opens(o => question(1, { opensAt: o }));
+    await advance(5000);
+    const named = (name: string): Phaser.GameObjects.Container[] => shown(round()).filter((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container && o.name === name);
+    expect(named('sound-on').length).withContext('none before the menu opens').toBe(0);
+    await openMenu();
+    const speaker = named('sound-on');
+    expect(speaker.length).toBe(1);
+    const box = speaker[0].getBounds();
+    expect(Phaser.Geom.Rectangle.ContainsRect(menuShown()!.box, box)).toBeTrue();
+    expect(Phaser.Geom.Intersects.RectangleToRectangle(box, icon('close')!.getBounds())).withContext('clear of the close').toBeFalse();
+    for (const t of shown(round()).filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text && o.depth >= C.round.menu.depth)) {
+      expect(Phaser.Geom.Intersects.RectangleToRectangle(box, t.getBounds())).withContext(`clear of "${t.text}"`).toBeFalse();
+    }
+    tap(speaker[0]);
+    await play(16);
+    expect(h.sound.enabled).toBeFalse();
+    expect(round().menu).withContext('the menu stays open').not.toBeNull();
+    expect(named('sound-on').length).toBe(0);
+    expect(named('sound-off').length).toBe(1);
+    tap(named('sound-off')[0]);
+    await play(16);
+    expect(h.sound.enabled).toBeTrue();
+    expect(named('sound-on').length).toBe(1);
+    // the lobby played once and Home stopped once on the way in: the round and its menu add neither
+    expect(h.sound.plays).withContext('the round never starts the tune').toBe(1);
+    expect(h.sound.stops).withContext('nor stops it').toBe(1);
+  });
+
   it('keeps a press through a redraw: the gear held while the clock ticks, End game held while the standings change or pressed in the frame that drew it, Quit; a press begun off it does nothing', async () => {
     relooks = 0;
     await hostIn({ phase: 'lobby' });
@@ -789,6 +1064,127 @@ describe('tangerine fisher rounds', () => {
     mouse(h.game, 'up', ...centre(buttonsOf(round(), 'Quit')[0]));
     await until(() => active(SCENE.home), 'Home after Quit');
     expect(sent('end')).toEqual([]);
+  });
+
+  it('paints a held button pressed, through a redraw, and puts it back on release, elsewhere or a move off it; no button\'s size or hit box changes', async () => {
+    relooks = 0;
+    await hostIn({ phase: 'lobby' });
+    await opens(o => question(1, { opensAt: o }));
+    await advance(5000);
+    const centre = (b: Phaser.GameObjects.Container): [number, number] => [b.getBounds().centerX, b.getBounds().centerY];
+    const dip = C.ui.button.press.dip;
+    /** An icon button's drawing lies on the plate and dips with it. */
+    const iconY = (b: Phaser.GameObjects.Container): number => (b.list[1] as Phaser.GameObjects.Graphics).y;
+
+    const gear = icon('gear')!;
+    const box = { w: gear.width, h: gear.height, hit: { ...gear.input!.hitArea } };
+    expect(iconY(gear)).toBe(0);
+    mouse(h.game, 'down', ...centre(gear));
+    expect(iconY(gear)).withContext('held').toBe(dip);
+    await advance(1000); // the clock ticks: the gear is drawn again while held
+    const again = icon('gear')!;
+    expect(again).not.toBe(gear);
+    expect(iconY(again)).withContext('held through the redraw').toBe(dip);
+    expect([again.width, again.height, { ...again.input!.hitArea }]).toEqual([box.w, box.h, box.hit]);
+    mouse(h.game, 'up', ...centre(again));
+    await play(4);
+    expect(round().menu).toEqual({ confirming: false });
+
+    // End game held, then released off it: back to rest, nothing asked
+    const end = buttonsOf(round(), 'End game')[0];
+    const endBox = { w: end.width, h: end.height, hit: { ...end.input!.hitArea } };
+    expect(caption(end).y).toBe(0);
+    mouse(h.game, 'down', ...centre(end));
+    expect(caption(end).y).withContext('held').toBe(dip);
+    await relook();
+    await play(4);
+    const fresh = buttonsOf(round(), 'End game')[0];
+    expect(fresh).not.toBe(end);
+    expect(caption(fresh).y).withContext('held through a redraw').toBe(dip);
+    expect([fresh.width, fresh.height, { ...fresh.input!.hitArea }]).toEqual([endBox.w, endBox.h, endBox.hit]);
+    mouse(h.game, 'up', 60, 860);
+    await play(4);
+    expect(caption(fresh).y).withContext('released elsewhere').toBe(0);
+    expect(round().menu).toEqual({ confirming: false });
+    // held, then the pointer leaves it: back to rest
+    mouse(h.game, 'down', ...centre(fresh));
+    expect(caption(fresh).y).toBe(dip);
+    mouseMove(h.game, 60, 860, true);
+    expect(caption(fresh).y).withContext('the pointer left').toBe(0);
+    mouse(h.game, 'up', 60, 860);
+    await play(4);
+    // a plain press still asks
+    mouse(h.game, 'down', ...centre(fresh));
+    mouse(h.game, 'up', ...centre(fresh));
+    await play(4);
+    expect(round().menu).toEqual({ confirming: true });
+  });
+
+  it('still opens the menu when a finger presses the gear, the mouse presses it too, the clock redraws it and the finger lifts over it (the look never decides the action)', async () => {
+    await hostIn({ phase: 'lobby' });
+    await opens(o => question(1, { opensAt: o }));
+    await advance(5000);
+    const centre = (b: Phaser.GameObjects.Container): [number, number] => [b.getBounds().centerX, b.getBounds().centerY];
+    const gear = icon('gear')!;
+    const input = h.game.input;
+    input.addPointer(1);
+    const finger = input.pointers[1];
+    finger.isDown = true;
+    finger.downTime = performance.now();
+    gear.emit('pointerdown', finger);
+    mouse(h.game, 'down', ...centre(gear));
+    await advance(1000); // the clock's tick draws the gear again, the pointers' presses re-emitted in pointer order
+    const again = icon('gear')!;
+    expect(again).not.toBe(gear);
+    again.emit('pointerup', finger);
+    finger.isDown = false;
+    await play(4);
+    expect(round().menu).toEqual({ confirming: false });
+    mouse(h.game, 'up', 800, 600);
+    await play(4);
+    expect((icon('gear')!.list[1] as Phaser.GameObjects.Graphics).y).withContext('the look is not stuck').toBe(0);
+  });
+
+  it('fires the gear once when the first of two pointers pressing it lets go over it, and the second one\'s release then fires nothing, as before the look existed', async () => {
+    await hostIn({ phase: 'lobby' });
+    await opens(o => question(1, { opensAt: o }));
+    await advance(5000);
+    const gear = icon('gear')!;
+    const mouseP = { id: 0 } as Phaser.Input.Pointer;
+    const finger = { id: 1 } as Phaser.Input.Pointer;
+    gear.emit('pointerdown', mouseP);
+    gear.emit('pointerdown', finger);
+    expect(round().menu).toBeNull();
+    gear.emit('pointerup', mouseP);
+    expect(round().menu).withContext('the first release fires').toEqual({ confirming: false });
+    gear.emit('pointerup', finger); // the gear toggles: a second firing would close the menu
+    expect(round().menu).withContext('the second release fires nothing').toEqual({ confirming: false });
+  });
+
+  it('leaves no pointer listener on the scene from a held button: redrawn through keepPress, released elsewhere and destroyed while held (a stopped scene is Phaser cleanup, not asserted)', async () => {
+    relooks = 0;
+    await hostIn({ phase: 'lobby' });
+    await opens(o => question(1, { opensAt: o }));
+    await advance(5000);
+    const centre = (b: Phaser.GameObjects.Container): [number, number] => [b.getBounds().centerX, b.getBounds().centerY];
+    const input = round().input;
+    const counts = (): number[] => [Phaser.Input.Events.POINTER_UP, Phaser.Input.Events.POINTER_UP_OUTSIDE].map(e => input.listenerCount(e));
+    const rest = counts();
+    // held, then drawn again by the clock's tick: one pair of listeners, the old button's gone
+    const gear = icon('gear')!;
+    mouse(h.game, 'down', ...centre(gear));
+    expect(counts()).toEqual(rest.map(n => n + 1));
+    await advance(1000);
+    expect(icon('gear')).not.toBe(gear);
+    expect(counts()).withContext('redrawn while held').toEqual(rest.map(n => n + 1));
+    mouse(h.game, 'up', 800, 600);
+    expect(counts()).withContext('released elsewhere').toEqual(rest);
+    // held, then destroyed
+    mouse(h.game, 'down', ...centre(icon('gear')!));
+    expect(counts()).toEqual(rest.map(n => n + 1));
+    icon('gear')!.destroy();
+    expect(counts()).withContext('destroyed while held').toEqual(rest);
+    mouse(h.game, 'up', 800, 600);
   });
 
   it('gives the host Pause, Quit and, set apart, End game in the menu: each pending until the server shows it done, End game asked once in place, a refusal clearing only its own', async () => {
@@ -878,6 +1274,7 @@ describe('tangerine fisher rounds', () => {
     // `paused` arrives at the question's end: the menu's Resume, and the server's end of the pause counted down
     await say({ t: 'paused', until: server() + 300_000 });
     expect(round().pending).toBeNull();
+    await faded();
     expect(sees('Pausing after this question')).toBeFalse();
     expect(sees('Paused  ·  back in 5:00')).toBeTrue();
     expect(sees('Resume in the menu goes on now.')).toBeTrue();
@@ -995,6 +1392,7 @@ describe('tangerine fisher rounds', () => {
     expect(field()).not.toBeNull();
     type('Hà N');
     await openMenu();
+    await faded();
     expect(field()).toBeNull();
     await play(48);
     tap(icon('close')!);
@@ -1089,6 +1487,7 @@ describe('tangerine fisher rounds', () => {
     await play(48);
     expect(sees('Reconnecting…')).toBeTrue();
     expect(sees('Your points are kept.')).toBeTrue();
+    await faded();
     expect(field()).toBeNull();
     await play(300);
     expect(at('usr_ana').x).toBeCloseTo(before.x, 0);
@@ -1102,6 +1501,7 @@ describe('tangerine fisher rounds', () => {
     await advance(NET.backoffBaseMs);
     expect(h.live.net.sockets.length).toBe(2);
     await letIn(joined('usr_me', { phase: 'question', question: q, players: STANDING }, { host: 'usr_teacher', now: h.live.time.t + offset }));
+    await faded();
     expect(sees('Reconnecting…')).toBeFalse();
     expect(field()).not.toBeNull();
     expect(field()!.querySelector('input')!.value).toBe('Hà');
@@ -1109,6 +1509,7 @@ describe('tangerine fisher rounds', () => {
     // a connection that never comes back still has its way out
     h.live.net.last.drop(CLOSE.broken);
     await play(48);
+    await faded();
     expect(field()).toBeNull();
     const backs = buttonsOf(round(), 'Back');
     tap(backs[backs.length - 1]);
@@ -1136,8 +1537,8 @@ describe('tangerine fisher rounds', () => {
       [() => h.live.net.last.drop(CLOSE.notUnderstood), 'This page is out of date.'],
       [() => {
         h.bridge.onIntent('refreshRoom', () => h.bridge.set({ room: null }));
-        h.live.net.last.drop(CLOSE.roomClosed);
-      }, 'The room was closed.'],
+        h.live.net.last.drop(CLOSE.roomClosed, 'The host closed the room.');
+      }, 'The host closed the room.'], // a player's own words, given the host's reason: the host sees "The room was closed."
       [() => (round().visit!.live as unknown as { setStatus(s: Status): void }).setStatus({ kind: 'over', why: 'mystery' as never, reason: null }), 'This visit to the room is over.'],
     ];
     for (const [end, words] of finals) {
@@ -1145,6 +1546,7 @@ describe('tangerine fisher rounds', () => {
       await until(() => active(SCENE.round), 'the round');
       end();
       await advance(0);
+      await faded();
       expect(sees(words)).withContext(words).toBeTrue();
       expect(buttonsOf(round(), 'Back').length).withContext('the board\'s Back').toBe(1);
       expect(icon('gear')).toBeUndefined();
@@ -1164,6 +1566,7 @@ describe('tangerine fisher rounds', () => {
     expect(sees('Turn your phone sideways', sideways())).toBeTrue();
     expect(sees('If the screen does not turn, switch off rotation lock.', sideways())).toBeTrue();
     expect(sideways().cover[0].input?.enabled).toBeTrue(); // the cover takes every tap
+    await faded();
     expect(field()).toBeNull();
     h.device.upright = false;
     await play(48);
@@ -1207,6 +1610,216 @@ describe('tangerine fisher rounds', () => {
     await until(() => active(SCENE.ranking), 'the ranking');
     expect(sees('ended early', h.game.scene.getScene(SCENE.ranking))).toBeTrue();
     expect(round().menu).toBeNull();
+  });
+
+  // ---- Step 6: the host ended the game or closed the room ----
+
+  const NOTICE = 'The host ended the game.';
+  const CLOSED = 'The host closed the room.';
+  const HOST_END = R.hostEndMs;
+  /** The number in "Back to Home in N" on `scene`, or null when no such line shows. */
+  const countOf = (scene: Phaser.Scene): number | null => {
+    const line = texts(scene).find(t => t.startsWith('Back to Home in '));
+    return line === undefined ? null : Number(line.slice('Back to Home in '.length));
+  };
+  const finalRows = [{ id: 'usr_me', name: 'me', look: 'koi', points: 0, place: 1 }];
+
+  /** Nothing the scenes made stays after Home shows: no visit, socket, timer or listener. */
+  async function nothingLeft(): Promise<void> {
+    expect(h.live.visits.current).toBeNull();
+    await h.live.time.advance(NET.deadMs * 3);
+    expect(h.live.timers()).toBe(0);
+    expect(h.live.listeners()).toBe(0);
+    expect(h.live.net.sockets.length).toBe(1);
+  }
+
+  /**
+   * Taps `scene`'s Back in the very frame its count crosses 0 (before its update, as a real press is) and steps on:
+   * Home must be started once and the visit ended once.
+   */
+  async function backAtTheCountsEnd(scene: Phaser.Scene, startedAt: () => number | null, back: () => Phaser.GameObjects.Container): Promise<void> {
+    const start = spyOn(scene.scene, 'start').and.callThrough();
+    const end = spyOn(h.live.visits, 'end').and.callThrough();
+    let tapped = 0;
+    const press = (t: number): void => {
+      const at = startedAt();
+      if (at !== null && t - at >= HOST_END && tapped === 0) {
+        tapped++;
+        tap(back());
+      }
+    };
+    scene.events.on(Phaser.Scenes.Events.UPDATE, press);
+    await play(HOST_END + 1500);
+    expect(tapped).withContext('the press came in the crossing frame').toBe(1);
+    expect(active(SCENE.home)).toBeTrue();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledTimes(1);
+  }
+
+  it('shows an early end to a player over the ranking with a count, goes Home by itself after 10 s, and leaves nothing behind', async () => {
+    await netRoundOpen();
+    const socket = h.live.net.last;
+    await say(ended(finalRows, true));
+    await until(() => active(SCENE.ranking), 'the ranking');
+    const ranking = h.game.scene.getScene(SCENE.ranking) as RankingScene;
+    expect(sees(NOTICE, ranking)).toBeTrue();
+    expect(sees('ended early', ranking)).toBeTrue();
+    expect(sees('You came 1st of 1 with 0 points', ranking)).toBeTrue();
+    // no resting on the notice: it counts down, never up, to the end
+    let last = countOf(ranking)!;
+    expect(last).toBe(10);
+    for (let i = 0; i < 8; i++) {
+      await play(1000);
+      const now = countOf(ranking)!;
+      expect(now).toBeLessThanOrEqual(last);
+      last = now;
+    }
+    expect(last).toBeLessThanOrEqual(2);
+    expect(active(SCENE.ranking)).toBeTrue();
+    await play(HOST_END - 8000 + 1500);
+    expect(active(SCENE.home)).toBeTrue();
+    expect(active(SCENE.ranking)).toBeFalse();
+    expect(socket.clientClosed).not.toBeNull();
+    await nothingLeft();
+  });
+
+  it('lets Back leave sooner than the count on the ranking after an early end, and once when the count ends in the same frame', async () => {
+    await netRoundOpen();
+    await say(ended(finalRows, true));
+    await until(() => active(SCENE.ranking), 'the ranking');
+    const ranking = h.game.scene.getScene(SCENE.ranking) as RankingScene;
+    await play(2000);
+    expect(countOf(ranking)).toBeLessThan(10);
+    tap(buttonsOf(ranking, 'Back')[0]);
+    await until(() => active(SCENE.home), 'Home');
+    expect(h.live.visits.current).toBeNull();
+    await clock.destroy(h.game);
+
+    await netRoundOpen();
+    await say(ended(finalRows, true));
+    await until(() => active(SCENE.ranking), 'the ranking');
+    const again = h.game.scene.getScene(SCENE.ranking) as RankingScene;
+    await backAtTheCountsEnd(again, () => (again as unknown as { since: number | null }).since, () => buttonsOf(again, 'Back')[0]);
+  });
+
+  it('shows no notice to the host who ended the game, for a game that was played to its end, or for a saved ranking', async () => {
+    await hostIn({ phase: 'question', question: question(3, { opensAt: 1_000_000 - 3000 }) });
+    await until(() => active(SCENE.round), 'the round');
+    await say(ended(finalRows, true));
+    await until(() => active(SCENE.ranking), 'the ranking');
+    let ranking = h.game.scene.getScene(SCENE.ranking);
+    expect(sees('ended early', ranking)).toBeTrue();
+    expect(sees(NOTICE, ranking)).toBeFalse();
+    expect(countOf(ranking)).toBeNull();
+    await play(HOST_END + 2000);
+    expect(active(SCENE.ranking)).toBeTrue();
+    await clock.destroy(h.game);
+
+    // a player, but the game ran out of questions
+    await netRoundOpen();
+    await say(ended(finalRows, false));
+    await until(() => active(SCENE.ranking), 'the ranking');
+    ranking = h.game.scene.getScene(SCENE.ranking);
+    expect(sees(NOTICE, ranking)).toBeFalse();
+    expect(countOf(ranking)).toBeNull();
+    await play(HOST_END + 2000);
+    expect(active(SCENE.ranking)).toBeTrue();
+    await clock.destroy(h.game);
+
+    // a saved ranking read from Home, marked "ended early"
+    await boot({ finished: [finishedGame(1, true)] });
+    tap(buttonsOf(h.game.scene.getScene(SCENE.home), 'Ranking')[0]);
+    await play(48);
+    h.calls.rankings[0].resolve({ id: 'fgm_1', quizTitle: 'Finished 1', finishedAt: 1_700_000_000_000, endedEarly: true, ranking: [{ id: 'usr_a', name: 'A', look: 'guppy', points: 10, place: 1 }] });
+    await until(() => active(SCENE.ranking), 'the ranking');
+    ranking = h.game.scene.getScene(SCENE.ranking);
+    expect(sees('ended early', ranking)).toBeTrue();
+    expect(countOf(ranking)).toBeNull();
+    await play(HOST_END + 2000);
+    expect(active(SCENE.ranking)).toBeTrue();
+  });
+
+  /** A player's round, then the room closed from outside: the engine ends the visit as `room-closed`. */
+  async function closedUnder(who: 'player' | 'host', reason: string | null = CLOSED): Promise<void> {
+    const snapshot = { phase: 'question' as const, question: question(2, { opensAt: 1_000_000 - 3000 }) };
+    if (who === 'player') await studentIn(snapshot);
+    else await hostIn(snapshot);
+    await until(() => active(SCENE.round), 'the round');
+    h.bridge.onIntent('refreshRoom', () => h.bridge.set({ room: null }));
+    h.live.net.last.drop(CLOSE.roomClosed, reason ?? undefined);
+    await advance(0);
+  }
+
+  it('tells a player the host closed the room with a count, goes Home by itself after 10 s without restarting on a redraw, and leaves nothing behind', async () => {
+    await closedUnder('player');
+    expect(sees(CLOSED)).toBeTrue();
+    expect(sees('The room was closed.')).toBeFalse();
+    expect(buttonsOf(round(), 'Back').length).toBe(1);
+    expect(countOf(round())).toBe(10);
+    await play(3000);
+    const mid = countOf(round())!;
+    expect(mid).toBeLessThanOrEqual(7);
+    // the board drawn again keeps the count where it stood: it never goes up
+    (round() as unknown as { hudKey: string }).hudKey = '';
+    await play(64);
+    expect(countOf(round())).toBeLessThanOrEqual(mid);
+    expect(texts(round()).filter(t => t.startsWith('Back to Home in ')).length).toBe(1);
+    await play(HOST_END - 3000 - 64 + 1500);
+    expect(active(SCENE.home)).toBeTrue();
+    expect(active(SCENE.round)).toBeFalse();
+    await nothingLeft();
+  });
+
+  it('lets Back leave sooner than the count on a closed room, the count redrawing nothing, and once when the count ends in the same frame', async () => {
+    await closedUnder('player');
+    await play(2000);
+    // the count's seconds draw nothing again, so a press on Back never lands on a new button
+    const before = buttonsOf(round(), 'Back')[0];
+    await play(1100);
+    expect(buttonsOf(round(), 'Back')[0]).withContext('the count does not redraw the board').toBe(before);
+    tap(buttonsOf(round(), 'Back')[0]);
+    await until(() => active(SCENE.home), 'Home');
+    expect(h.live.visits.current).toBeNull();
+    await clock.destroy(h.game);
+
+    await closedUnder('player');
+    await backAtTheCountsEnd(round(), () => (round() as unknown as { closedAt: number | null }).closedAt, () => buttonsOf(round(), 'Back')[0]);
+  });
+
+  for (const [name, reason] of [["today's reason", 'The room closed.'], ['no reason', null], ['a near miss', 'The host closed the room']] as const) {
+    it(`tells a player "The room was closed." with the count when the close carries ${name}, and goes Home after 10 s`, async () => {
+      await closedUnder('player', reason);
+      expect(sees('The room was closed.')).toBeTrue();
+      expect(sees(CLOSED)).toBeFalse();
+      expect(buttonsOf(round(), 'Back').length).toBe(1);
+      expect(countOf(round())).toBe(10);
+      await play(3000);
+      expect(countOf(round())).toBeLessThanOrEqual(7);
+      await play(HOST_END - 3000 + 1500);
+      expect(active(SCENE.home)).toBeTrue();
+      expect(active(SCENE.round)).toBeFalse();
+      await nothingLeft();
+    });
+  }
+
+  it('shows the host the board it has always had, with no count, whatever reason the close carries', async () => {
+    for (const reason of [CLOSED, 'The room closed.', null]) {
+      await closedUnder('host', reason);
+      expect(sees('The room was closed.')).toBeTrue();
+      expect(sees(CLOSED)).toBeFalse();
+      expect(countOf(round())).toBeNull();
+      await clock.destroy(h.game);
+    }
+  });
+
+  it('shows the host the board it has always had for a room closed under the game, with no count and no leaving by itself', async () => {
+    await closedUnder('host');
+    expect(sees('The room was closed.')).toBeTrue();
+    expect(sees(CLOSED)).toBeFalse();
+    expect(countOf(round())).toBeNull();
+    expect(buttonsOf(round(), 'Back').length).toBe(1);
+    await play(HOST_END + 2000);
+    expect(active(SCENE.round)).toBeTrue();
   });
 
   it('stands still under reduced motion: the rainbow, the school and the octopus fade in place, the podium; the fish still swim; and it follows the setting live', async () => {
@@ -1412,9 +2025,9 @@ describe('tangerine fisher rounds', () => {
     await studentIn({ phase: 'question', question: question(2, { opensAt: 1_000_000 - 3000 }) });
     await until(() => active(SCENE.round), 'the round');
     h.bridge.onIntent('refreshRoom', () => h.bridge.set({ room: null }));
-    h.live.net.last.drop(CLOSE.roomClosed);
+    h.live.net.last.drop(CLOSE.roomClosed, 'The host closed the room.');
     await advance(0);
-    expect(sees('The room was closed.')).toBeTrue();
+    expect(sees('The host closed the room.')).toBeTrue();
     const backs = buttonsOf(round(), 'Back');
     expect(backs.length).withContext('the board\'s Back').toBe(1);
     expect(backs[0].width).toBe(300);
@@ -1433,6 +2046,7 @@ describe('tangerine fisher rounds', () => {
     h.live.net.last.drop(CLOSE.broken);
     await play(48);
     expect(round().menu).withContext('the menu goes with the connection').toBeNull();
+    await faded();
     expect(sees('End the game for everyone?')).toBeFalse();
     await esc();
     expect(round().menu).withContext('no menu while the connection is gone').toBeNull();
@@ -1625,17 +2239,21 @@ describe('tangerine fisher rounds', () => {
     canvas.remove(); // a failed destroy leaves it
   });
 
-  it('brings back what was typed only in its own room and question', async () => {
+  it('brings back what was typed only in its own room and question (its number and its opening)', async () => {
     let started = false;
+    const mine = room('usr_teacher', 'RUNNING').id;
     for (const [kept, shown] of [
       [{ room: 'rom_other', n: 1, text: 'Par' }, ''],
-      [{ room: room('usr_teacher', 'RUNNING').id, n: 2, text: 'Par' }, ''],
-      [{ room: room('usr_teacher', 'RUNNING').id, n: 1, text: 'Par' }, 'Par'],
+      [{ room: mine, n: 2, text: 'Par' }, ''],
+      [{ room: mine, n: 1, early: 60_000, text: 'Par' }, ''],
+      [{ room: mine, n: 1, text: 'Par' }, 'Par'],
     ] as const) {
       if (started) await clock.destroy(h.game);
       started = true;
       await studentIn({ phase: 'lobby' });
-      h.game.registry.set(DRAFT_KEY, kept);
+      // `opens` opens the question 5 s from now; `early` makes the draft one of a question that opened before it
+      const opensAt = h.live.time.t + offset + 5000;
+      h.game.registry.set(DRAFT_KEY, { room: kept.room, n: kept.n, opensAt: opensAt - ('early' in kept ? kept.early : 0), text: kept.text });
       await opens(o => fill(1, { opensAt: o }));
       await advance(5000);
       expect(field()!.querySelector('input')!.value).withContext(JSON.stringify(kept)).toBe(shown);
@@ -1656,6 +2274,7 @@ describe('tangerine fisher rounds', () => {
     type('Par');
     h.live.net.last.drop(CLOSE.takenOver);
     await play(48);
+    await faded();
     expect(field()).toBeNull();
     tap(buttonsOf(round(), 'Play here')[0]);
     await until(() => active(SCENE.lobby), 'the lobby');
@@ -1696,6 +2315,7 @@ describe('tangerine fisher rounds', () => {
     submit();
     await advance(0);
     expect(sent('answer').length).toBe(1);
+    await faded();
     expect(field()).toBeNull();
     expect(sees('Your answer: Hà Nội, sending…')).toBeTrue();
 
@@ -1706,10 +2326,12 @@ describe('tangerine fisher rounds', () => {
     await letIn(joined('usr_me', { phase: 'question', question: q, answered: false, players: STANDING }, { host: 'usr_teacher', now: h.live.time.t + offset }));
     expect(field()).withContext('the bar for an answer the server never got').not.toBeNull();
     expect(field()!.querySelector('input')!.value).toBe('Hà Nội');
+    await faded();
     expect(sees('sending…')).toBeFalse();
     submit();
     await advance(0);
     expect(sent('answer')).toEqual([{ t: 'answer', text: 'Hà Nội' }]);
+    await faded();
     expect(field()).toBeNull();
     await say({ t: 'locked' });
     expect(sees('Your answer: Hà Nội, sent')).toBeTrue();
@@ -1732,6 +2354,7 @@ describe('tangerine fisher rounds', () => {
     await advance(NET.pingMs + 1000);
     await say({ t: 'refused', reason: 'Something else was refused.' });
     expect(sees('Something else was refused.')).toBeTrue();
+    await faded();
     expect(field()).toBeNull();
     expect(sees('Your answer: Huế, sending…')).toBeTrue();
     expect(sent('answer').length).toBe(1);
@@ -1745,6 +2368,7 @@ describe('tangerine fisher rounds', () => {
     type('Hà');
     h.live.net.last.drop(CLOSE.broken);
     await play(48);
+    await faded();
     expect(field()).toBeNull();
     await advance(NET.backoffBaseMs);
     expect(h.live.net.sockets.length).toBe(2);
@@ -1756,14 +2380,123 @@ describe('tangerine fisher rounds', () => {
     expect(field()!.querySelector('input')!.value).toBe('Hà');
   });
 
+  it('takes nothing of question 1 into question 1 of the course\'s next game after a reconnect: its lead-in shows, nothing typed or sent comes back', async () => {
+    await netRoundOpen();
+    type('Hà');
+    h.live.net.last.drop(CLOSE.broken);
+    await play(48);
+    await advance(NET.backoffBaseMs);
+    // that game ended without this page; the next game's question 1 is in its lead-in
+    const next = fill(1, { opensAt: h.live.time.t + offset + 3000, text: 'The capital of France is ____.' });
+    await letIn(joined('usr_me', { phase: 'lead-in', question: next, players: STANDING }, { host: 'usr_teacher', now: h.live.time.t + offset }));
+    expect(round().visit!.live.phaseNow()).toBe('lead-in');
+    expect(sees('Starts in')).toBeTrue();
+    await faded();
+    expect(field()).toBeNull();
+    await advance(3500);
+    expect(field()).not.toBeNull();
+    expect(field()!.querySelector('input')!.value).withContext('nothing typed for the last game').toBe('');
+    // an answer sent there, lost with a drop; the game after that is in its question 1's clock
+    type('Paris');
+    submit();
+    await advance(0);
+    expect(sent('answer')).toEqual([{ t: 'answer', text: 'Paris' }]);
+    h.live.net.last.drop(CLOSE.broken);
+    await advance(NET.backoffBaseMs);
+    const after = fill(1, { opensAt: h.live.time.t + offset - 1000 });
+    await letIn(joined('usr_me', { phase: 'question', question: after, answered: false, players: STANDING }, { host: 'usr_teacher', now: h.live.time.t + offset }));
+    await faded();
+    expect(field()).not.toBeNull();
+    expect(field()!.querySelector('input')!.value).withContext('no answer of the last game').toBe('');
+    expect(sees('Paris')).toBeFalse();
+  });
+
+  it('leaves the round for the Lobby of the room read again when a reconnect lands in a lobby: the next room\'s title, roster and, for its host, Start (a student\'s and a watching host\'s)', async () => {
+    const S = 1_000_000;
+    for (const as of ['player', 'host'] as const) {
+      const q = question(3, { opensAt: S - 4000 });
+      if (as === 'player') await studentIn({ phase: 'question', question: q });
+      else await hostIn({ phase: 'question', question: q });
+      await until(() => active(SCENE.round), 'the round');
+      const visit = round().visit!;
+      expect(visit.room.quizTitle).toBe('Quiz 1');
+      let asked = 0;
+      h.bridge.onIntent('refreshRoom', () => asked++);
+      // the socket drops (no 4003); meanwhile the host closes room A and opens room B: the page's reconnect lands in B's lobby
+      h.live.net.last.drop(CLOSE.broken);
+      await advance(NET.backoffBaseMs);
+      h.live.net.last.open();
+      offset = S - h.live.time.t;
+      await say(as === 'host'
+        ? joined('usr_me', { phase: 'lobby', players: [] }, { host: 'usr_me', hostPlays: false, now: S })
+        : joined('usr_me', { phase: 'lobby', players: [] }, { host: 'usr_teacher', now: S }));
+      // until the room read answers: the round, dimmed under "Connecting…", and the room asked for once
+      expect(active(SCENE.round)).withContext(as).toBeTrue();
+      expect(sees('Connecting…')).withContext(as).toBeTrue();
+      expect(asked).withContext(as).toBe(1);
+      const next = { ...room(as === 'host' ? 'usr_me' : 'usr_teacher', 'LOBBY'), id: 'fgm_next', quizTitle: 'Quiz B' };
+      h.bridge.set({ room: next });
+      await until(() => active(SCENE.lobby), `the Lobby (${as})`);
+      expect(active(SCENE.round)).withContext(as).toBeFalse();
+      const lobby = h.game.scene.getScene(SCENE.lobby) as unknown as Phaser.Scene & { room: { id: string }; visit: { room: { id: string } } };
+      expect(lobby.room.id).withContext(as).toBe('fgm_next');
+      expect(lobby.visit.room.id).withContext(as).toBe('fgm_next');
+      expect(visit.isClosed).withContext(`${as}: the visit to room A is closed`).toBeTrue();
+      // the new visit's socket lands in B's lobby: B's title and roster, and Start for B's host
+      await advance(0);
+      h.live.net.last.open();
+      h.live.net.last.say(as === 'host'
+        ? joined('usr_me', { phase: 'lobby', players: [] }, { host: 'usr_me', hostPlays: false, now: S })
+        : joined('usr_me', { phase: 'lobby', players: [] }, { host: 'usr_teacher', now: S }));
+      h.live.net.last.say(as === 'host' ? roster(rosterRow('usr_zed', 0, 'koi')) : roster(rosterRow('usr_me', 0, 'koi'), rosterRow('usr_zed', 1, 'tang')));
+      await play(48);
+      expect(sees('Quiz B', lobby)).withContext(as).toBeTrue();
+      expect(sees('Quiz 1', lobby)).withContext(as).toBeFalse();
+      expect(sees('zed', lobby)).withContext(as).toBeTrue();
+      expect(sees('ana', lobby)).withContext(as).toBeFalse();
+      expect(buttonsOf(lobby, 'Start').length).withContext(as).toBe(as === 'host' ? 1 : 0);
+      if (as === 'player') await clock.destroy(h.game);
+    }
+  });
+
+  it('goes Home, not to a Lobby of the last room, when the room read after a reconnect into a lobby finds none or does not answer', async () => {
+    const S = 1_000_000;
+    for (const answer of ['none', 'silent'] as const) {
+      await studentIn({ phase: 'question', question: question(3, { opensAt: S - 4000 }) });
+      await until(() => active(SCENE.round), 'the round');
+      const visit = round().visit!;
+      if (answer === 'none') h.bridge.onIntent('refreshRoom', () => h.bridge.set({ room: null }));
+      h.live.net.last.drop(CLOSE.broken);
+      await advance(NET.backoffBaseMs);
+      h.live.net.last.open();
+      offset = S - h.live.time.t;
+      await say(joined('usr_me', { phase: 'lobby', players: [] }, { host: 'usr_teacher', now: S }));
+      if (answer === 'silent') {
+        expect(sees('Connecting…')).toBeTrue();
+        await play(NET.roomCheckMs - 500);
+        expect(active(SCENE.round)).withContext('still waiting').toBeTrue();
+        await play(1000);
+      }
+      await until(() => active(SCENE.home), `Home (${answer})`);
+      expect(active(SCENE.lobby)).withContext(answer).toBeFalse();
+      expect(visit.isClosed).withContext(answer).toBeTrue();
+      expect(h.live.net.sockets.filter(x => x.isOpen).length).withContext(`${answer}: no socket left open`).toBe(0);
+      if (answer === 'none') {
+        expect(sees('The room was closed.', h.game.scene.getScene(SCENE.home))).toBeTrue();
+        await clock.destroy(h.game);
+      }
+    }
+  });
+
   it('takes the bar away when the room is closed under it', async () => {
     await netRoundOpen();
     type('Hà');
     h.bridge.onIntent('refreshRoom', () => h.bridge.set({ room: null }));
-    h.live.net.last.drop(CLOSE.roomClosed);
+    h.live.net.last.drop(CLOSE.roomClosed, 'The host closed the room.');
     await advance(0);
+    await faded();
     expect(field()).toBeNull();
-    expect(sees('The room was closed.')).toBeTrue();
+    expect(sees('The host closed the room.')).toBeTrue();
   });
 
   it('sends the hook whose tag is tapped, a tag moved down off the top bar included', async () => {
@@ -1820,20 +2553,26 @@ describe('tangerine fisher rounds', () => {
     await advance(NET.tapGapMs);
     expect(sent('tap').filter(t => 'hook' in t)).toEqual([{ t: 'tap', hook: 1 }]);
 
+    await say(swim('usr_me', slotPoint(0), HOOK[1], server() - 1500));
     await say({ t: 'locked', hook: 1 });
+    // the question ended at the last bite, a moment before the reveal: the places' swims start then
+    const resultAt = server() - 500;
     await say(reveal(1, {
       right: 2, nextAt: server() + 5000, players: [
         row('usr_me', 'wrong', 1, 0, 0, 0, 3), row('usr_ana', 'right', 2, 900, 900, 2, 1),
         row('usr_bo', 'none', null, 0, 0, 0, 3), row('usr_cy', 'right', 2, 700, 700, 3, 2),
       ],
-    }));
+    }), 0);
+    // the server's places: Me alone under hook 1, Cy (the longer streak) then Ana under hook 2
+    for (const w of [swim('usr_me', HOOK[1], { x: 620, y: 400 }, resultAt), swim('usr_ana', HOOK[2], { x: 1018, y: 400 }, resultAt), swim('usr_cy', HOOK[2], { x: 942, y: 400 }, resultAt)]) await say(w, 0);
     await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
     expect(poses4()).toEqual(['idle', 'cast', 'cast', 'idle']);
     expect(hooksShown()).toEqual([false, true, true, false]);
     expect(stage().hookOf(1)!.object.y).toBeCloseTo(R.reveal.reelY, 0);
     expect(stage().hookOf(2)!.object.y).toBe(HOOK[2].y);
-    expect(Math.abs(at('usr_ana').x - HOOK[2].x)).toBeLessThan(R.reveal.cluster.dx + 1);
-    expect(Math.abs(at('usr_me').x - HOOK[1].x)).toBeLessThan(R.reveal.cluster.dx + 1);
+    expect(Math.abs(at('usr_ana').x - HOOK[2].x)).toBeLessThan(DX + 1);
+    expect(Math.abs(at('usr_me').x - HOOK[1].x)).toBeLessThan(DX + 1);
+    expect(at('usr_ana').x).not.toBeCloseTo(at('usr_cy').x, 0);
     expect(sees('The answer: Đúng')).toBeTrue();
     // the resting spots' hooks were never lit, dimmed or locked
     for (const spy of unused) expect(spy).not.toHaveBeenCalledWith(jasmine.objectContaining({ mode: jasmine.anything() }));
@@ -1911,5 +2650,2140 @@ describe('tangerine fisher rounds', () => {
     expect(text('Al').y).toBeLessThan(text('Ab').y);
     expect(texts(r).filter(t => t === '1st').length).toBe(2);
     expect(texts(r).filter(t => t === '4th').length).toBe(2);
+  });
+
+  // ---- The one question box and its time bar ----
+
+  type Rect = { top: number; bottom: number; left: number; w: number };
+  const stripNow = (): Rect | null => (round() as unknown as { strip: Rect | null }).strip;
+  const barNow = (): { fraction: number; color: number } | null => (round() as unknown as { bar: { fraction: number; color: number } | null }).bar;
+  const secondsLabel = (): Phaser.GameObjects.Text | null => (round() as unknown as { seconds: Phaser.GameObjects.Text | null }).seconds;
+  const T = R.timeBar;
+
+  it('keeps a hook question\'s box where it is from the lead-in through the question and the reveal, and through a rejoin', async () => {
+    await studentIn({ phase: 'lobby' });
+    const text = 'Which of these is the biggest city?';
+    await opens(o => question(1, { opensAt: o, asker: 1, text }));
+    const lead = stripNow()!;
+    expect(lead).not.toBeNull();
+    expect(lead.bottom).toBe(C.ui.stage.h - R.strip.edge);
+    expect(lead.w).toBe(R.strip.w);
+    await advance(5000);
+    expect(stripNow()).toEqual(lead);
+    await say(reveal(1, { right: 2, players: HOOK_REVEAL(), nextAt: server() + 5000 }));
+    expect(stripNow()).toEqual(lead);
+    expect(barNow()).toBeNull();
+    // a person who lands in a fresh scene mid-question gets the same box: it depends on the text alone
+    await clock.destroy(h.game);
+    offset = 0;
+    await studentIn({ phase: 'question', question: question(1, { opensAt: 1_000_000 - 4000, asker: 1, text }) });
+    await until(() => active(SCENE.round), 'the round');
+    expect(stripNow()).toEqual(lead);
+  });
+
+  it('lifts a typing question\'s box by the bar\'s room in the lead-in, the question and the reveal alike', async () => {
+    await studentIn({ phase: 'lobby' });
+    const q = await opens(o => fill(1, { opensAt: o, text: 'The capital of Viet Nam is ____.' }));
+    const lead = stripNow()!;
+    expect(lead.bottom).toBe(C.ui.stage.h - R.strip.edge - R.strip.barRoom);
+    await advance(5000);
+    expect(stripNow()).toEqual(lead);
+    await say(reveal(1, {
+      right: 'Hà Nội', net: 'torn', nextAt: server() + 5000,
+      players: [row('usr_me', 'right', null, 900, 900, 1, 1), row('usr_ana', 'wrong', null, 0, 0, 0, 2), row('usr_bo', 'none', null, 0, 0, 0, 2), row('usr_cy', 'none', null, 0, 0, 0, 2)],
+    }));
+    expect(stripNow()).toEqual(lead);
+  });
+
+  it('grows the box for a long question and keeps it for its result; the result\'s lines stay inside it', async () => {
+    await studentIn({ phase: 'lobby' });
+    const long = 'A very long question that goes on and on about many things so that it needs more than one line, ' + 'and then some more words to fill the box well past a few lines. '.repeat(6);
+    await opens(o => question(1, { opensAt: o, asker: 1, text: long }));
+    const lead = stripNow()!;
+    const boxH = lead.bottom - lead.top;
+    expect(boxH).toBeGreaterThan(R.strip.cellH + 2 * R.strip.pad);
+    await advance(5000);
+    expect(stripNow()).toEqual(lead);
+    await say(reveal(1, { right: 2, players: HOOK_REVEAL(), nextAt: server() + 5000 }));
+    expect(stripNow()).toEqual(lead);
+    const r = shown(round()).filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text && o.text.startsWith('Right!'));
+    expect(r.length).toBe(1);
+    expect(r[0].getBounds().bottom).toBeLessThanOrEqual(lead.bottom);
+    expect(r[0].getBounds().top).toBeGreaterThanOrEqual(lead.top);
+  });
+
+  it('runs the time bar: full in the lead-in, draining with the clock, green then amber then red, none in the reveal', async () => {
+    await studentIn({ phase: 'lobby' });
+    const q = await opens(o => question(1, { opensAt: o, asker: 1, clockMs: 20_000 }));
+    expect(barNow()!.fraction).toBe(1);
+    expect(barNow()!.color).toBe(T.green);
+    await advance(5000 + 10_000);
+    const left = (q.opensAt + q.clockMs - server() - R.marginMs) / q.clockMs;
+    expect(barNow()!.fraction).toBeCloseTo(left, 2);
+    expect(barNow()!.fraction).toBeCloseTo(0.5, 1);
+    await advance(1000);
+    expect(barNow()!.fraction).toBeLessThan(T.half);
+    expect(barNow()!.color).toBe(T.amber);
+    await advance(5000);
+    expect(barNow()!.fraction).toBeLessThan(T.quarter);
+    expect(barNow()!.color).toBe(T.red);
+    await say(reveal(1, { right: 2, players: HOOK_REVEAL(), nextAt: server() + 5000 }));
+    expect(barNow()).toBeNull();
+  });
+
+  it('follows a typing question\'s moved deadline with the bar', async () => {
+    const q = await netRoundOpen();
+    await advance(10_000);
+    expect(barNow()!.fraction).toBeCloseTo(0.5, 1);
+    await say({ t: 'clock', deadline: q.opensAt + q.clockMs - 6000, safe: false });
+    expect(barNow()!.fraction).toBeCloseTo((q.opensAt + q.clockMs - 6000 - server() - R.marginMs) / q.clockMs, 2);
+    expect(barNow()!.fraction).toBeLessThan(0.3);
+    await say({ t: 'clock', deadline: q.opensAt + q.clockMs, safe: false });
+    expect(barNow()!.fraction).toBeCloseTo(0.5, 1);
+  });
+
+  it('never lets the bar rise while it counts to the same end, and empties it when the seconds read 0', async () => {
+    await studentIn({ phase: 'lobby' });
+    const q = await opens(o => question(1, { opensAt: o, asker: 1, clockMs: 20_000 }));
+    await advance(5000 + 10_000);
+    const before = barNow()!.fraction;
+    // the server's clock, as this device estimates it, steps back
+    const now = spyOn(round().visit!.live, 'serverNow').and.returnValue(q.opensAt + q.clockMs - R.marginMs - 12_000);
+    await play(8);
+    expect(barNow()!.fraction).toBeLessThanOrEqual(before);
+    now.and.returnValue(q.opensAt + q.clockMs - R.marginMs - 100);
+    await play(8);
+    expect(sees('Starts in')).toBeFalse();
+    expect(secondsLabel()!.text).toBe('1');
+    now.and.returnValue(q.opensAt + q.clockMs - R.marginMs);
+    await play(8);
+    expect(secondsLabel()!.text).toBe('0');
+    expect(barNow()!.fraction).toBe(0);
+  });
+
+  it('turns the seconds red and pulses them in the last quarter, and pulses nothing under reduced motion', async () => {
+    await studentIn({ phase: 'lobby' });
+    const q = await opens(o => question(1, { opensAt: o, asker: 1, clockMs: 20_000 }));
+    await advance(5000 + 5000);
+    expect(secondsLabel()!.style.color).toBe(C.ui.colors.text);
+    expect(secondsLabel()!.scale).toBe(1);
+    await advance(11_000);
+    expect(barNow()!.fraction).toBeLessThan(T.quarter);
+    expect(secondsLabel()!.style.color).toBe(C.ui.colors.danger);
+    const scales = new Set<number>();
+    for (let i = 0; i < 12; i++) {
+      await play(8);
+      scales.add(secondsLabel()!.scale);
+    }
+    expect(scales.size).toBeGreaterThan(1);
+    h.device.lessMotion = true;
+    await play(8);
+    for (let i = 0; i < 6; i++) {
+      await play(8);
+      expect(secondsLabel()!.scale).toBe(1);
+    }
+    expect(secondsLabel()!.style.color).toBe(C.ui.colors.danger);
+  });
+  describe('the keys 1 to 4', () => {
+    const S = 1_000_000;
+    const ONE = 49;
+    const PAD_ONE = 97;
+    /** A key down as the browser sends it to the page (Phaser reads `keyCode`); from `target`, as a typed digit in the bar is. */
+    function down(keyCode: number, init: KeyboardEventInit = {}, target: EventTarget = window): KeyboardEvent {
+      const e = new KeyboardEvent('keydown', { key: String(keyCode), bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(e, 'keyCode', { value: keyCode });
+      target.dispatchEvent(e);
+      return e;
+    }
+    /** Key `n` (1 to 4), as the row's key or the number pad's, then the gap the connection coalesces taps over. */
+    async function key(n: number, pad = false): Promise<void> {
+      down((pad ? PAD_ONE : ONE) + n - 1);
+      await play(16);
+      await advance(NET.tapGapMs);
+    }
+    /** An open hook question (3 s into its clock) with `options`, for a student. */
+    async function open(options: (string | null)[] = ['a', 'b', 'c', 'd'], more: Partial<QuestionMsg> = {}): Promise<void> {
+      await studentIn({ phase: 'question', question: question(2, { opensAt: S - 3000, options, ...more }) });
+      await until(() => active(SCENE.round), 'the round');
+    }
+    const taps = (): BrowserMessage[] => sent('tap');
+    const hookTap = (hook: number): BrowserMessage => ({ t: 'tap', hook });
+
+    it('chooses the n-th hook in use, left to right, by the row\'s keys and the number pad\'s: four answers 1 to 4, three 1 to 3, two the middle pair', async () => {
+      const cases: { options: (string | null)[]; spots: number[] }[] = [
+        { options: ['a', 'b', 'c', 'd'], spots: [0, 1, 2, 3] },
+        { options: ['a', 'b', 'c', null], spots: [0, 1, 2] },
+        { options: [null, 'b', 'c', null], spots: [1, 2] },
+      ];
+      for (const [c, { options, spots }] of cases.entries()) {
+        if (c > 0) await clock.destroy(h.game);
+        await open(options);
+        const want: BrowserMessage[] = [];
+        for (let n = 1; n <= 4; n++) {
+          await key(n, n % 2 === 0);
+          // each key past the hooks in use does nothing; each one before it changes course to its own hook
+          if (n <= spots.length) want.push(hookTap(spots[n - 1]));
+          expect(taps()).withContext(`${options} key ${n}`).toEqual(want);
+        }
+        expect(round().chooseHook(spots[0])).withContext('a spot in use').toBeTrue();
+        const unused = [0, 1, 2, 3].find(i => !spots.includes(i));
+        if (unused !== undefined) expect(round().chooseHook(unused)).withContext('a spot not in use').toBeFalse();
+      }
+    });
+
+    it('sends one tap for a held key and none for a key with Ctrl, Alt or Cmd', async () => {
+      await open();
+      down(ONE + 1);
+      for (let i = 0; i < 6; i++) {
+        await play(16);
+        down(ONE + 1, { repeat: true });
+      }
+      await advance(NET.tapGapMs * 2);
+      expect(taps()).toEqual([hookTap(1)]);
+      for (const init of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) down(ONE, init);
+      await advance(NET.tapGapMs * 2);
+      expect(taps()).toEqual([hookTap(1)]);
+      // other keys do nothing either
+      down(ONE + 4);
+      down(PAD_ONE + 4);
+      down(48);
+      await advance(NET.tapGapMs * 2);
+      expect(taps()).toEqual([hookTap(1)]);
+    });
+
+    it('does nothing in the lead-in, and works from the first frame of the clock', async () => {
+      const opensAt = S + 4000;
+      await studentIn({ phase: 'lead-in', question: question(3, { opensAt }) });
+      await until(() => active(SCENE.round), 'the round');
+      expect(sees('Starts in')).toBeTrue();
+      await key(1);
+      expect(round().chooseHook(0)).toBeFalse();
+      expect(taps()).toEqual([]);
+      // just before the clock: still the lead-in
+      while (server() < opensAt - 400) await advance(Math.min(1000, opensAt - 400 - server()));
+      await advance(380, 1);
+      expect(server()).toBeLessThan(opensAt);
+      expect(server()).toBeGreaterThan(opensAt - 100);
+      down(ONE);
+      await play(2);
+      expect(taps()).toEqual([]);
+      // 8 ms into the clock: the first frame of it takes the key
+      await advance(8 + opensAt - server(), 1);
+      expect(server()).toBeGreaterThan(opensAt);
+      expect(server()).toBeLessThan(opensAt + 100);
+      down(ONE);
+      await advance(NET.tapGapMs);
+      expect(taps()).toEqual([hookTap(0)]);
+    });
+
+    it('does nothing during a pause, the start countdown, a lost connection and after the reader\'s bite is locked', async () => {
+      await open();
+      await say({ t: 'paused', until: server() + 300_000 });
+      await key(1);
+      expect(round().chooseHook(0)).withContext('pause').toBeFalse();
+      expect(taps()).withContext('pause').toEqual([]);
+      await say({ t: 'paused', until: null });
+
+      await clock.destroy(h.game);
+      await studentIn({ phase: 'lobby' });
+      await say({ t: 'break', until: h.live.time.t + offset + 4000, rainbow: null, slimed: [], first: true });
+      await until(() => active(SCENE.round), 'the round');
+      await key(1);
+      expect(round().chooseHook(0)).withContext('start countdown').toBeFalse();
+      expect(taps()).withContext('start countdown').toEqual([]);
+
+      await clock.destroy(h.game);
+      await open();
+      h.live.net.last.drop(CLOSE.broken);
+      await play(48);
+      expect(round().visit!.live.state.status.kind).not.toBe('in-room');
+      await key(1);
+      expect(round().chooseHook(0)).withContext('reconnecting').toBeFalse();
+      expect(taps()).withContext('reconnecting').toEqual([]);
+
+      await clock.destroy(h.game);
+      await open();
+      await key(1);
+      expect(taps()).toEqual([hookTap(0)]);
+      await say({ t: 'locked', hook: 0 });
+      await key(2);
+      expect(round().chooseHook(1)).withContext('locked').toBeFalse();
+      expect(taps()).withContext('locked').toEqual([hookTap(0)]);
+    });
+
+    it('takes no key an input method is composing (keyCode 229), and takes a digit pressed with Shift', async () => {
+      await open();
+      down(229);
+      down(229, { key: 'Process', isComposing: true });
+      await advance(NET.tapGapMs * 2);
+      expect(taps()).toEqual([]);
+      down(ONE + 1, { shiftKey: true });
+      await advance(NET.tapGapMs * 2);
+      expect(taps()).toEqual([hookTap(1)]);
+    });
+
+    it('takes no digit typed into a field outside the game, and one from the page itself chooses', async () => {
+      await open();
+      const fields: HTMLElement[] = [document.createElement('input'), document.createElement('textarea'), document.createElement('select')];
+      const editable = document.createElement('div');
+      editable.contentEditable = 'true';
+      fields.push(editable);
+      for (const f of fields) {
+        f.style.position = 'fixed'; // a focus must not scroll the page: other specs find the canvas by its place
+        f.style.top = '0';
+        document.body.appendChild(f);
+      }
+      try {
+        expect(editable.isContentEditable).toBeTrue();
+        for (const f of fields) {
+          f.focus();
+          const e = down(ONE, {}, f);
+          expect(e.defaultPrevented).withContext(f.tagName).toBeFalse();
+          await play(16);
+        }
+        await advance(NET.tapGapMs * 2);
+        expect(taps()).withContext('from fields').toEqual([]);
+        await key(2);
+        expect(taps()).withContext('from the window').toEqual([hookTap(1)]);
+        down(ONE, {}, document.body);
+        await advance(NET.tapGapMs * 2);
+        expect(taps()).withContext('from the body').toEqual([hookTap(1), hookTap(0)]);
+      } finally {
+        for (const f of fields) f.remove();
+        window.scrollTo(0, 0);
+      }
+    });
+
+    it('does nothing in a net round, and a digit typed in the bar types: nothing is prevented, chosen or sent', async () => {
+      await netRoundOpen();
+      const before = taps().length;
+      const input = field()!.querySelector('input')!;
+      input.focus();
+      for (let n = 1; n <= 4; n++) {
+        for (const code of [ONE + n - 1, PAD_ONE + n - 1]) {
+          expect(down(code, {}, input).defaultPrevented).withContext(`key ${code}`).toBeFalse();
+          await play(16);
+        }
+      }
+      await advance(NET.tapGapMs * 2);
+      expect(taps().length).toBe(before);
+      expect(round().chooseHook(1)).toBeFalse();
+      expect(field()).not.toBeNull();
+      type('12');
+      expect(input.value).toBe('12');
+    });
+
+    it('does nothing under the menu, in a reveal, in a break, for a watching host, for a non-member and under the Sideways cover, and works again after each', async () => {
+      await open();
+      await openMenu();
+      await key(2);
+      expect(round().chooseHook(1)).withContext('menu').toBeFalse();
+      expect(taps()).withContext('menu').toEqual([]);
+      await esc();
+      expect(round().menu).toBeNull();
+      h.device.upright = true;
+      await play(48);
+      await key(2);
+      expect(round().chooseHook(1)).withContext('cover').toBeFalse();
+      expect(taps()).withContext('cover').toEqual([]);
+      h.device.upright = false;
+      await play(48);
+      await key(2);
+      expect(taps()).withContext('after both').toEqual([hookTap(1)]);
+
+      const rows = [row('usr_me', 'right', 2, 900, 900, 1, 1), row('usr_ana', 'wrong', 0, 0, 0, 0, 2), row('usr_bo', 'none', null, 0, 0, 0, 2), row('usr_cy', 'none', null, 0, 0, 0, 2)];
+      await say(reveal(2, { right: 2, players: rows, nextAt: server() + 3000 }));
+      await key(3);
+      expect(round().chooseHook(2)).withContext('reveal').toBeFalse();
+      await say({ t: 'break', until: server() + 9000, rainbow: null, slimed: [] });
+      await key(3);
+      expect(round().chooseHook(2)).withContext('break').toBeFalse();
+      expect(taps()).withContext('reveal and break').toEqual([hookTap(1)]);
+      await say(question(3, { opensAt: server() + 4000 }));
+      await advance(4100);
+      await key(3);
+      expect(taps()).withContext('the next question').toEqual([hookTap(1), hookTap(2)]);
+
+      await clock.destroy(h.game);
+      await studentIn({ phase: 'question', question: { ...question(2, { opensAt: S - 3000 }), member: false } });
+      await until(() => active(SCENE.round), 'the round');
+      await key(1);
+      expect(round().chooseHook(0)).withContext('non-member').toBeFalse();
+      expect(taps()).withContext('non-member').toEqual([]);
+
+      await clock.destroy(h.game);
+      await hostIn({ phase: 'question', question: question(2, { opensAt: S - 3000 }) });
+      await until(() => active(SCENE.round), 'the round');
+      await key(1);
+      expect(round().chooseHook(0)).withContext('watching host').toBeFalse();
+      expect(taps()).withContext('watching host').toEqual([]);
+    });
+
+    /** The number each tag shows now (null: none, or the tag is not shown). */
+    const numbers = (): (string | null)[] => [0, 1, 2, 3].map(i => {
+      const hook = stage().hookOf(i)!;
+      if (!hook.object.visible || !hook.tag.visible) return null;
+      const texts = hook.tag.list.filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text);
+      return texts.length > 1 ? texts[1].text : null;
+    });
+
+    it('shows the numbers on the tags only while the device has a precise pointer, switched live, and the n-th used spot gets n', async () => {
+      await open();
+      expect(numbers()).withContext('a phone').toEqual([null, null, null, null]);
+      h.device.fine = true;
+      await play(8);
+      expect(numbers()).toEqual(['1', '2', '3', '4']);
+      h.device.fine = false;
+      await play(8);
+      expect(numbers()).toEqual([null, null, null, null]);
+      h.device.fine = true;
+      await play(8);
+      const rows = [row('usr_me', 'right', 2, 900, 900, 1, 1), row('usr_ana', 'wrong', 0, 0, 0, 0, 2), row('usr_bo', 'none', null, 0, 0, 0, 2), row('usr_cy', 'none', null, 0, 0, 0, 2)];
+      await say(reveal(2, { right: 2, players: rows, nextAt: server() + 3000 }));
+      expect(numbers()).withContext('a reveal').toEqual([null, null, null, null]);
+
+      await clock.destroy(h.game);
+      await open([null, 'b', 'c', null]);
+      h.device.fine = true;
+      await play(8);
+      expect(numbers()).withContext('two answers').toEqual([null, '1', '2', null]);
+      await clock.destroy(h.game);
+      await open(['a', 'b', 'c', null]);
+      h.device.fine = true;
+      await play(8);
+      expect(numbers()).withContext('three answers').toEqual(['1', '2', '3', null]);
+
+      await clock.destroy(h.game);
+      await open(['a', 'b', 'c', 'd'], { member: false });
+      h.device.fine = true;
+      await play(8);
+      expect(numbers()).withContext('a non-member').toEqual([null, null, null, null]);
+      await clock.destroy(h.game);
+      await hostIn({ phase: 'question', question: question(2, { opensAt: S - 3000 }) });
+      await until(() => active(SCENE.round), 'the round');
+      h.device.fine = true;
+      await play(8);
+      expect(numbers()).withContext('a watching host').toEqual([null, null, null, null]);
+    });
+
+    it('moves no tag and widens no tap box when the numbers show: a tap just left of a numbered tag swims, a press on its disc outside the plate chooses nothing', async () => {
+      await open(['a', 'b', 'c', 'd']);
+      const boxes = (): (Record<string, number> | null)[] => [0, 1, 2, 3].map(i => stage().tagOf(i) && { ...stage().tagOf(i)! });
+      const plain = boxes();
+      expect(plain.every(b => b !== null)).toBeTrue();
+      h.device.fine = true;
+      await play(8);
+      expect(numbers()).toEqual(['1', '2', '3', '4']);
+      expect(boxes()).withContext('numbers on').toEqual(plain);
+      const t = stage().tagOf(1)!;
+      const mid = (t.top + t.bottom) / 2;
+      expect(t.top - 12).toBeGreaterThan(C.sea.waterline);
+      // just left of the plate: water, so a point
+      await press(t.left - 4, mid);
+      await advance(NET.tapGapMs);
+      expect(taps()).toEqual([{ t: 'tap', x: t.left - 4, y: mid }]);
+      // the disc's part outside the plate: water too
+      await press(t.left - 6, t.top - 6);
+      await advance(NET.tapGapMs);
+      expect(taps()).toEqual([{ t: 'tap', x: t.left - 4, y: mid }, { t: 'tap', x: t.left - 6, y: t.top - 6 }]);
+      // inside the plate, the disc's overlap with it included: the hook
+      await press(t.left + 3, t.top + 3);
+      await advance(NET.tapGapMs);
+      expect(taps()[2]).toEqual(hookTap(1));
+      expect(taps().length).toBe(3);
+    });
+
+    describe('seeing what you did', () => {
+      const modes = (): (string | undefined)[] => [0, 1, 2, 3].map(i => stage().modeOf(i));
+      const calm = ['carrying', 'carrying', 'carrying', 'carrying'];
+      /** A tap on stage point `x, y`, then one frame. */
+      async function tapAt(x: number, y: number): Promise<void> {
+        round().input.emit(Phaser.Input.Events.POINTER_DOWN, { x, y }, []);
+        await play(1);
+      }
+      const rings = (): { x: number; y: number }[] => round().ripples!.rings.map(r => ({ x: r.x, y: r.y }));
+      const ownSwim = (to: { x: number; y: number }, at: number): Partial<Snapshot> => ({
+        phase: 'question', question: question(2, { opensAt: S - 3000 }), swims: [swim('usr_me', slotPoint(0), to, at)],
+      });
+
+      it('marks a hook aimed in the very next frame after a tap or a key, before any word from the server, moves the mark with a second choice and locks it at the bite', async () => {
+        await open();
+        expect(modes()).toEqual(calm);
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        expect(modes()).toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+        down(ONE + 2);
+        await play(1);
+        expect(modes()).withContext('a key, the same frame').toEqual(['carrying', 'carrying', 'aimed', 'carrying']);
+        await tapAt(HOOK[0].x, HOOK[0].y);
+        expect(modes()).withContext('a second choice moves it').toEqual(['aimed', 'carrying', 'carrying', 'carrying']);
+        await advance(NET.tapGapMs);
+        expect(modes()).toEqual(['aimed', 'carrying', 'carrying', 'carrying']);
+        // the bite
+        await say({ t: 'locked', hook: 0 });
+        expect(modes()).toEqual(['locked', 'carrying', 'carrying', 'carrying']);
+        // the reveal ends every mark
+        const rows = [row('usr_me', 'wrong', 0, 0, 0, 0, 2), row('usr_ana', 'right', 2, 900, 900, 1, 1), row('usr_bo', 'none', null, 0, 0, 0, 2), row('usr_cy', 'none', null, 0, 0, 0, 2)];
+        await say(reveal(2, { right: 2, players: rows, nextAt: server() + 3000 }));
+        expect(modes()).toEqual(['dimmed', 'dimmed', 'right', 'dimmed']);
+      });
+
+      it('has the mark leave when a tap on open water replaces the choice', async () => {
+        await open();
+        await tapAt(HOOK[2].x, HOOK[2].y);
+        expect(modes()[2]).toBe('aimed');
+        await advance(NET.tapGapMs);
+        await tapAt(900, 600);
+        expect(modes()).withContext('a water tap').toEqual(calm);
+      });
+
+      /** Steps the server's clock `ms` on in 100 ms steps, one frame each, calling `each` after every step. */
+      async function waitMs(ms: number, each: () => void = () => undefined): Promise<void> {
+        for (let t = 0; t < ms; t += 100) {
+          await advance(100, 1);
+          each();
+        }
+      }
+
+      it('keeps the mark while the server agrees: a choice whose swim arrives keeps it with no gap, past the wait', async () => {
+        await open();
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        await say(swim('usr_me', slotPoint(0), HOOK[1], server()), 1);
+        const seen = new Set<string | undefined>();
+        await waitMs(C.round.aimWaitMs + 1500, () => seen.add(modes()[1]));
+        expect([...seen]).toEqual(['aimed']);
+        expect(modes()).toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+      });
+
+      it('takes the mark away just after aimWaitMs when no swim comes, and a second choice inside the wait moves it and restarts the wait', async () => {
+        await open();
+        await tapAt(HOOK[2].x, HOOK[2].y);
+        await waitMs(C.round.aimWaitMs - 400);
+        expect(modes()).withContext('inside the wait').toEqual(['carrying', 'carrying', 'aimed', 'carrying']);
+        await waitMs(900);
+        expect(modes()).withContext('after the wait').toEqual(calm);
+
+        await clock.destroy(h.game);
+        await open();
+        await tapAt(HOOK[0].x, HOOK[0].y);
+        await waitMs(1000);
+        await h.live.time.advance(NET.tapGapMs);
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        expect(modes()).toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+        await waitMs(1100); // more than aimWaitMs since the first choice, less since the second
+        expect(modes()).withContext('the wait restarted').toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+        await waitMs(800);
+        expect(modes()).toEqual(calm);
+      });
+
+      it('lets a water tap hide the mark for the wait only: a swim to a hook still standing shows it again after', async () => {
+        await open();
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        await say(swim('usr_me', slotPoint(0), HOOK[1], server()), 1);
+        await advance(NET.tapGapMs);
+        await tapAt(900, 600);
+        expect(modes()).withContext('inside the wait').toEqual(calm);
+        await waitMs(C.round.aimWaitMs - 400);
+        expect(modes()).withContext('still inside the wait').toEqual(calm);
+        await waitMs(900);
+        expect(modes()).withContext('after the wait').toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+      });
+
+      it('leaves the mark on the newer choice when a late swim for an earlier choice arrives inside its wait', async () => {
+        await open();
+        await tapAt(HOOK[0].x, HOOK[0].y);
+        await advance(NET.tapGapMs);
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        await say(swim('usr_me', slotPoint(0), HOOK[0], S - 2000), 1);
+        expect(modes()).toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+      });
+
+      it('ends the mark at the clock\'s close even with a swim to the hook, and at the reveal', async () => {
+        await open();
+        await tapAt(HOOK[3].x, HOOK[3].y);
+        await say(swim('usr_me', slotPoint(0), HOOK[3], server()), 1);
+        await advance(C.round.aimWaitMs + 3000);
+        expect(modes()[3]).withContext('the swim keeps it').toBe('aimed');
+        await advance(S + 17_000 - server() + 300);
+        expect(modes()).not.toContain('aimed');
+      });
+
+      it('after a reconnect lets the snapshot\'s swim alone decide, inside the wait of a tap the socket lost', async () => {
+        // A: tap a hook, its swim arrives, tap open water, the socket drops
+        await open();
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        await say(swim('usr_me', slotPoint(0), HOOK[1], server()), 1);
+        await advance(NET.tapGapMs);
+        await tapAt(900, 600);
+        expect(modes()).toEqual(calm);
+        await rejoin(ownSwim(HOOK[1], S - 2500), 100);
+        expect(modes()).withContext('A: the swim of the snapshot').toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+
+        // B: tap hook 2, the socket drops at once; the snapshot has a swim to another hook
+        await clock.destroy(h.game);
+        await open();
+        await tapAt(HOOK[2].x, HOOK[2].y);
+        expect(modes()[2]).toBe('aimed');
+        await rejoin(ownSwim(HOOK[0], S - 2500), 100);
+        expect(modes()).withContext('B: the older swim').toEqual(['aimed', 'carrying', 'carrying', 'carrying']);
+
+        // B: the snapshot has no swim of mine
+        await clock.destroy(h.game);
+        await open();
+        await tapAt(HOOK[2].x, HOOK[2].y);
+        await rejoin({ phase: 'question', question: question(2, { opensAt: S - 3000 }), swims: [] }, 100);
+        expect(modes()).withContext('B: no swim').toEqual(calm);
+
+        // B: the snapshot has the swim to hook 2
+        await clock.destroy(h.game);
+        await open();
+        await tapAt(HOOK[2].x, HOOK[2].y);
+        await rejoin(ownSwim(HOOK[2], S - 2500), 100);
+        expect(modes()).withContext('B: the swim to the same hook').toEqual(['carrying', 'carrying', 'aimed', 'carrying']);
+      });
+
+      it('brings the mark back from a late swim after the wait, and shows the hook the server swims to when it is another one', async () => {
+        await open();
+        await tapAt(HOOK[3].x, HOOK[3].y);
+        await waitMs(C.round.aimWaitMs + 500);
+        expect(modes()).toEqual(calm);
+        await say(swim('usr_me', slotPoint(0), HOOK[3], S - 2000), 1);
+        expect(modes()).withContext('a late swim').toEqual(['carrying', 'carrying', 'carrying', 'aimed']);
+        await say(swim('usr_me', slotPoint(0), HOOK[1], S - 1500), 1);
+        expect(modes()).withContext('the server swims to another hook').toEqual(['carrying', 'aimed', 'carrying', 'carrying']);
+        // a water tap ends it, swim or not
+        await h.live.time.advance(NET.tapGapMs);
+        await tapAt(900, 600);
+        expect(modes()).toEqual(calm);
+      });
+
+      it('keeps the mark across a rejoin from the reader\'s own swim made in this question, and shows none for one kept from an earlier question', async () => {
+        const cases: { what: string; snapshot: Partial<Snapshot>; want: string[] }[] = [
+          { what: 'a swim made in this question', snapshot: ownSwim(HOOK[1], S - 2000), want: ['carrying', 'aimed', 'carrying', 'carrying'] },
+          { what: 'after the bite', snapshot: { ...ownSwim(HOOK[1], S - 2000), answered: true }, want: ['carrying', 'locked', 'carrying', 'carrying'] },
+          { what: 'a swim kept from an earlier question', snapshot: ownSwim(HOOK[2], S - 3000 - 500), want: ['carrying', 'carrying', 'carrying', 'carrying'] },
+          { what: 'a swim to open water', snapshot: ownSwim({ x: 900, y: 600 }, S - 2000), want: ['carrying', 'carrying', 'carrying', 'carrying'] },
+        ];
+        for (const [c, { what, snapshot, want }] of cases.entries()) {
+          if (c > 0) await clock.destroy(h.game);
+          await open();
+          await rejoin(snapshot, 300);
+          expect(modes()).withContext(what).toEqual(want);
+        }
+        // a choice made after the rejoin takes over
+        await tapAt(HOOK[0].x, HOOK[0].y);
+        expect(modes()).toEqual(['aimed', 'carrying', 'carrying', 'carrying']);
+      });
+
+      it('marks nothing for a watching host or a person who is not a member of the question', async () => {
+        await open(['a', 'b', 'c', 'd'], { member: false });
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        down(ONE);
+        await play(2);
+        expect(modes()).toEqual(calm);
+        await rejoin({ ...ownSwim(HOOK[1], S - 2000), question: { ...question(2, { opensAt: S - 3000 }), member: false } }, 300);
+        expect(modes()).withContext('rejoined as a non-member').toEqual(calm);
+
+        await clock.destroy(h.game);
+        await hostIn({ phase: 'question', question: question(2, { opensAt: S - 3000 }), swims: [swim('usr_ana', slotPoint(1), HOOK[1], S - 2000)] });
+        await until(() => active(SCENE.round), 'the round');
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        down(ONE);
+        await play(2);
+        expect(modes()).toEqual(calm);
+      });
+
+      it('rings the water where the engine took a tap: in the lead-in, a hook question, a break and a net question, each ending by itself', async () => {
+        // a lead-in
+        await studentIn({ phase: 'lead-in', question: question(3, { opensAt: S + 4000 }) });
+        await until(() => active(SCENE.round), 'the round');
+        await tapAt(500, 600);
+        expect(rings()).withContext('lead-in').toEqual([{ x: 500, y: 600 }]);
+        const g = round().children.list.filter(o => o instanceof Phaser.GameObjects.Graphics && o.depth === LAYER.ripple);
+        expect(g.length).toBe(1);
+        await play(R.rippleMs + 100);
+        expect(rings()).toEqual([]);
+        expect(round().children.list.some(o => (o as unknown as { depth: number }).depth === LAYER.ripple)).toBeFalse();
+        // a hook question: water is a ring, a hook is none
+        await clock.destroy(h.game);
+        await open();
+        await tapAt(700, 650);
+        expect(rings()).withContext('hook question').toEqual([{ x: 700, y: 650 }]);
+        await h.live.time.advance(NET.tapGapMs);
+        await tapAt(HOOK[1].x, HOOK[1].y);
+        expect(rings()).withContext('a tap that chose a hook adds none').toEqual([{ x: 700, y: 650 }]);
+        // a break
+        await say({ t: 'break', until: server() + 9000, rainbow: null, slimed: [] });
+        await play(R.rippleMs + 100);
+        await tapAt(800, 700);
+        expect(rings()).withContext('break').toEqual([{ x: 800, y: 700 }]);
+        // a net question
+        await clock.destroy(h.game);
+        await netRoundOpen();
+        await advance(NET.tapGapMs);
+        await play(R.rippleMs + 100);
+        await tapAt(600, 600);
+        expect(rings()).withContext('net question').toEqual([{ x: 600, y: 600 }]);
+      });
+
+      it('rings nothing for a tap the engine drops or the scene refuses: a reveal, a pause, the shore, a widget, the menu, the cover', async () => {
+        await open();
+        const rows = [row('usr_me', 'wrong', 0, 0, 0, 0, 2), row('usr_ana', 'right', 2, 900, 900, 1, 1), row('usr_bo', 'none', null, 0, 0, 0, 2), row('usr_cy', 'none', null, 0, 0, 0, 2)];
+        await tapAt(500, 100); // above the waterline
+        expect(rings()).withContext('shore').toEqual([]);
+        round().input.emit(Phaser.Input.Events.POINTER_DOWN, { x: 500, y: 600 }, [{}]);
+        await play(1);
+        expect(rings()).withContext('over a widget').toEqual([]);
+        h.device.upright = true;
+        await play(8);
+        await tapAt(500, 600);
+        expect(rings()).withContext('cover').toEqual([]);
+        h.device.upright = false;
+        await play(8);
+        await openMenu();
+        await tapAt(500, 600);
+        expect(rings()).withContext('menu').toEqual([]);
+        await esc();
+        await say(reveal(2, { right: 2, players: rows, nextAt: server() + 3000 }));
+        await tapAt(500, 600);
+        expect(rings()).withContext('reveal').toEqual([]);
+        await say({ t: 'paused', until: server() + 300_000 });
+        await tapAt(500, 600);
+        expect(rings()).withContext('pause').toEqual([]);
+        expect(taps()).toEqual([]);
+      });
+
+      it('lets several rings live at once, each widening and fading to its own end, and a ring only fades under reduced motion', async () => {
+        await open();
+        for (const x of [300, 500, 700]) {
+          await h.live.time.advance(NET.tapGapMs);
+          await tapAt(x, 600);
+          await play(100);
+        }
+        expect(rings().map(r => r.x)).toEqual([300, 500, 700]);
+        const radius = round().ripples!.rings.map(r => r.radius);
+        expect(radius[0]).toBeGreaterThan(radius[1]);
+        expect(radius[1]).toBeGreaterThan(radius[2]);
+        await play(300);
+        expect(rings().map(r => r.x)).toEqual([500, 700]);
+        await play(400);
+        expect(rings()).toEqual([]);
+        await clock.destroy(h.game);
+        await open();
+        h.device.lessMotion = true;
+        await tapAt(300, 600);
+        const seen = new Set<number>();
+        const alpha: number[] = [];
+        for (let i = 0; i < 20; i++) {
+          await play(1);
+          seen.add(round().ripples!.rings[0].radius);
+          alpha.push(round().ripples!.rings[0].alpha);
+        }
+        expect([...seen]).toEqual([R.ripple.still]);
+        expect(alpha[19]).toBeLessThan(alpha[0]);
+      });
+
+      it('leaves no ring, timer or tween behind when the scene ends: Quit, and the game\'s destroy', async () => {
+        await open();
+        await tapAt(300, 600);
+        await h.live.time.advance(NET.tapGapMs);
+        await tapAt(500, 600);
+        const scene = round();
+        expect(rings().length).toBe(2);
+        await openMenu();
+        tap(buttonsOf(round(), 'Quit')[0]);
+        await until(() => active(SCENE.home), 'Home');
+        expect(scene.ripples).toBeNull();
+        expect(scene.children.list.some(o => (o as unknown as { depth: number }).depth === LAYER.ripple)).toBeFalse();
+        expect(scene.tweens.getTweens().length).toBe(0);
+        const clockOf = scene.time as unknown as { _active: unknown[]; _pendingInsertion: unknown[] };
+        expect(clockOf._active.length + clockOf._pendingInsertion.length).toBe(0);
+        await clock.destroy(h.game);
+        destroyed = true;
+        await open();
+        await tapAt(300, 600);
+        const second = round();
+        await clock.destroy(h.game);
+        destroyed = true;
+        expect(second.ripples).toBeNull();
+      });
+    });
+
+    it('takes its key listener off with the scene: nothing is left on the keyboard after Quit', async () => {
+      await open();
+      const keyboard = round().input.keyboard!;
+      expect(keyboard.listenerCount('keydown')).toBeGreaterThan(0);
+      const scene = round();
+      const choose = spyOn(scene, 'chooseHook').and.callThrough();
+      await key(1);
+      expect(choose).toHaveBeenCalledTimes(1);
+      await openMenu();
+      tap(buttonsOf(round(), 'Quit')[0]);
+      await until(() => active(SCENE.home), 'Home');
+      expect(keyboard.listenerCount('keydown')).toBe(0);
+      expect(keyboard.listenerCount('keydown-ESC')).toBe(0);
+      await key(1);
+      expect(choose).toHaveBeenCalledTimes(1);
+    });
+    it('sounds one choose for a key the round took, and nothing for a key past the hooks in use, a held key or one with Ctrl', async () => {
+      await open([null, 'b', 'c', null]);
+      h.sound.fxs.length = 0;
+      await key(3);
+      expect(taps()).toEqual([]);
+      expect(h.sound.fxs).withContext('a key past the hooks in use').toEqual([]);
+      await key(1);
+      expect(taps()).toEqual([hookTap(1)]);
+      expect(h.sound.fxs).withContext('one choose and no press').toEqual(['choose']);
+      for (let i = 0; i < 4; i++) down(ONE, { repeat: true });
+      down(ONE, { ctrlKey: true });
+      await advance(NET.tapGapMs * 2);
+      expect(h.sound.fxs).toEqual(['choose']);
+    });
+
+  });
+
+  describe('the break\'s ranking board', () => {
+    const B = R.breakBoard;
+    /** A sampled frame: a class of 30 draws slowly, and the spec's own limit is 5 s. */
+    const STEP = 32;
+    const LONG = 30_000;
+    const board = (): { rows: BoardRow[]; ui: BoardDrawn | null } => {
+      const r = round() as unknown as { boardRows: BoardRow[]; boardUi: BoardDrawn | null };
+      return { rows: r.boardRows, ui: r.boardUi };
+    };
+    /** The y of a row's white bar. */
+    const rowY = (i: number): number => board().ui!.rows[i].parts[0].o.y;
+    const shownRow = (i: number): boolean => (board().ui!.rows[i].parts[0].o as Phaser.GameObjects.Graphics).visible;
+    const graphicsIn = (i: number): number => board().ui!.rows[i].parts.filter(x => x.o instanceof Phaser.GameObjects.Graphics).length;
+    const slot = (i: number, pinned = false): number => B.top + i * B.rowH + (pinned ? B.pinGap : 0);
+    /** Each row's y now, null while it is not drawn. */
+    const ys = (): (number | null)[] => board().rows.map((_, i) => (shownRow(i) ? rowY(i) : null));
+    /** No two drawn rows share a y. */
+    const expectDistinct = (frame: (number | null)[], what: string): void => {
+      const drawn = frame.filter((y): y is number => y !== null);
+      expect(new Set(drawn).size).withContext(`${what}: ${frame.join(', ')}`).toBe(drawn.length);
+    };
+
+    /** Before the reveal: Ana 1st, Me 2nd, Cy 3rd, Bo 4th. After it: Me 1st (+400), Ana 2nd, Cy 3rd (+300), Bo 4th. */
+    const before: Standing[] = [
+      { id: 'usr_me', points: 900, streak: 0, place: 2 }, { id: 'usr_ana', points: 1000, streak: 0, place: 1 },
+      { id: 'usr_bo', points: 0, streak: 0, place: 4 }, { id: 'usr_cy', points: 500, streak: 0, place: 3 },
+    ];
+    const after: Standing[] = [
+      { id: 'usr_me', points: 1300, streak: 1, place: 1 }, { id: 'usr_ana', points: 1000, streak: 0, place: 2 },
+      { id: 'usr_bo', points: 0, streak: 0, place: 4 }, { id: 'usr_cy', points: 800, streak: 1, place: 3 },
+    ];
+
+    /** A question's reveal moves the places, then its break comes. */
+    async function breakAfterReveal(lessMotion = false): Promise<void> {
+      await studentIn({ phase: 'question', question: question(1, { opensAt: 1_000_000 - 5000 }), players: before });
+      await until(() => active(SCENE.round), 'the round');
+      h.device.lessMotion = lessMotion;
+      expect(board().ui).withContext('no board before the break').toBeNull();
+      await say(reveal(1, {
+        players: [row('usr_me', 'right', 2, 400, 1300, 1, 1), row('usr_ana', 'wrong', 0, 0, 1000, 0, 2), row('usr_bo', 'none', null, 0, 0, 0, 4), row('usr_cy', 'right', 2, 300, 800, 1, 3)],
+        nextAt: server() + 2000,
+      }));
+      expect(board().ui).withContext('none in the reveal').toBeNull();
+      await say({ t: 'break', until: server() + 10_000, rainbow: null, slimed: [] }, 48);
+    }
+
+    it('shows the places moved, the points won and the reader\'s row; the rows start in the old order, hold, slide to the new one and stay', async () => {
+      await breakAfterReveal();
+      const state = round().visit!.live.state;
+      expect(state.change).toEqual({ place: { usr_me: 2, usr_ana: 1, usr_bo: 4, usr_cy: 3 }, gained: { usr_me: 400, usr_ana: 0, usr_bo: 0, usr_cy: 300 } });
+      expect(board().rows.map(r => [r.id, r.place, r.moved, r.gain, r.from, r.fresh, r.mine])).toEqual([
+        ['usr_me', 1, 1, 400, slot(1), false, true], ['usr_ana', 2, -1, 0, slot(0), false, false],
+        ['usr_cy', 3, null, 300, slot(2), false, false], ['usr_bo', 4, null, 0, slot(3), false, false],
+      ]);
+      expect(sees('+400')).toBeTrue();
+      expect(sees('+300')).toBeTrue();
+      expect(sees('+0')).toBeFalse();
+      expect(sees('YOU')).toBeTrue();
+      expect(texts(round()).filter(t => t === '1,300').length).toBe(1);
+      // an arrow for Me (up) and Ana (down), none for the others, who show a dash; the reader's row has the cream bar under its tint
+      expect([0, 1, 2, 3].map(graphicsIn)).toEqual([4, 3, 2, 1]);
+      expect(texts(round()).filter(t => t === '–').length).toBe(2);
+      // at the right of the sea, under the badge and above the break's line
+      expect(B.top + B.rowH * 4).toBeLessThan(C.ui.stage.h - R.strip.edge - R.breakLine.h);
+      expect(B.top).toBeGreaterThan(R.badge.y + R.badge.h / 2 + 16);
+      expect(B.right - B.w).toBeGreaterThan(C.ui.stage.w / 2);
+      // the old order: Ana on top, Me second
+      expect(rowY(1)).toBe(slot(0));
+      expect(rowY(0)).toBe(slot(1));
+      await play(1000);
+      expect(rowY(0)).withContext('held').toBe(slot(1));
+      await play(600);
+      expect(rowY(0)).withContext('sliding').toBeLessThan(slot(1));
+      expect(rowY(0)).toBeGreaterThan(slot(0));
+      expect(rowY(1)).toBeGreaterThan(slot(0));
+      expect(rowY(1)).toBeLessThan(slot(1));
+      await play(1200);
+      expect([0, 1, 2, 3].map(rowY)).toEqual([0, 1, 2, 3].map(i => slot(i)));
+      await play(500);
+      expect([0, 1, 2, 3].map(rowY)).withContext('stays').toEqual([0, 1, 2, 3].map(i => slot(i)));
+      // the next question takes the board away
+      await say(question(2, { opensAt: server() + 5000 }));
+      expect(board().ui).toBeNull();
+    });
+
+    it('shows the first break of a game with dashes and the gains, no slide: the places before the first points are only the order of joining', async () => {
+      await studentIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await advance(5000);
+      // the lobby's snapshot placed everyone at 0 points, in joining order; after the reveal Cy and Me lead
+      await say(reveal(1, {
+        players: [row('usr_cy', 'right', 2, 900, 900, 1, 1), row('usr_me', 'right', 2, 600, 600, 1, 2), row('usr_ana', 'wrong', 0, 0, 0, 0, 3), row('usr_bo', 'none', null, 0, 0, 0, 3)],
+        nextAt: server() + 2000,
+      }));
+      await say({ t: 'break', until: server() + 10_000, rainbow: null, slimed: [] }, 2);
+      expect(round().visit!.live.state.change!.place).toEqual({ usr_me: null, usr_ana: null, usr_bo: null, usr_cy: null });
+      expect(board().rows.map(r => [r.id, r.moved, r.gain, r.from, r.fresh])).toEqual([
+        ['usr_cy', null, 900, null, false], ['usr_me', null, 600, null, false], ['usr_ana', null, 0, null, false], ['usr_bo', null, 0, null, false],
+      ]);
+      expect(sees('+900')).toBeTrue();
+      expect(sees('+600')).toBeTrue();
+      expect(texts(round()).filter(t => t === '–').length).toBe(4);
+      // at rest from the first frame, all drawn, and they never move
+      expect(ys()).toEqual([0, 1, 2, 3].map(i => slot(i)));
+      await play(2500);
+      expect(ys()).toEqual([0, 1, 2, 3].map(i => slot(i)));
+    });
+
+    it('stands in the new order at once under reduced motion, and stays there when motion comes back mid-break', async () => {
+      await breakAfterReveal(true);
+      expect(board().rows.some(r => r.moved !== null)).toBeTrue();
+      expect([0, 1, 2, 3].map(rowY)).toEqual([0, 1, 2, 3].map(i => slot(i)));
+      h.device.lessMotion = false;
+      await play(100);
+      expect([0, 1, 2, 3].map(rowY)).withContext('not back in the old order').toEqual([0, 1, 2, 3].map(i => slot(i)));
+    });
+
+    it('takes no press: a tap on it reaches the sea and swims the fish', async () => {
+      await breakAfterReveal();
+      const x = B.right - B.w / 2;
+      const y = slot(2) + 10;
+      expect(y).toBeGreaterThan(C.sea.waterline);
+      expect(sent('tap')).toEqual([]);
+      mouse(h.game, 'down', x, y);
+      mouse(h.game, 'up', x, y);
+      await advance(NET.tapGapMs);
+      expect(sent('tap')).toEqual([{ t: 'tap', x, y }]);
+      expect(board().ui!.objects.every(o => o.input === null || o.input === undefined)).toBeTrue();
+    });
+
+    it('shows a person who joins mid-break no arrows and no slide', async () => {
+      await breakAfterReveal();
+      await play(300);
+      await say(joined('usr_me', { phase: 'break', break: { t: 'break', until: server() + 8000, rainbow: null, slimed: [] }, players: after }, { host: 'usr_teacher', now: server() }));
+      await say(roster(...ROSTER));
+      expect(round().visit!.live.state.change).toBeNull();
+      expect(board().rows.map(r => [r.id, r.moved, r.gain, r.from, r.fresh])).toEqual([['usr_me', null, 0, null, false], ['usr_ana', null, 0, null, false], ['usr_cy', null, 0, null, false], ['usr_bo', null, 0, null, false]]);
+      expect([0, 1, 2, 3].map(rowY)).toEqual([0, 1, 2, 3].map(i => slot(i)));
+      expect(texts(round()).some(t => t.startsWith('+'))).toBeFalse();
+      expect([0, 1, 2, 3].map(graphicsIn)).toEqual([3, 2, 2, 1]);
+    });
+
+    it('moves no row by a jump when a player joins mid-slide: the newcomer appears at rest once the slide ends', async () => {
+      await breakAfterReveal();
+      await play(1500);
+      const mid = ys();
+      expect(mid.every(y => y !== null)).toBeTrue();
+      expect(mid[0]).toBeLessThan(slot(1));
+      expect(mid[0]).toBeGreaterThan(slot(0));
+      await say(roster(...ROSTER, rosterRow('usr_dee', 4, 'koi')), 1);
+      expect(board().rows.map(r => r.id)).toEqual(['usr_me', 'usr_ana', 'usr_cy', 'usr_bo', 'usr_dee']);
+      expect(board().rows[4]).toEqual(jasmine.objectContaining({ fresh: true, from: null }));
+      const next = ys();
+      for (let i = 0; i < 4; i++) expect(Math.abs(next[i]! - mid[i]!)).withContext(`row ${i}`).toBeLessThan(6);
+      expect(next[4]).withContext('not drawn while sliding').toBeNull();
+      await play(1000);
+      expect(ys()).toEqual([0, 1, 2, 3, 4].map(i => slot(i)));
+    });
+
+    it('is the same for a watching host, who has no row of their own', async () => {
+      await hostIn({ phase: 'break', question: null, break: { t: 'break', until: 1_000_000 + 8000, rainbow: null, slimed: [] }, players: after.filter(p => p.id !== 'usr_me') });
+      await until(() => active(SCENE.round), 'the round');
+      expect(board().rows.map(r => r.id)).toEqual(['usr_ana', 'usr_cy', 'usr_bo']);
+      expect(board().rows.some(r => r.mine)).toBeFalse();
+      expect(sees('YOU')).toBeFalse();
+    });
+
+    /** A class of 30, the reader 20th before the reveal: `now` is the order after it; the movers gain points. */
+    const ids = Array.from({ length: 30 }, (_, i) => (i === 19 ? 'usr_me' : `usr_p${i + 1}`));
+    const withoutIt = (id: string): string[] => ids.filter(x => x !== id);
+    const put = (id: string, at: number): string[] => { const o = withoutIt(id); o.splice(at, 0, id); return o; };
+
+    async function classBreak(now: string[], wasOrder: string[] = ids, width = 800): Promise<void> {
+      const was: Standing[] = wasOrder.map((id, i) => ({ id, points: 3000 - i * 100, streak: 0, place: i + 1 }));
+      await studentIn({ phase: 'question', question: question(1, { opensAt: 1_000_000 - 5000 }), players: was }, {}, width);
+      await say(roster(...ids.map((id, i) => rosterRow(id, i, FISH_IDS[i % FISH_IDS.length]))));
+      await until(() => active(SCENE.round), 'the round');
+      const place = (id: string): number => was.find(x => x.id === id)!.place;
+      await say(reveal(1, {
+        players: now.map((id, i) => row(id, place(id) > i + 1 ? 'right' : 'wrong', place(id) > i + 1 ? 2 : 0, place(id) > i + 1 ? 500 : 0, 4000 - i * 100, 0, i + 1)),
+        nextAt: server() + 2000,
+      }), 16);
+      await say({ t: 'break', until: server() + 10_000, rainbow: null, slimed: [] }, 2);
+    }
+
+    /** Samples the rows every frame through the hold and the slide and a little after. */
+    async function sampled(): Promise<(number | null)[][]> {
+      const frames = [ys()];
+      for (let t = 0; t < 2400; t += STEP) {
+        await play(STEP);
+        frames.push(ys());
+      }
+      return frames;
+    }
+
+    it('shows ten rows of a class of 30: the top nine and my own row under them, clear of the break\'s line', async () => {
+      await classBreak(ids);
+      const rows = board().rows;
+      expect(rows.length).toBe(B.max);
+      expect(rows.slice(0, 9).map(r => r.place)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(rows[9]).toEqual(jasmine.objectContaining({ id: 'usr_me', place: 20, pinned: true, mine: true }));
+      expect(rowY(9)).toBe(slot(9, true));
+      const lineTop = C.ui.stage.h - R.strip.edge - R.breakLine.h;
+      expect(rowY(9) + B.rowH).toBeLessThan(lineTop);
+      const names = board().ui!.objects.filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text).map(t => t.text);
+      expect(names).toContain('p9');
+      expect(names).toContain('me');
+      expect(names).not.toContain('p10');
+    }, LONG);
+
+    it('draws rows that come from outside the rows shown only once the slide ends, and no two drawn rows ever share a y; the reader pinned before and after stands still', async () => {
+      // the 11th and the 12th overtake everyone: both come from below the rows shown; the 10th and the 9th drop out of them
+      await classBreak([ids[10], ids[11], ...ids.slice(0, 10), ...ids.slice(12)]);
+      const rows = board().rows;
+      expect(rows.map(r => r.id)).toEqual(['usr_p11', 'usr_p12', 'usr_p1', 'usr_p2', 'usr_p3', 'usr_p4', 'usr_p5', 'usr_p6', 'usr_p7', 'usr_me']);
+      expect(rows.map(r => r.fresh)).toEqual([true, true, false, false, false, false, false, false, false, false]);
+      expect(rows[2].from).toBe(slot(0));
+      expect(rows[9]).toEqual(jasmine.objectContaining({ pinned: true, moved: null, from: slot(9, true) }));
+      const rest = rows.map((r, i) => slot(i, r.pinned));
+      const frames = await sampled();
+      let drawnAt = -1;
+      frames.forEach((f, n) => {
+        expectDistinct(f, `frame ${n}`);
+        expect(f[9]).withContext(`the reader at frame ${n}`).toBe(rest[9]);
+        if (f[0] !== null && drawnAt < 0) drawnAt = n;
+        if (n * STEP < 1000) {
+          expect(f[0]).withContext(`p11 at ${n * STEP} ms`).toBeNull();
+          expect(f[1]).withContext(`p12 at ${n * STEP} ms`).toBeNull();
+          expect(f.slice(2)).withContext(`held at ${n * STEP} ms`).toEqual(frames[0].slice(2));
+        }
+      });
+      // not before the slide's end (hold plus slide), less one sampled frame
+      expect(drawnAt).toBeGreaterThanOrEqual((B.holdMs + B.slideMs) / STEP - 1);
+      expect(frames.at(-1)).toEqual(rest);
+      // between two frames no row moves by more than the ease's steepest slope allows
+      const most = (3 * 2 * B.rowH * STEP) / B.slideMs + 1;
+      for (let n = 1; n < frames.length; n++) {
+        frames[n].forEach((y, i) => {
+          if (y !== null && frames[n - 1][i] !== null) expect(Math.abs(y - frames[n - 1][i]!)).withContext(`row ${i} at frame ${n}`).toBeLessThanOrEqual(most);
+        });
+      }
+    }, LONG);
+
+    it('lifts a reader pinned before into the top nine from the pinned slot, with no jump', async () => {
+      // 20th before (pinned), 1st after
+      await classBreak(put('usr_me', 0));
+      const rows = board().rows;
+      expect(rows[0]).toEqual(jasmine.objectContaining({ id: 'usr_me', place: 1, pinned: false, fresh: false, from: slot(9, true), moved: 19 }));
+      expect(rows.length).toBe(B.max);
+      expect(rowY(0)).toBe(slot(9, true));
+      const frames = await sampled();
+      expect(frames.at(-1)![0]).toBe(slot(0));
+      const most = (3 * (slot(9, true) - slot(0)) * STEP) / B.slideMs + 1;
+      for (let n = 1; n < frames.length; n++) {
+        expect(Math.abs(frames[n][0]! - frames[n - 1][0]!)).withContext(`frame ${n}`).toBeLessThanOrEqual(most);
+        expect(frames[n][0]!).withContext(`up only, frame ${n}`).toBeLessThanOrEqual(frames[n - 1][0]!);
+      }
+    }, LONG);
+
+    it('sinks a reader from the top ten to the pinned slot, with no jump', async () => {
+      // 3rd before, 20th after
+      await classBreak(ids, put('usr_me', 2));
+      const rows = board().rows;
+      expect(rows[9]).toEqual(jasmine.objectContaining({ id: 'usr_me', place: 20, pinned: true, fresh: false, from: slot(2), moved: -17 }));
+      expect(rowY(9)).toBe(slot(2));
+      const frames = await sampled();
+      expect(frames.at(-1)![9]).toBe(slot(9, true));
+      const most = (3 * (slot(9, true) - slot(2)) * STEP) / B.slideMs + 1;
+      for (let n = 1; n < frames.length; n++) {
+        expect(Math.abs(frames[n][9]! - frames[n - 1][9]!)).withContext(`frame ${n}`).toBeLessThanOrEqual(most);
+        expect(frames[n][9]!).withContext(`down only, frame ${n}`).toBeGreaterThanOrEqual(frames[n - 1][9]!);
+      }
+    }, LONG);
+  });
+
+  describe('the start countdown', () => {
+    const word = (): string | null => (round() as unknown as { startWord: string | null }).startWord;
+    const letters = (): Phaser.GameObjects.Text | null => (round() as unknown as { startText: Phaser.GameObjects.Text | null }).startText;
+    const boardUi = (): unknown => (round() as unknown as { boardUi: unknown }).boardUi;
+    const WORDS = ['3', '2', '1', "Let's go!"];
+    /** Which of the countdown's words show now, as exact texts. */
+    const shownWords = (): string[] => texts(round()).filter(t => WORDS.includes(t));
+
+    /** A student in the lobby, with one fish swum away, when the server says the game starts: a `first` break, 4 s long. */
+    async function startCount(): Promise<number> {
+      await studentIn({ phase: 'lobby' });
+      await say(swim('usr_me', slotPoint(0), { x: 500, y: 620 }, h.live.time.t + offset - 5000));
+      const end = h.live.time.t + offset + 4000;
+      await say({ t: 'break', until: end, rainbow: null, slimed: [], first: true });
+      await say(swim('usr_me', slotPoint(0), { x: 500, y: 620 }, end - 9000));
+      await until(() => active(SCENE.round), 'the round');
+      return end;
+    }
+
+    it('counts 3, 2, 1, Let\'s go! from the time left, in the middle of the sea with no board and no "Next question in", then hands over to question 1', async () => {
+      const end = await startCount();
+      expect(word()).toBe('3');
+      expect(shownWords()).toEqual(['3']);
+      expect(sees('Next question in')).toBeFalse();
+      expect(sees('Break')).toBeFalse();
+      expect(boardUi()).toBeNull();
+      expect((round() as unknown as { strip: unknown }).strip).toBeNull();
+      // big, centred, and clear of the gear and the badge
+      const box = letters()!.getBounds();
+      expect(box.centerX).toBeCloseTo(C.ui.stage.w / 2, 0);
+      expect(letters()!.style.fontSize).toBe(`${R.startCount.px}px`);
+      expect(box.left).toBeGreaterThan(R.back.x + R.back.w / 2);
+      expect(box.right).toBeLessThan(R.badge.x - R.badge.w / 2);
+      await advance(1500, 100);
+      expect(server()).toBeLessThan(end - 2000);
+      expect(shownWords()).toEqual(['2']);
+      await advance(1000, 100);
+      expect(shownWords()).toEqual(['1']);
+      await advance(1000, 100);
+      expect(shownWords()).toEqual(["Let's go!"]);
+      expect(letters()!.style.fontSize).toBe(`${R.startCount.goPx}px`);
+      expect(letters()!.getBounds().left).toBeGreaterThan(R.back.x + R.back.w / 2);
+      expect(letters()!.getBounds().right).toBeLessThan(R.badge.x - R.badge.w / 2);
+      // the first question, with its full reading time: no countdown after it
+      await say(question(1, { opensAt: end + 5000 }));
+      await faded();
+      expect(shownWords()).toEqual([]);
+      expect(sees('Question 1 of 5')).toBeTrue();
+      expect(sees('Starts in')).toBeTrue();
+    });
+
+    it('moves no fish: the one that swam in the lobby stays where it swam', async () => {
+      await startCount();
+      expect(at('usr_me')).toEqual({ x: 500, y: 620 });
+      await advance(2000, 2000);
+      expect(at('usr_me')).toEqual({ x: 500, y: 620 });
+      expect(at('usr_ana')).toEqual(slotPoint(1));
+    });
+
+    it('pops each new word and not under reduced motion', async () => {
+      await startCount();
+      const pop = R.startCount.pop;
+      await play(pop.ms + 100);
+      expect(letters()!.scaleX).toBe(1);
+      await advance(1500, 32);
+      expect(shownWords()).toEqual(['2']);
+      expect(letters()!.scaleX).withContext('a new word pops').toBeGreaterThan(1);
+      expect(letters()!.scaleX).toBeLessThanOrEqual(pop.from);
+      await play(pop.ms + 100);
+      expect(letters()!.scaleX).toBe(1);
+      // under reduced motion the letters never grow
+      h.device.lessMotion = true;
+      await advance(1000, 32);
+      expect(shownWords()).toEqual(['1']);
+      expect(letters()!.scaleX).toBe(1);
+    });
+
+    it('never goes back up while it counts to the same moment, though the estimate of the server\'s clock steps back', async () => {
+      const end = await startCount();
+      const now = spyOn(round().visit!.live, 'serverNow').and.returnValue(end - 1500);
+      await play(32);
+      expect(shownWords()).toEqual(['1']);
+      now.and.returnValue(end - 3500);
+      await play(32);
+      expect(shownWords()).toEqual(['1']);
+      now.and.returnValue(end - 200);
+      await play(32);
+      expect(shownWords()).toEqual(["Let's go!"]);
+    });
+
+    it('lands a person who joins or comes back mid-countdown in it, from the snapshot', async () => {
+      await studentIn({
+        phase: 'break', question: null, break: { t: 'break', until: 1_000_000 + 2500, rainbow: null, slimed: [], first: true },
+        swims: [swim('usr_me', slotPoint(0), { x: 700, y: 640 }, 1_000_000 - 4000)],
+        players: STANDING,
+      });
+      await until(() => active(SCENE.round), 'the round');
+      await play(100);
+      expect(shownWords()).toEqual(['2']);
+      expect(boardUi()).toBeNull();
+      expect(sees('Next question in')).toBeFalse();
+      expect(at('usr_me')).toEqual({ x: 700, y: 640 });
+      await advance(1000, 100);
+      expect(shownWords()).toEqual(['1']);
+    });
+
+    it('keeps the countdown across a reconnect on the same scene, from the snapshot', async () => {
+      const end = await startCount();
+      await advance(1500, 100);
+      const held = round().visit!.live.state.swims['usr_me'];
+      const worst = await rejoin({
+        phase: 'break', question: null, break: { t: 'break', until: end, rainbow: null, slimed: [], first: true },
+        swims: [swim('usr_me', held.from, held.to, held.at)],
+      }, 300);
+      expect(worst).toBeLessThanOrEqual(R.catchUp.perMs * 16 + 1e-6);
+      expect(shownWords().length).toBe(1);
+      expect(boardUi()).toBeNull();
+      await advance(3000, 100);
+      expect(shownWords()).toEqual(["Let's go!"]);
+    });
+
+    it('shows a plain wait, not the countdown, for a break with no `first`', async () => {
+      await studentIn({ phase: 'break', question: null, break: { t: 'break', until: 1_000_000 + 2500, rainbow: null, slimed: [] }, players: STANDING });
+      await until(() => active(SCENE.round), 'the round');
+      await play(100);
+      expect(letters()).toBeNull();
+      expect(shownWords()).not.toContain("Let's go!");
+      expect(sees('Next question in')).toBeTrue();
+    });
+
+    it('ends in the pause when a Pause was set during it, as any break does', async () => {
+      const end = await startCount();
+      await advance(3500, 100);
+      expect(shownWords()).toEqual(["Let's go!"]);
+      await say({ t: 'paused', until: end + 300_000 });
+      await faded();
+      expect(shownWords()).toEqual([]);
+      expect(sees('Paused')).toBeTrue();
+      expect(letters()).toBeNull();
+    });
+
+    it('lets a tap swim the fish during it', async () => {
+      await startCount();
+      await press(900, 700);
+      expect(sent('tap').slice(-1)).toEqual([{ t: 'tap', x: 900, y: 700 }]);
+      await advance(NET.tapGapMs);
+      await say(swim('usr_me', { x: 500, y: 620 }, { x: 900, y: 700 }, server()));
+      await advance(2000, 2000);
+      expect(at('usr_me')).toEqual({ x: 900, y: 700 });
+    });
+  });
+
+  describe('fish keep their places', () => {
+    /** The most a fish may move in one frame without a jump: the catch-up's, with the swims' own pace far below it. */
+    const MOST = R.catchUp.perMs * 16 + 1e-6;
+    const ME_AT = { x: 420, y: 520 };
+    const ANA_AT = { x: 900, y: 760 };
+
+    /** Plays `ms` a frame at a time and gives the most any fish moved in one frame. */
+    async function biggestStep(ms: number, from: Map<string, { x: number; y: number }> = places()): Promise<number> {
+      let worst = 0;
+      let last = from;
+      for (let t = 0; t < ms; t += 16) {
+        await advance(16, 16);
+        for (const id of last.keys()) {
+          const now = at(id);
+          worst = Math.max(worst, Math.hypot(now.x - last.get(id)!.x, now.y - last.get(id)!.y));
+          last.set(id, now);
+        }
+      }
+      return worst;
+    }
+
+    /** A break rebuilt from a snapshot: Me and Ana swam away from their slots, Bo and Cy never did. */
+    async function away(): Promise<void> {
+      await studentIn({
+        phase: 'break', question: null, break: { t: 'break', until: 1_000_000 + 30_000, rainbow: null, slimed: [] }, players: STANDING,
+        swims: [swim('usr_me', slotPoint(0), ME_AT, 1_000_000 - 4000), swim('usr_ana', slotPoint(1), ANA_AT, 1_000_000 - 4000)],
+      });
+      await until(() => active(SCENE.round), 'the round');
+      await play(100);
+    }
+
+    it('keeps a fish away from its slot there through a hook question\'s lead-in and clock, the others where they stood when it opened and never where they move', async () => {
+      await away();
+      expect(at('usr_me')).toEqual(ME_AT);
+      expect(at('usr_ana')).toEqual(ANA_AT);
+      await opens(o => question(2, { opensAt: o }));
+      // the server says each swim again as it stands, mine only (the others' are hidden), with its old `at`
+      await say(swim('usr_me', slotPoint(0), ME_AT, 1_000_000 - 4000), 0);
+      expect(await biggestStep(1000)).toBe(0);
+      expect(at('usr_me')).toEqual(ME_AT);
+      expect(at('usr_ana')).withContext('in the lead-in the others stand where they were').toEqual(ANA_AT);
+      expect(at('usr_bo')).toEqual(slotPoint(2));
+      await advance(5000, 5000);
+      await play(SCHOOL_FADE_MS + 100);
+      expect(at('usr_me')).toEqual(ME_AT);
+      expect(stage().shows('usr_ana')).toBeFalse();
+      // what Ana does now stays hidden: the server sends none, and one that came would change nothing
+      await say(swim('usr_ana', ANA_AT, HOOK[3], server()));
+      await advance(1500, 1500);
+      expect(at('usr_ana')).toEqual(ANA_AT);
+      expect(at('usr_me')).toEqual(ME_AT);
+    });
+
+    it('stands a watching host\'s fish where the server says, from the break through the question', async () => {
+      await hostIn({
+        phase: 'break', question: null, break: { t: 'break', until: 1_000_000 + 30_000, rainbow: null, slimed: [] },
+        players: STANDING.filter(r => r.id !== 'usr_me'), swims: [swim('usr_ana', slotPoint(1), ANA_AT, 1_000_000 - 4000)],
+      });
+      await until(() => active(SCENE.round), 'the round');
+      await play(100);
+      expect(at('usr_ana')).toEqual(ANA_AT);
+      await opens(o => question(2, { opensAt: o }));
+      await say(swim('usr_ana', slotPoint(1), ANA_AT, 1_000_000 - 4000), 0);
+      await advance(5000, 5000);
+      expect(at('usr_ana')).toEqual(ANA_AT);
+      expect(stage().shows('usr_ana')).toBeTrue();
+    });
+
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }, what: string): void => {
+      expect(a.x).withContext(`${what} x`).toBeCloseTo(b.x, 0);
+      expect(a.y).withContext(`${what} y`).toBeCloseTo(b.y, 0);
+    };
+    const apart = (ids: readonly string[], what: string): void => {
+      for (const a of ids) for (const b of ids) if (a < b) expect(Math.hypot(at(a).x - at(b).x, at(b).y - at(a).y)).withContext(`${what}: ${a} and ${b} share a point`).toBeGreaterThan(10);
+    };
+    /** Every fish where it stood before: `before` against now, one by one. */
+    const allWhere = (before: Map<string, { x: number; y: number }>, what: string): void => {
+      for (const id of before.keys()) near(at(id), before.get(id)!, `${what}: ${id}`);
+    };
+    const NONE_ROWS = (): RevealRow[] => [row('usr_me', 'none', null, 0, 0, 0, 1), row('usr_ana', 'none', null, 0, 0, 0, 1), row('usr_bo', 'none', null, 0, 0, 0, 1), row('usr_cy', 'none', null, 0, 0, 0, 1)];
+    /** The fish that bit in HOOK_REVEAL. */
+    const BIT = ['usr_me', 'usr_cy', 'usr_ana'] as const;
+    /** Each fish that bit at its place, and none sharing a point with another or with Bo. */
+    const atPlaces = (what: string, ids: readonly (typeof BIT[number])[] = BIT): void => {
+      for (const id of ids) near(at(id), PLACE[id], `${what}: ${id}`);
+      apart([...ids, 'usr_bo'], what);
+    };
+    const swimsHeld = (): RoomState['swims'] => round().visit!.live.state.swims;
+    /** Every swim the page holds, as a snapshot would carry it. */
+    const asSnapshot = (): ReturnType<typeof swim>[] => Object.entries(swimsHeld()).map(([id, w]) => swim(id, w.from, w.to, w.at));
+
+    /**
+     * The server says again each swim the page holds (of `ids`, or all), as it stands with its old `at`: what follows a
+     * break and a hook question's open (the reducer keeps the others' out of an open hook question, as the server does).
+     */
+    async function sayAgain(ids?: readonly string[]): Promise<void> {
+      const held = swimsHeld();
+      for (const id of ids ?? Object.keys(held)) await say(swim(id, held[id].from, held[id].to, held[id].at), 0);
+    }
+
+    /** HOOK_REVEAL's reveal has played out with the server's swims after it; the break has begun and every swim was said again. */
+    async function breakAfterBites(): Promise<void> {
+      await hookRoundToReveal();
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: ['usr_bo'] }, 0);
+      await sayAgain();
+      await play(1500);
+    }
+
+    it('moves no fish at a change of phase: the break, the lead-in and the clock', async () => {
+      await hookRoundToReveal();
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: ['usr_bo'] }, 0);
+      await sayAgain();
+      expect(await biggestStep(600)).withContext('the break').toBeLessThanOrEqual(MOST);
+      await opens(o => question(2, { opensAt: o }));
+      await sayAgain(['usr_me']);
+      expect(await biggestStep(1200)).withContext('the lead-in').toBeLessThanOrEqual(MOST);
+      await advance(5000, 16);
+      expect(await biggestStep(600)).withContext('the clock').toBeLessThanOrEqual(MOST);
+    });
+
+    it('stands each fish that bit at the place its server swim gives it under its hook at the result, no two on one point; names show where a fish is alone, its own, or the fastest\'s', async () => {
+      await hookRoundToReveal();
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+      atPlaces('the result', ['usr_me', 'usr_cy']);
+      // the wrong one hangs reeled up under its hook, at its place's x
+      expect(at('usr_ana').x).toBeCloseTo(PLACE.usr_ana.x, 0);
+      expect(at('usr_ana').y).toBeLessThan(C.sea.waterline);
+      // Me and Cy share hook 2: my own name shows (and I was the fastest), Cy's does not; Ana is alone on hook 0
+      expect(stage().shownOf('usr_me')!.named).toBeTrue();
+      expect(stage().shownOf('usr_cy')!.named).toBeFalse();
+      expect(stage().shownOf('usr_ana')!.named).toBeTrue();
+      // the column of points beside the right hook holds both right fish
+      expect(stage().gainOf('usr_me')).toBe('+850');
+      expect(stage().gainOf('usr_cy')).toBe('+600');
+    });
+
+    it('moves no fish to a wrong place for good in the frames between the reveal and its swims, and none by a jump', async () => {
+      await hookRoundToReveal(false);
+      // the reveal shows and its swims have not come: each fish stands on the swim the page holds (mine on hook 2, the
+      // others, hidden in the question, where they stood when it opened: their slots)
+      await play(200);
+      near(at('usr_me'), HOOK[2], 'me on my bite');
+      near(at('usr_cy'), slotPoint(3), 'cy where it stood');
+      near(at('usr_ana'), slotPoint(1), 'ana where she stood');
+      const resultAt = server() - 250;
+      for (const w of resultSwims(resultAt)) await say(w, 0);
+      const first = places();
+      let worst = 0;
+      let last = first;
+      for (let t = 0; t < 500; t += 16) {
+        await play(16);
+        const now = places();
+        for (const id of BIT) worst = Math.max(worst, Math.hypot(now.get(id)!.x - last.get(id)!.x, now.get(id)!.y - last.get(id)!.y));
+        last = now;
+      }
+      const far = Math.max(...BIT.map(id => Math.hypot(first.get(id)!.x - last.get(id)!.x, first.get(id)!.y - last.get(id)!.y)));
+      expect(far).toBeGreaterThan(100);
+      expect(worst).withContext('no jump: the easing moves a share of the way a frame').toBeLessThanOrEqual(0.15 * far + 1);
+      await play(R.reveal.outcomeMs + R.reveal.reelMs);
+      atPlaces('the result', ['usr_me', 'usr_cy']);
+      expect(at('usr_ana').x).toBeCloseTo(PLACE.usr_ana.x, 0);
+    });
+
+    it('keeps the fish that bit at their places through the break, the next lead-in and clock until each swims, a swim said again moving nothing', async () => {
+      await breakAfterBites();
+      atPlaces('the break');
+      await sayAgain();
+      await play(300);
+      atPlaces('a swim said again');
+      await opens(o => question(2, { opensAt: o }));
+      await sayAgain(['usr_me']);
+      await play(800);
+      atPlaces('the lead-in');
+      await advance(5000, 100);
+      atPlaces('the clock');
+      // Me swims from its place: only Me moves, with no jump
+      await say(swim('usr_me', PLACE.usr_me, { x: 700, y: 800 }, server()), 0);
+      expect(await biggestStep(3000)).toBeLessThanOrEqual(MOST);
+      expect(at('usr_me')).toEqual({ x: 700, y: 800 });
+      atPlaces('the others still', ['usr_cy', 'usr_ana']);
+    });
+
+    it('swims the reader\'s own fish from its place at a tap on the hook it bit again, with no jump', async () => {
+      await breakAfterBites();
+      await opens(o => question(2, { opensAt: o }));
+      await sayAgain(['usr_me']);
+      await advance(5000, 100);
+      await say(swim('usr_me', PLACE.usr_me, HOOK[2], server()));
+      expect(await biggestStep(600)).toBeLessThanOrEqual(MOST);
+      expect(at('usr_me')).withContext('where the server has it').toEqual(HOOK[2]);
+    });
+
+    it('stands every fish where its swim says when rebuilt from a snapshot in the break after a result: the ones that bit at their places', async () => {
+      await studentIn({
+        phase: 'break', question: null, break: { t: 'break', until: 1_000_000 + 30_000, rainbow: null, slimed: [] }, players: STANDING,
+        swims: resultSwims(1_000_000 - 9000),
+      });
+      await until(() => active(SCENE.round), 'the round');
+      await play(100);
+      atPlaces('rebuilt in the break', ['usr_me', 'usr_cy', 'usr_ana']);
+    });
+
+    it('puts a fish at a server restart on its slot until it swims: the snapshot holds no swim', async () => {
+      await hookRoundToReveal();
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: [] }, 0);
+      const brk = round().visit!.live.state.break!;
+      // the connection comes back to a restarted server: a snapshot in the break with no swim at all
+      h.live.net.last.drop(CLOSE.broken);
+      await advance(NET.backoffBaseMs);
+      expect(h.live.net.sockets.length).toBe(2);
+      await letIn(joined('usr_me', { phase: 'break', question: null, break: { t: 'break', ...brk }, players: STANDING }, { host: 'usr_teacher', now: h.live.time.t + offset }));
+      await advance(2000, 2000);
+      for (const r of ROSTER) expect(at(r.id)).withContext(r.id).toEqual(slotPoint(r.slot));
+    });
+
+    /** The server's places under hook 2 for the host's screen: Cy (the longer streak before) then Ana. */
+    const HOST_PLACE = { usr_cy: { x: 942, y: 400 }, usr_ana: { x: 1018, y: 400 } };
+
+    /** The host watches question 1: Ana and Cy bite hook 2; the reveal, the server's swims after it, the break, every swim said again. */
+    async function hostSeesBites(): Promise<void> {
+      await hostIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await advance(5000, 100);
+      await say(swim('usr_ana', slotPoint(1), HOOK[2], server()));
+      await say(swim('usr_cy', slotPoint(3), HOOK[2], server()));
+      await advance(1500, 100);
+      // the question ended at the last bite, a moment before the reveal: the places' swims start then
+      const resultAt = server() - 500;
+      await say(reveal(1, {
+        right: 2, fastest: 'usr_ana', nextAt: server() + 5000,
+        players: [row('usr_ana', 'right', 2, 800, 800, 2, 1), row('usr_bo', 'none', null, 0, 0, 0, 3), row('usr_cy', 'right', 2, 700, 700, 3, 2)],
+      }), 16);
+      for (const w of [swim('usr_ana', HOOK[2], HOST_PLACE.usr_ana, resultAt), swim('usr_bo', slotPoint(2), slotPoint(2), resultAt), swim('usr_cy', HOOK[2], HOST_PLACE.usr_cy, resultAt)]) await say(w, 0);
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: ['usr_bo'] }, 0);
+      await sayAgain();
+      await play(1500);
+    }
+
+    it('shows a watching host the same: each fish that bit at its server place, apart, through the break, the lead-in and the clock, until it swims', async () => {
+      await hostSeesBites();
+      near(at('usr_ana'), HOST_PLACE.usr_ana, 'ana in the break');
+      near(at('usr_cy'), HOST_PLACE.usr_cy, 'cy in the break');
+      apart(['usr_ana', 'usr_cy', 'usr_bo'], 'the break');
+      await opens(o => question(2, { opensAt: o }));
+      await sayAgain();
+      await play(800);
+      near(at('usr_ana'), HOST_PLACE.usr_ana, 'ana in the lead-in');
+      near(at('usr_cy'), HOST_PLACE.usr_cy, 'cy in the lead-in');
+      await advance(5000, 100);
+      expect(stage().shows('usr_cy')).toBeTrue();
+      near(at('usr_cy'), HOST_PLACE.usr_cy, 'cy in the clock');
+      await say(swim('usr_ana', HOST_PLACE.usr_ana, HOOK[2], server()));
+      expect(await biggestStep(600)).toBeLessThanOrEqual(MOST);
+      expect(at('usr_ana')).toEqual(HOOK[2]);
+      near(at('usr_cy'), HOST_PLACE.usr_cy, 'cy still');
+    });
+
+    it('shows a watching host a fish that has not answered the open question faint, though its swim from an earlier question ends on a hook; full once it taps a hook', async () => {
+      await hostSeesBites();
+      await opens(o => question(2, { opensAt: o }));
+      await sayAgain();
+      // Ana goes back onto hook 2 in the break's last moment: a swim made before this question opened is no answer
+      await say(swim('usr_ana', HOST_PLACE.usr_ana, HOOK[2], server() - 100), 0);
+      await advance(5000, 100);
+      await play(SCHOOL_FADE_MS + 100);
+      expect(stage().shownOf('usr_ana')!.alpha).withContext('Ana has not answered').toBe(0.5);
+      expect(stage().shownOf('usr_bo')!.alpha).toBe(0.5);
+      await say(swim('usr_ana', HOOK[2], HOOK[1], server()));
+      await play(100);
+      expect(stage().shownOf('usr_ana')!.alpha).withContext('Ana tapped a hook').toBe(1);
+    });
+
+    it('shows a watching host who rejoins mid-question the fish that bit in it at full strength and the others faint', async () => {
+      await hostIn({
+        phase: 'question', question: question(2, { opensAt: 1_000_000 - 5000 }), players: STANDING.filter(x => x.id !== 'usr_me'),
+        swims: [swim('usr_ana', slotPoint(1), HOOK[2], 1_000_000 - 3000), swim('usr_cy', slotPoint(3), HOOK[1], 1_000_000 - 9000)],
+      });
+      await until(() => active(SCENE.round), 'the round');
+      await play(SCHOOL_FADE_MS + 200);
+      expect(stage().shownOf('usr_ana')!.alpha).withContext('bit in this question').toBe(1);
+      expect(stage().shownOf('usr_cy')!.alpha).withContext('a swim from before it opened').toBe(0.5);
+      expect(stage().shownOf('usr_bo')!.alpha).toBe(0.5);
+    });
+
+    it('keeps every fish where it stood across a rejoin in the reveal: the snapshot holds the server\'s swims, and no fish moves', async () => {
+      const q = await hookRoundToReveal();
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
+      const before = places();
+      const worst = await rejoin({
+        phase: 'reveal', question: q, answered: true,
+        reveal: reveal(1, { right: 2, fastest: 'usr_me', players: HOOK_REVEAL(), nextAt: server() + 4000 }), swims: asSnapshot(),
+      });
+      expect(worst).toBeLessThanOrEqual(MOST);
+      for (const id of ['usr_me', 'usr_cy']) near(at(id), before.get(id)!, `${id} in the reveal after the rejoin`);
+    });
+
+    it('keeps every fish where it stood across a rejoin in the break: the snapshot holds every swim, and no fish moves', async () => {
+      await breakAfterBites();
+      const before = places();
+      const worst = await rejoin({ phase: 'break', question: null, break: { t: 'break', until: server() + 4000, rainbow: null, slimed: ['usr_bo'] }, swims: asSnapshot() });
+      expect(worst).toBeLessThanOrEqual(MOST);
+      allWhere(before, 'after the rejoin in the break');
+      atPlaces('after the rejoin in the break');
+    });
+
+    it('keeps the fish at their places through a net question: its lead-in, clock, a torn net and the break after, no fish sharing a point or jumping', async () => {
+      await breakAfterBites();
+      await opens(o => fill(2, { opensAt: o }));
+      let worst = await biggestStep(5400);
+      worst = Math.max(worst, await biggestStep(1000));
+      expect(worst).withContext('through the lead-in and the clock').toBeLessThanOrEqual(MOST);
+      expect(stage().net).not.toBeNull();
+      for (const id of BIT) expect(at(id).x).withContext(`${id} x in the net`).toBeCloseTo(PLACE[id].x, 0);
+      apart(BIT, 'in the net');
+      await say(reveal(2, { right: 'Hà Nội', net: 'torn', fastest: null, nextAt: server() + 8000, players: [row('usr_me', 'wrong', null, 0, 0, 0, 1), row('usr_ana', 'wrong', null, 0, 0, 0, 1), row('usr_bo', 'wrong', null, 0, 0, 0, 1), row('usr_cy', 'wrong', null, 0, 0, 0, 1)] }), 0);
+      await play(4000);
+      atPlaces('after the torn net');
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: [] }, 0);
+      await sayAgain();
+      expect(await biggestStep(2000)).toBeLessThanOrEqual(MOST);
+      atPlaces('in the break after');
+    });
+
+    it('brings the fish back to their places after a pulled sack, not to the hook\'s point', async () => {
+      await breakAfterBites();
+      await opens(o => fill(2, { opensAt: o }));
+      await advance(5400, 100);
+      await say(reveal(2, { right: 'Hà Nội', net: 'pulled', fastest: 'usr_cy', nextAt: server() + 8000, players: [row('usr_me', 'wrong', null, 0, 0, 0, 1), row('usr_ana', 'wrong', null, 0, 0, 0, 1), row('usr_bo', 'wrong', null, 0, 0, 0, 1), row('usr_cy', 'right', null, 800, 800, 0, 1)] }), 0);
+      await play(3000);
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: [] }, 0);
+      await sayAgain();
+      await play(3000);
+      atPlaces('after the sack');
+    });
+
+    it('keeps the place of a fish that took no bite in the next hook result: the octopus takes it there, and after the spit it stands there again', async () => {
+      await breakAfterBites();
+      await opens(o => question(2, { opensAt: o }));
+      await sayAgain(['usr_me']);
+      await advance(5000, 100);
+      await advance(3000, 100);
+      await say(reveal(2, { right: 1, fastest: null, nextAt: server() + 8000, players: NONE_ROWS() }), 0);
+      // the server says every swim after the result: nobody bit, so each as it stands
+      await sayAgain();
+      await play(R.reveal.outcomeMs + R.reveal.arriveMs + 800);
+      expect(stage().octopusOf('usr_cy')).not.toBeNull();
+      expect(Math.hypot(at('usr_cy').x - PLACE.usr_cy.x, at('usr_cy').y - PLACE.usr_cy.y)).withContext('cy held where it stood').toBeLessThan(100);
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: ['usr_me', 'usr_ana', 'usr_bo', 'usr_cy'] }, 0);
+      await sayAgain();
+      await play(R.spitMs + 3000);
+      atPlaces('after the spit');
+      // each taps and leaves
+      await say(swim('usr_cy', PLACE.usr_cy, { x: 700, y: 700 }, server()), 0);
+      await say(swim('usr_me', PLACE.usr_me, { x: 500, y: 600 }, server()), 0);
+      expect(await biggestStep(600)).toBeLessThanOrEqual(MOST);
+      await advance(3000, 3000);
+      expect(at('usr_cy')).toEqual({ x: 700, y: 700 });
+      expect(at('usr_me')).toEqual({ x: 500, y: 600 });
+    });
+
+    /** Ana swam away from her place in the break (900, 760); Bo never swam; Me and Cy bit hook 2. */
+    async function breakWithAnaAway(): Promise<void> {
+      await breakAfterBites();
+      await say(swim('usr_ana', PLACE.usr_ana, ANA_AT, server()), 0);
+      await advance(3000, 3000);
+      near(at('usr_ana'), ANA_AT, 'ana away');
+    }
+
+    it('after a reconnect in a hook question\'s lead-in shows every fish where the snapshot says (where it stood), and the reveal shows an unanswered fish there with its octopus', async () => {
+      await breakWithAnaAway();
+      const q2 = await opens(o => question(2, { opensAt: o }));
+      await sayAgain(['usr_me']);
+      await advance(1000, 100);
+      const before = places();
+      // the snapshot gives the others as they stood when the question opened, and mine as it stands
+      const worst = await rejoin({ phase: 'lead-in', question: q2, swims: asSnapshot() }, 3000);
+      expect(worst).toBeLessThanOrEqual(MOST);
+      allWhere(before, 'after the reconnect in the lead-in');
+      near(at('usr_cy'), PLACE.usr_cy, 'cy');
+      await advance(5000, 100);
+      await advance(3000, 100);
+      await say(reveal(2, { right: 1, fastest: null, nextAt: server() + 8000, players: NONE_ROWS() }), 0);
+      await sayAgain();
+      await play(R.reveal.outcomeMs + R.reveal.arriveMs + 800);
+      expect(stage().octopusOf('usr_ana')).not.toBeNull();
+      expect(Math.hypot(at('usr_ana').x - ANA_AT.x, at('usr_ana').y - ANA_AT.y)).withContext('ana held where she stood').toBeLessThan(100);
+    });
+
+    it('after a reconnect in a hook question\'s clock shows every fish where the snapshot says (where it stood), and the reveal shows an unanswered fish there with its octopus', async () => {
+      await breakWithAnaAway();
+      const q2 = await opens(o => question(2, { opensAt: o }));
+      await sayAgain(['usr_me']);
+      await advance(5000, 100);
+      await play(SCHOOL_FADE_MS + 100);
+      const before = places();
+      const worst = await rejoin({ phase: 'question', question: q2, swims: asSnapshot() }, 3000);
+      expect(worst).toBeLessThanOrEqual(MOST);
+      allWhere(before, 'after the reconnect in the clock');
+      await advance(3000, 100);
+      await say(reveal(2, { right: 1, fastest: null, nextAt: server() + 8000, players: NONE_ROWS() }), 0);
+      await sayAgain();
+      await play(R.reveal.outcomeMs + R.reveal.arriveMs + 800);
+      expect(stage().octopusOf('usr_ana')).not.toBeNull();
+      expect(Math.hypot(at('usr_ana').x - ANA_AT.x, at('usr_ana').y - ANA_AT.y)).withContext('ana held where she stood').toBeLessThan(100);
+    });
+
+    it('after a reconnect in the next question\'s clock moves a fish that swam while the reader was away to where the snapshot says, with no jump', async () => {
+      await breakWithAnaAway();
+      // away in the break: Cy swam from its place, which this page never heard; the next question opened with Cy there
+      const cyThere = { x: 700, y: 760 };
+      const snapshot = [...asSnapshot().filter(w => w.player !== 'usr_cy'), swim('usr_cy', PLACE.usr_cy, cyThere, server() - 3000)];
+      const before = places();
+      const worst = await rejoin({ phase: 'question', question: question(2, { opensAt: server() - 2000 }), swims: snapshot }, 3000);
+      expect(worst).toBeLessThanOrEqual(MOST);
+      expect(at('usr_cy')).toEqual(cyThere);
+      before.delete('usr_cy');
+      allWhere(before, 'the others');
+    });
+
+    it('after a reconnect in the same break moves a fish that swam while the reader was away to where the snapshot says, with no jump', async () => {
+      await breakAfterBites();
+      const cyThere = { x: 700, y: 760 };
+      const snapshot = [...asSnapshot().filter(w => w.player !== 'usr_cy'), swim('usr_cy', PLACE.usr_cy, cyThere, server() - 3000)];
+      const before = places();
+      const worst = await rejoin({ phase: 'break', question: null, break: { t: 'break', until: server() + 4000, rainbow: null, slimed: ['usr_bo'] }, swims: snapshot }, 3000);
+      expect(worst).toBeLessThanOrEqual(MOST);
+      expect(at('usr_cy')).toEqual(cyThere);
+      before.delete('usr_cy');
+      allWhere(before, 'the others');
+    });
+
+    it('shows nothing of the last game after a reconnect that lands in the course\'s next game: each fish where the new snapshot says, with no jump', async () => {
+      await breakAfterBites();
+      // the socket drops; that game ends without this page; the same teacher's next game in the course is in its
+      // question 2's clock, where the server holds Me and Ana on their slots, Cy where it swam in the lobby, Bo with no swim
+      const cyThere = { x: 700, y: 760 };
+      const next = question(2, { opensAt: server() - 2000, options: ['w', 'x', 'y', 'z'] });
+      const worst = await rejoin({
+        phase: 'question', question: next, players: STANDING.map(st => ({ ...st, points: 0, streak: 0 })),
+        swims: [swim('usr_me', slotPoint(0), slotPoint(0), server() - 9000), swim('usr_ana', slotPoint(1), slotPoint(1), server() - 9000), swim('usr_cy', slotPoint(3), cyThere, server() - 12_000)],
+      }, 3000);
+      expect(worst).toBeLessThanOrEqual(MOST);
+      expect(at('usr_me')).toEqual(slotPoint(0));
+      expect(at('usr_ana')).toEqual(slotPoint(1));
+      expect(at('usr_bo')).toEqual(slotPoint(2));
+      expect(at('usr_cy')).toEqual(cyThere);
+      for (const id of BIT) expect(Math.hypot(at(id).x - PLACE[id].x, at(id).y - PLACE[id].y)).withContext(`${id} off its old place`).toBeGreaterThan(10);
+      for (const r of ROSTER) {
+        expect(stage().octopusOf(r.id)).withContext(`${r.id} octopus`).toBeNull();
+        expect(stage().gainOf(r.id)).withContext(`${r.id} gain`).toBeNull();
+      }
+      expect(stage().hookOf(0)!.lines).toEqual(['w']);
+    });
+
+    /** The course's next game, as a snapshot gives it: every point and streak back to 0. */
+    const ANEW = (): Snapshot['players'] => STANDING.map(st => ({ ...st, points: 0, streak: 0 }));
+
+    it('takes question 1 of the course\'s next game as new after a reconnect that lands in its clock from question 1\'s reveal: its answers on the hooks, none reeled, no fish at an old place, no mark, its own clock', async () => {
+      await hookRoundToReveal();
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400); // hook 0 reeled up with Ana; gains beside hook 2
+      // the socket drops; that game ends without this page; the next game's question 1 is in its clock, opened later
+      const next = question(1, { opensAt: server() - 2000, options: ['w', 'x', 'y', 'z'], asker: 1 });
+      const worst = await rejoin({
+        phase: 'question', question: next, players: ANEW(),
+        swims: [swim('usr_me', slotPoint(0), slotPoint(0), server() - 9000), swim('usr_ana', slotPoint(1), slotPoint(1), server() - 9000), swim('usr_cy', slotPoint(3), slotPoint(3), server() - 9000)],
+      }, 3000);
+      expect(worst).toBeLessThanOrEqual(MOST);
+      expect([0, 1, 2, 3].map(i => stage().hookOf(i)!.lines)).toEqual([['w'], ['x'], ['y'], ['z']]);
+      for (const i of [0, 1, 2, 3]) {
+        expect(stage().modeOf(i)).withContext(`hook ${i}: no mark`).toBe('carrying');
+        expect(stage().hookOf(i)!.object.y).withContext(`hook ${i} in the water`).toBe(HOOK[i].y);
+      }
+      for (const id of BIT) expect(Math.hypot(at(id).x - PLACE[id].x, at(id).y - PLACE[id].y)).withContext(`${id} off its old place`).toBeGreaterThan(10);
+      for (const r of ROSTER) {
+        expect(stage().octopusOf(r.id)).withContext(`${r.id} octopus`).toBeNull();
+        expect(stage().gainOf(r.id)).withContext(`${r.id} gain`).toBeNull();
+      }
+      expect(round().visit!.live.phaseNow()).toBe('question');
+      expect(barNow()!.fraction).toBeCloseTo((next.opensAt + next.clockMs - server() - R.marginMs) / next.clockMs, 2);
+    });
+
+    it('draws the reveal of question 1 of the course\'s next game after a reconnect that lands in it from question 1\'s reveal: its own picture, nothing of the old one', async () => {
+      await hookRoundToReveal();
+      await play(R.reveal.outcomeMs + R.reveal.reelMs + 400); // hook 0 reeled up with Ana; Me and Cy right with gains
+      // the next game's question 1, opened later: Bo alone bit, hook 1 and right; the server placed it under its hook
+      const boPlace = { x: HOOK[1].x, y: HOOK[1].y + 70 };
+      // Cy took no bite in it, but stands at a place the server gave it under hook 3 at a result before
+      const cyPlace = { x: HOOK[3].x - 38, y: HOOK[3].y + 70 };
+      const next = question(1, { opensAt: server() - 22_000, options: ['w', 'x', 'y', 'z'], asker: 0 });
+      const rows = [row('usr_me', 'none', null, 0, 0, 0, 2), row('usr_ana', 'none', null, 0, 0, 0, 2), row('usr_bo', 'right', 1, 900, 900, 1, 1), row('usr_cy', 'none', null, 0, 0, 0, 2)];
+      const worst = await rejoin({
+        phase: 'reveal', question: next, players: ANEW().map(p => (p.id === 'usr_bo' ? { ...p, points: 900, streak: 1 } : p)),
+        reveal: reveal(1, { right: 1, fastest: 'usr_bo', players: rows, nextAt: server() + 8000 }),
+        swims: [swim('usr_me', slotPoint(0), slotPoint(0), server() - 30_000), swim('usr_ana', slotPoint(1), slotPoint(1), server() - 30_000),
+          swim('usr_bo', HOOK[1], boPlace, server() - 3000), swim('usr_cy', HOOK[3], cyPlace, server() - 40_000)],
+      }, 16);
+      expect(worst).toBeLessThanOrEqual(MOST);
+      await heldWhereItStands('usr_cy', cyPlace, HOOK[3], 'the next game\'s reveal');
+      expect([0, 1, 2, 3].map(i => stage().hookOf(i)!.lines)).toEqual([['w'], ['x'], ['y'], ['z']]);
+      expect([0, 1, 2, 3].map(i => stage().modeOf(i))).toEqual(['dimmed', 'right', 'dimmed', 'dimmed']);
+      for (const i of [0, 1, 2, 3]) expect(stage().hookOf(i)!.object.y).withContext(`hook ${i}: none reeled`).toBe(HOOK[i].y);
+      near(at('usr_bo'), boPlace, 'Bo at its place');
+      expect(stage().gainOf('usr_bo')).not.toBeNull();
+      for (const id of ['usr_me', 'usr_ana', 'usr_cy']) {
+        expect(stage().gainOf(id)).withContext(`${id}: no old gain`).toBeNull();
+        expect(stage().octopusOf(id)).withContext(`${id}: held, no bite in this question`).not.toBeNull();
+      }
+      for (const id of BIT) expect(Math.hypot(at(id).x - PLACE[id].x, at(id).y - PLACE[id].y)).withContext(`${id} off its old place`).toBeGreaterThan(10);
+    });
+
+    /**
+     * Plays a reveal through its octopus's arrival, frame by frame: fish `id`, which took no bite, ends held by an octopus
+     * standing at `place` (where its swim puts it now), in its belly; and the fish never comes near where it would be held
+     * by an octopus at `hook`, where that swim began.
+     */
+    async function heldWhereItStands(id: string, place: { x: number; y: number }, hook: { x: number; y: number }, what: string): Promise<void> {
+      const seen: { x: number; y: number }[] = [];
+      for (let t = 0; t < R.reveal.outcomeMs + R.reveal.arriveMs + 600; t += 16) {
+        await play(16);
+        const p = stage().shownOf(id)?.at;
+        if (p) seen.push({ ...p });
+      }
+      const o = stage().octopusOf(id);
+      expect(o).withContext(`${what}: ${id} held`).not.toBeNull();
+      near({ x: o!.object.x, y: o!.object.y }, place, `${what}: ${id}'s octopus at its place`);
+      near(at(id), o!.belly, `${what}: ${id} in its belly`);
+      const wrong = { x: hook.x + o!.belly.x - o!.object.x, y: hook.y + o!.belly.y - o!.object.y };
+      const closest = Math.min(...seen.map(p => Math.hypot(p.x - wrong.x, p.y - wrong.y)));
+      expect(closest).withContext(`${what}: ${id} never near where an octopus at the hook its swim began at would hold it`).toBeGreaterThan(60);
+    }
+
+    /** Question 2 after HOOK_REVEAL's: Me, Ana and Bo bit hook 1 and were placed under it; Cy took no bite. */
+    const Q2_PLACE = { usr_me: { x: 544, y: 400 }, usr_ana: { x: 620, y: 400 }, usr_bo: { x: 696, y: 400 } };
+    const Q2_ROWS = (): RevealRow[] => [row('usr_me', 'right', 1, 900, 900, 1, 1), row('usr_ana', 'right', 1, 800, 800, 2, 2), row('usr_bo', 'right', 1, 700, 700, 1, 3), row('usr_cy', 'none', null, 0, 0, 0, 4)];
+    const q2Places = (at: number): ReturnType<typeof swim>[] => (['usr_me', 'usr_ana', 'usr_bo'] as const).map(id => swim(id, HOOK[1], Q2_PLACE[id], at));
+    /** Cy's swim from question 1's result, from hook 2's point to its place: the server says it again after question 2's reveal. */
+    const cyFromQ1 = (): ReturnType<typeof swim> => { const w = swimsHeld()['usr_cy']; return swim('usr_cy', w.from, w.to, w.at); };
+
+    it('holds a fish that took no bite where it stands when the page meets the reveal with its question, not where its last swim began: a fresh page, a reconnect, a tab hidden from the break', async () => {
+      // a fresh page in question 2's reveal: Cy's swim is question 1's place swim, from hook 2's point
+      await studentIn({
+        phase: 'reveal', question: question(2, { opensAt: 1_000_000 - 22_000 }), answered: true,
+        reveal: reveal(2, { right: 1, fastest: 'usr_me', players: Q2_ROWS(), nextAt: 1_000_000 + 8000 }),
+        swims: [...q2Places(1_000_000 - 3000), swim('usr_cy', HOOK[2], PLACE.usr_cy, 1_000_000 - 40_000)],
+      });
+      await until(() => active(SCENE.round), 'the round');
+      await heldWhereItStands('usr_cy', PLACE.usr_cy, HOOK[2], 'a fresh page');
+
+      // a reconnect after a drop in question 1's break, landing in question 2's reveal
+      await clock.destroy(h.game);
+      await breakAfterBites();
+      near(at('usr_cy'), PLACE.usr_cy, 'Cy at its place in the break');
+      const cy = cyFromQ1();
+      await rejoin({
+        phase: 'reveal', question: question(2, { opensAt: server() - 22_000 }), answered: true,
+        reveal: reveal(2, { right: 1, fastest: 'usr_me', players: Q2_ROWS(), nextAt: server() + 8000 }), swims: [...q2Places(server() - 3000), cy],
+      }, 16);
+      await heldWhereItStands('usr_cy', PLACE.usr_cy, HOOK[2], 'a reconnect');
+
+      // no reconnect: the tab hidden from question 1's break to question 2's reveal, so no frame runs between
+      await clock.destroy(h.game);
+      await breakAfterBites();
+      const q2 = question(2, { opensAt: server() + 1000, clockMs: 3000 });
+      await say(q2, 0);
+      for (let i = 0; i < 5; i++) {
+        await h.live.time.advance(900);
+        if (h.live.net.last.isOpen) h.live.net.pong(h.live.net.last, offset);
+      }
+      const ended = server() - 500;
+      await say(reveal(2, { right: 1, fastest: 'usr_me', players: Q2_ROWS(), nextAt: server() + 8000 }), 0);
+      for (const w of [...q2Places(ended), cyFromQ1()]) await say(w, 0);
+      await heldWhereItStands('usr_cy', PLACE.usr_cy, HOOK[2], 'a hidden tab');
+    });
+
+    it('shows a page loaded anew in a hook question\'s clock the others where the snapshot says, and a fish it holds no swim of on its slot', async () => {
+      await studentIn({
+        phase: 'question', question: question(2, { opensAt: 1_000_000 - 2000 }),
+        swims: [swim('usr_me', slotPoint(0), { x: 500, y: 600 }, 1_000_000 - 1500), swim('usr_ana', slotPoint(1), ANA_AT, 1_000_000 - 9000)],
+      });
+      await until(() => active(SCENE.round), 'the round');
+      await advance(2000, 3000);
+      near(at('usr_me'), { x: 500, y: 600 }, 'me');
+      expect(at('usr_ana')).toEqual(ANA_AT);
+      expect(at('usr_bo')).toEqual(slotPoint(2));
+      expect(at('usr_cy')).toEqual(slotPoint(3));
+    });
+
+    it('keeps every fish where it stood across a reconnect of a watching host in a question\'s clock, the snapshot holding every swim', async () => {
+      await hostIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await say(swim('usr_ana', slotPoint(1), HOOK[2], server()), 0);
+      await say(swim('usr_cy', slotPoint(3), { x: 700, y: 800 }, server()), 0);
+      await advance(5000, 100);
+      await advance(3000, 3000);
+      const before = places();
+      const state = round().visit!.live.state;
+      const worst = await rejoin({ phase: 'question', question: state.question!, swims: asSnapshot() }, 1500, 'host');
+      expect(worst).toBeLessThanOrEqual(MOST);
+      allWhere(before, 'watching host');
+    });
+
+    it('sends each freed fish of a torn net to its server swim, not to its slot, with no jump, and the break after starts where the reveal left it', async () => {
+      await netRoundOpen();
+      await say(swim('usr_ana', slotPoint(1), { x: 900, y: 800 }, server() - 5000));
+      await say(swim('usr_me', slotPoint(0), { x: 620, y: 560 }, server() - 5000));
+      await say(reveal(1, {
+        right: 'Hà Nội', net: 'torn', fastest: null, nextAt: server() + 8000,
+        players: [row('usr_me', 'right', null, 700, 700, 1, 1), row('usr_ana', 'right', null, 600, 600, 1, 2), row('usr_bo', 'wrong', null, 0, 0, 0, 3), row('usr_cy', 'wrong', null, 0, 0, 0, 3)],
+      }), 0);
+      const first = places();
+      let worst = 0;
+      let last = first;
+      for (let t = 0; t < 3000; t += 16) {
+        await play(16);
+        const now = places();
+        for (const r of ROSTER) worst = Math.max(worst, Math.hypot(now.get(r.id)!.x - last.get(r.id)!.x, now.get(r.id)!.y - last.get(r.id)!.y));
+        last = now;
+      }
+      const far = Math.max(...ROSTER.map(r => Math.hypot(first.get(r.id)!.x - last.get(r.id)!.x, first.get(r.id)!.y - last.get(r.id)!.y)));
+      expect(worst).withContext('no jump: the easing moves a share of the way a frame').toBeLessThanOrEqual(0.15 * far + 1);
+      near(at('usr_ana'), { x: 900, y: 800 }, 'ana where she swam');
+      near(at('usr_me'), { x: 620, y: 560 }, 'me where I swam');
+      expect(at('usr_bo')).withContext('no swim: its slot').toEqual(slotPoint(2));
+      await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: [] }, 16);
+      expect(await biggestStep(500, last)).toBeLessThanOrEqual(1);
+      near(at('usr_ana'), { x: 900, y: 800 }, 'ana in the break');
+    });
+
+  });
+
+  describe('the sounds of a player\'s actions', () => {
+    const S = 1_000_000;
+    const heard = (): string[] => h.sound.fxs;
+    const quiet = (): void => { h.sound.fxs.length = 0; h.sound.fxOn.length = 0; };
+
+    it('sounds one choose for a tap on a hook and one tap for a tap on the water: a point in the lead-in is a tap, not a choose', async () => {
+      await studentIn({ phase: 'lead-in', question: question(2, { opensAt: S + 4000 }) });
+      await until(() => active(SCENE.round), 'the round');
+      quiet();
+      await press(HOOK[1].x, HOOK[1].y);
+      expect(sent('tap')).toEqual([{ t: 'tap', x: HOOK[1].x, y: HOOK[1].y }]);
+      expect(heard()).withContext('the hooks are not out yet: the tap is a point').toEqual(['tap']);
+      await advance(4500);
+      quiet();
+      await press(HOOK[1].x, HOOK[1].y);
+      expect(sent('tap').at(-1)).toEqual({ t: 'tap', hook: 1 });
+      expect(heard()).toEqual(['choose']);
+      await advance(NET.tapGapMs);
+      await press(800, 700);
+      expect(sent('tap').at(-1)).toEqual({ t: 'tap', x: 800, y: 700 });
+      expect(heard()).toEqual(['choose', 'tap']);
+    });
+
+    it('sounds nothing for a tap the game refused: a person who is not a member of the question, and a tap on the shore', async () => {
+      await studentIn({ phase: 'question', question: { ...question(3, { opensAt: S - 4000 }), member: false } });
+      await until(() => active(SCENE.round), 'the round');
+      quiet();
+      await press(HOOK[1].x, HOOK[1].y);
+      await press(800, 700);
+      await advance(NET.tapGapMs * 2);
+      expect(sent('tap')).toEqual([]);
+      expect(heard()).toEqual([]);
+      expect(round().chooseHook(1)).toBeFalse();
+      expect(heard()).withContext('chooseHook says no').toEqual([]);
+      await advance(5000);
+      await press(800, 20); // the shore: above the waterline
+      await advance(NET.tapGapMs * 2);
+      expect(heard()).toEqual([]);
+    });
+
+    it('sounds one send for a typed answer handed to the engine, and nothing for a blank one the bar refuses', async () => {
+      await netRoundOpen();
+      quiet();
+      type('   ');
+      submit();
+      await advance(0);
+      expect(sent('answer')).toEqual([]);
+      expect(heard()).toEqual([]);
+      type('Hà Nội');
+      submit();
+      await advance(0);
+      expect(sent('answer')).toEqual([{ t: 'answer', text: 'Hà Nội' }]);
+      expect(heard()).withContext('one send and no press: the bar\'s button is the page\'s, not a drawn one').toEqual(['send']);
+    });
+
+    it('sounds one press for the gear, the menu\'s Quit and the speaker (heard when it switches on, not when it switches off), also when the button leaves the scene', async () => {
+      await hostIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await advance(5000);
+      quiet();
+      await openMenu();
+      expect(heard()).toEqual(['press']);
+      const named = (name: string): Phaser.GameObjects.Container[] => shown(round()).filter((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container && o.name === name);
+      tap(named('sound-on')[0]);
+      await play(16);
+      expect(heard()).toEqual(['press', 'press']);
+      expect(h.sound.fxOn).withContext('switched off: nothing is heard').toEqual([true, false]);
+      tap(named('sound-off')[0]);
+      await play(16);
+      expect(h.sound.fxOn).withContext('switched on: heard').toEqual([true, false, true]);
+      tap(buttonsOf(round(), 'Quit')[0]);
+      await until(() => active(SCENE.home), 'Home after Quit');
+      expect(heard()).toEqual(['press', 'press', 'press', 'press']);
+    });
+  });
+  // ---- Nothing sudden (`fade.ts`): what comes or goes fades over `C.ui.fadeMs`, and never delays or blocks a press ----
+
+  describe('fades', () => {
+    type Faded = Phaser.GameObjects.GameObject & { alpha: number };
+    const box = (): Faded[] => ((round() as unknown as { panelUi: Record<string, Faded[]> }).panelUi['box'] ?? []);
+    const hud = (part: string): Faded[] => ((round() as unknown as { hudUi: Record<string, Faded[]> }).hudUi[part] ?? []);
+    const alphas = (os: readonly Faded[]): number[] => os.map(o => o.alpha);
+    const centre = (o: Phaser.GameObjects.Container): [number, number] => [o.getBounds().centerX, o.getBounds().centerY];
+
+    it('fades the question\'s box in when a question shows and out at the break after its reveal; its words change at full strength', async () => {
+      await studentIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await faded();
+      const first = box();
+      expect(first.length).toBeGreaterThan(0);
+      expect(alphas(first).every(a => a === 1)).toBeTrue();
+      // the reveal: the same box, its words changed at once and at full strength
+      await say(reveal(1, { right: 0, players: [row('usr_me', 'right', 0, 800, 800, 1, 1)], nextAt: server() + 3000 }));
+      const result = box();
+      expect(result).not.toEqual(first);
+      expect(first.every(o => o.scene === undefined)).withContext('the question\'s words, gone at once').toBeTrue();
+      expect(alphas(result).every(a => a === 1)).toBeTrue();
+      // the break: the box fades out, then goes
+      await say({ t: 'break', until: server() + 9000, rainbow: null, slimed: [] });
+      expect(box()).toEqual([]);
+      expect(result.every(o => o.scene !== undefined && round().fades!.leaving(o))).toBeTrue();
+      expect(alphas(result).every(a => a > 0 && a < 1)).withContext(JSON.stringify(alphas(result))).toBeTrue();
+      await faded();
+      expect(result.every(o => o.scene === undefined)).toBeTrue();
+      // the next question's box fades in from its first frame
+      await say(question(2, { opensAt: server() + 5000 }), 0);
+      await clock.step();
+      const next = box();
+      expect(next.length).toBeGreaterThan(0);
+      expect(alphas(next).every(a => a > 0 && a < 0.05)).withContext(JSON.stringify(alphas(next))).toBeTrue();
+      await play(96);
+      expect(alphas(next).every(a => a > 0.05 && a < 1)).withContext(JSON.stringify(alphas(next))).toBeTrue();
+      await faded();
+      expect(alphas(next).every(a => a === 1)).toBeTrue();
+    });
+
+    it('restarts no fade when the clock ticks: the seconds and the badge drawn again stand at exactly full strength', async () => {
+      await studentIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await advance(5000);
+      await faded();
+      const seconds = (): Phaser.GameObjects.Text => (round() as unknown as { seconds: Phaser.GameObjects.Text }).seconds;
+      const before = seconds();
+      const badge = hud('badge');
+      for (let i = 0; i < 3; i++) {
+        await advance(1000, 16);
+        expect(seconds()).not.toBe(before);
+        expect(seconds().alpha).toBe(1);
+        expect(alphas(hud('badge')).every(a => a === 1)).toBeTrue();
+        expect(alphas(box()).every(a => a === 1)).toBeTrue();
+        expect(round().fades!.busy).withContext('nothing fades').toBeFalse();
+      }
+      expect(before.scene).toBeUndefined();
+      expect(badge.every(o => o.scene === undefined)).toBeTrue();
+    });
+
+    it('takes a press on a button in its first frame, through Phaser\'s own hit test: the menu\'s Quit', async () => {
+      await studentIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await advance(5000);
+      await openMenu(); // one frame
+      const quit = buttonsOf(round(), 'Quit')[0];
+      expect(quit.alpha).toBeLessThan(0.05);
+      mouse(h.game, 'down', ...centre(quit));
+      mouse(h.game, 'up', ...centre(quit));
+      await until(() => active(SCENE.home), 'Home after Quit');
+      expect(h.live.visits.current).toBeNull();
+    });
+
+    it('gives a button that is fading out no press and no hover, a press begun on it before included; the scrim leaving swallows nothing and a new one takes a press at once', async () => {
+      await studentIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await advance(5000);
+      await openMenu();
+      await faded();
+      const quit = buttonsOf(round(), 'Quit')[0];
+      const scrim = menuShown()!.objects.at(-1) as Phaser.GameObjects.Graphics;
+      const at = centre(quit);
+      // pressed, then the menu closes under the finger, then released on it: nothing, as when it was destroyed at once
+      mouse(h.game, 'down', ...at);
+      await esc();
+      expect(round().menu).toBeNull();
+      expect(round().fades!.leaving(quit)).toBeTrue();
+      expect(quit.input).withContext('no press and no hover').toBeFalsy();
+      expect(scrim.input).toBeFalsy();
+      mouse(h.game, 'up', ...at);
+      await play(16);
+      expect(active(SCENE.round)).toBeTrue();
+      expect(h.live.visits.current).not.toBeNull();
+      // the gear, drawn again after the scrim, under the scrim fading out: it opens the menu
+      const gear = icon('gear')!;
+      expect(round().fades!.leaving(scrim)).toBeTrue();
+      mouse(h.game, 'down', ...centre(gear));
+      mouse(h.game, 'up', ...centre(gear));
+      await play(16);
+      expect(round().menu).toEqual({ confirming: false });
+      // the new scrim in its first frame (the menu came back mid-fade-out, so it goes on from the old one's alpha): a press
+      // and release on it, off the plate, closes the menu
+      const fresh = menuShown()!.objects.at(-1) as Phaser.GameObjects.Graphics;
+      expect(fresh).not.toBe(scrim);
+      expect(scrim.scene).withContext('the old copy, gone at once').toBeUndefined();
+      expect(fresh.alpha).toBeLessThan(1);
+      mouse(h.game, 'down', 60, 860);
+      mouse(h.game, 'up', 60, 860);
+      await play(16);
+      expect(round().menu).toBeNull();
+    });
+
+    it('keeps a held button\'s alpha and its pressed look through a redraw mid-fade, and fires it on release', async () => {
+      await studentIn({ phase: 'lobby' });
+      await say(question(1, { opensAt: h.live.time.t + offset + 5000 }), 0);
+      await until(() => active(SCENE.round), 'the round');
+      await play(96);
+      const gear = icon('gear')!;
+      const reached = gear.alpha;
+      expect(reached).toBeGreaterThan(0.05);
+      expect(reached).toBeLessThan(1);
+      mouse(h.game, 'down', ...centre(gear));
+      await advance(1000, 16); // the lead-in's seconds tick: the bar's group is drawn again, the gear with it
+      const again = icon('gear')!;
+      expect(again).not.toBe(gear);
+      expect(again.alpha).withContext('its fade goes on from where it was').toBeGreaterThan(reached);
+      expect(again.alpha).toBeLessThan(1);
+      expect((again.list[1] as Phaser.GameObjects.Graphics).y).withContext('held').toBe(C.ui.button.press.dip);
+      mouse(h.game, 'up', ...centre(again));
+      await play(16);
+      expect(round().menu).toEqual({ confirming: false });
+    });
+
+    it('leaks nothing over a hundred redraws: a pause counted down second by second', async () => {
+      await studentIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await say({ t: 'paused', until: server() + 300_000 });
+      await faded();
+      const count = round().children.list.length;
+      for (let i = 0; i < 100; i++) {
+        await advance(1000, 16);
+        expect(round().children.list.length).toBeLessThanOrEqual(count);
+      }
+      expect(sees('Paused  ·  back in 3:20')).toBeTrue();
+      expect(round().children.list.length).toBe(count);
+      expect(alphas(hud('pause')).every(a => a === 1)).toBeTrue();
+      expect(round().fades!.busy).toBeFalse();
+    });
+
+    it('destroys what is still fading when the scene ends', async () => {
+      await studentIn({ phase: 'lobby' });
+      await opens(o => question(1, { opensAt: o }));
+      await advance(5000);
+      await openMenu();
+      await faded();
+      const menu = [...menuShown()!.objects];
+      await esc();
+      expect(menu.every(o => round().fades!.leaving(o))).toBeTrue();
+      h.live.net.last.drop(CLOSE.broken);
+      await play(16);
+      tap(buttonsOf(round(), 'Back')[0]);
+      await until(() => active(SCENE.home), 'Home');
+      expect(menu.every(o => o.scene === undefined)).toBeTrue();
+    });
+
+    it('takes the typing bar away disabled and inert at once and out of the page after its fade, what was typed kept; at once when the scene ends', async () => {
+      await netRoundOpen();
+      const bar = field()!;
+      expect(bar.style.opacity).withContext('faded in by its transition').toBe('1');
+      type('Hà');
+      await openMenu(); // the bar leaves under the menu
+      const input = bar.querySelector('input')!;
+      expect(input.disabled).toBeTrue();
+      expect(bar.inert).toBeTrue();
+      expect(bar.style.opacity).toBe('0');
+      expect(bar.isConnected).withContext('fading').toBeTrue();
+      bar.dispatchEvent(new Event('submit', { cancelable: true }));
+      await play(16);
+      expect(sent('answer')).toEqual([]);
+      await faded();
+      expect(bar.isConnected).toBeFalse();
+      expect(field()).toBeNull();
+      await esc();
+      expect(field()!.querySelector('input')!.value).toBe('Hà');
+      // taken away again, and the scene ends within its fade
+      const again = field()!;
+      await openMenu();
+      expect(again.isConnected).toBeTrue();
+      tap(buttonsOf(round(), 'Quit')[0]);
+      await until(() => active(SCENE.home), 'Home after Quit');
+      expect(again.isConnected).toBeFalse();
+      expect(document.querySelectorAll(`.${ANSWER_FIELD_CLASS}`).length).toBe(0);
+    });
+
+    it('stops at a throw with no typing bar left in the page, the one fading out included, and draws nothing after', async () => {
+      const error = spyOn(console, 'error');
+      const drawing = spyOn(RoundScene.prototype as unknown as { drawHud(): void }, 'drawHud').and.callThrough();
+      await netRoundOpen();
+      type('Hà');
+      await openMenu(); // the bar fades out under the menu, which fades in
+      expect(document.querySelectorAll(`.${ANSWER_FIELD_CLASS}`).length).toBe(1);
+      drawing.and.throwError('the bar broke');
+      await play(16);
+      expect(document.querySelectorAll(`.${ANSWER_FIELD_CLASS}`).length).toBe(0);
+      await stopped();
+      expect(error).toHaveBeenCalledTimes(1);
+    });
   });
 });

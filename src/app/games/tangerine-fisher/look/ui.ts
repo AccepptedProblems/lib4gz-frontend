@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
+import { soundOf } from '../sound';
 
 /**
  * The widget kit, and the only place that draws. Scenes compose these; they never touch a
@@ -111,9 +112,45 @@ export function clipped(scene: Phaser.Scene, x: number, y: number, text: string,
   return t;
 }
 
+/** `color` with each channel scaled by `k`: the colour of a held button. */
+function shaded(color: number, k: number): number {
+  const c = Phaser.Display.Color.IntegerToColor(color);
+  return Phaser.Display.Color.GetColor(Math.round(c.red * k), Math.round(c.green * k), Math.round(c.blue * k));
+}
+
+/**
+ * Phaser sends a game object no event for a press released over another object or off the canvas, so a button listens to
+ * the scene's input for the release. Returns what the button calls at each press: it arms the listeners, which stay armed
+ * until the next release of any pointer that the button's own scene hears (or the button's destruction), and `release` then
+ * ends the look. A release taken by a scene above (the Sideways cover) is not heard, and the look stays until the next one.
+ * Paint only: it never decides whether the button fires.
+ */
+function releaseWatcher(scene: Phaser.Scene, c: Phaser.GameObjects.Container, release: () => void): () => void {
+  const input = scene.input;
+  let armed = false;
+  const stop = (): void => {
+    armed = false;
+    input.off(Phaser.Input.Events.POINTER_UP, fire);
+    input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, fire);
+  };
+  function fire(): void {
+    stop();
+    release();
+  }
+  c.once(Phaser.GameObjects.Events.DESTROY, stop);
+  return () => {
+    if (armed) return;
+    armed = true;
+    input.on(Phaser.Input.Events.POINTER_UP, fire);
+    input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, fire);
+  };
+}
+
 export interface Button extends Phaser.GameObjects.Container {
   setDisabled(disabled: boolean): Button;
   setLabel(text: string): Button;
+  /** Ends the held look at once (paint only, the action is not touched): for a press that became a drag. */
+  release(): Button;
 }
 
 export interface ButtonOptions {
@@ -142,24 +179,37 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   let disabled = false;
   let hovered = false;
   let pressed = false;
+  let held = false;
 
   const paint = (): void => {
     const base = opts.danger ? UI.colors.dangerFill : opts.quiet ? UI.colors.teal : UI.colors.tangerine;
     const lit = opts.danger ? UI.colors.dangerHover : opts.quiet ? UI.colors.teal : UI.colors.tangerineHover;
-    const fill = disabled ? UI.colors.disabled : hovered ? lit : base;
-    bg.clear().fillStyle(fill, 1).fillRoundedRect(-w / 2, -h / 2, w, h, UI.button.radius);
+    const down = held && !disabled;
+    const fill = disabled ? UI.colors.disabled : down ? shaded(hovered ? lit : base, UI.button.press.shade) : hovered ? lit : base;
+    // held: the face dips; the hit box (the container's size) stays where it was
+    const dip = down ? UI.button.press.dip : 0;
+    bg.clear().fillStyle(fill, 1).fillRoundedRect(-w / 2, -h / 2 + dip, w, h, UI.button.radius);
+    caption.setY(dip);
     caption.setColor(disabled ? UI.colors.muted : UI.colors.onAccent);
   };
 
   container.setSize(w, h);
   container.setInteractive({ useHandCursor: true });
   container.on('pointerover', () => { hovered = true; paint(); });
-  container.on('pointerout', () => { hovered = false; pressed = false; paint(); });
-  container.on('pointerdown', () => { pressed = true; });
+  // `held` is the look only (paint); `pressed` alone decides the action
+  const watch = releaseWatcher(scene, container, () => { held = false; paint(); });
+  container.on('pointerout', () => { hovered = false; pressed = false; held = false; paint(); });
+  container.on('pointerdown', () => { pressed = true; held = true; paint(); watch(); });
   container.on('pointerup', (pointer?: Phaser.Input.Pointer) => {
     const tap = pressed && !disabled && (opts.guard?.(pointer) ?? true);
     pressed = false;
-    if (tap) onTap();
+    held = false;
+    paint();
+    if (tap) {
+      const sound = soundOf(scene); // taken before the action: the speaker is heard when it switches on, not off
+      onTap();
+      sound.fx('press');
+    }
   });
 
   container.setDisabled = (value: boolean) => {
@@ -167,7 +217,13 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
     disabled = value;
     hovered = false;
     pressed = false;
+    held = false;
     if (value) container.disableInteractive(under); else container.setInteractive({ useHandCursor: true });
+    paint();
+    return container;
+  };
+  container.release = () => {
+    held = false;
     paint();
     return container;
   };
@@ -180,7 +236,7 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   return container;
 }
 
-export type Icon = 'gear' | 'close' | 'left' | 'right';
+export type Icon = 'gear' | 'close' | 'left' | 'right' | 'sound-on' | 'sound-off';
 
 export interface IconOptions {
   /** Grey, and takes no press. */
@@ -191,7 +247,8 @@ export interface IconOptions {
 
 /**
  * A square button with a drawn white icon and no caption, on a navy plate of `alpha`: the round's settings (a gear), its
- * panel's close (a cross) and a list's Previous and Next (a left and a right chevron). A press and release on it calls
+ * panel's close (a cross), a list's Previous and Next (a left and a right chevron) and the sound switch (a speaker, with waves
+ * when on and a cross when off). A press and release on it calls
  * `onTap`; hover lights the plate. Named by its icon (`name`), which specs find it by. A disabled one is grey, takes no
  * hit (`input` is null) and ignores a press sent to it.
  */
@@ -205,10 +262,14 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, size: numb
   const ink = disabled ? UI.colors.disabledInk : 0xffffff;
   let hovered = false;
   let pressed = false;
+  let held = false;
   const paint = (): void => {
-    const a = hovered ? Math.min(1, plateAlpha + 0.2) : plateAlpha;
-    bg.clear().fillStyle(plate, a).fillRoundedRect(-size / 2, -size / 2, size, size, size * 0.22)
-      .lineStyle(2, ink, disabled ? 0.6 : 0.45).strokeRoundedRect(-size / 2, -size / 2, size, size, size * 0.22);
+    const down = held && !disabled;
+    const a = down ? 1 : hovered ? Math.min(1, plateAlpha + 0.2) : plateAlpha;
+    const dip = down ? UI.button.press.dip : 0;
+    bg.clear().fillStyle(down ? shaded(plate, UI.button.press.shade) : plate, a).fillRoundedRect(-size / 2, -size / 2 + dip, size, size, size * 0.22)
+      .lineStyle(2, ink, disabled ? 0.6 : 0.45).strokeRoundedRect(-size / 2, -size / 2 + dip, size, size, size * 0.22);
+    art.setY(dip);
   };
   if (icon === 'gear') {
     // eight square-cut teeth round a wheel, and its hole in the plate's navy
@@ -227,6 +288,17 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, size: numb
   } else if (icon === 'close') {
     const d = size * 0.19;
     art.lineStyle(size * 0.085, 0xffffff, 1).lineBetween(-d, -d, d, d).lineBetween(-d, d, d, -d);
+  } else if (icon === 'sound-on' || icon === 'sound-off') {
+    // a speaker (a box and a cone): two sound waves when on, a cross when off; the whole drawing is centred on the plate
+    art.fillStyle(ink, 1).fillRect(-0.24 * size, -0.08 * size, 0.12 * size, 0.16 * size)
+      .fillPoints([{ x: -0.12 * size, y: -0.08 * size }, { x: 0.02 * size, y: -0.2 * size }, { x: 0.02 * size, y: 0.2 * size }, { x: -0.12 * size, y: 0.08 * size }], true);
+    art.lineStyle(size * 0.07, ink, 1);
+    if (icon === 'sound-on') {
+      for (const r of [0.13, 0.24]) art.beginPath().arc(0.02 * size, 0, r * size, -0.9, 0.9).strokePath();
+    } else {
+      const d = 0.09 * size;
+      art.lineBetween(0.17 * size - d, -d, 0.17 * size + d, d).lineBetween(0.17 * size - d, d, 0.17 * size + d, -d);
+    }
   } else {
     // a chevron: two strokes meeting at the tip, the pair centred on the plate
     const h = size * 0.1;
@@ -240,12 +312,20 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, size: numb
   c.getBounds = <O extends Phaser.Geom.Rectangle>(out?: O): O => (out ?? new Phaser.Geom.Rectangle()).setTo(c.x - size / 2, c.y - size / 2, size, size) as O;
   if (!disabled) c.setInteractive({ useHandCursor: true });
   c.on('pointerover', () => { hovered = true; paint(); });
-  c.on('pointerout', () => { hovered = false; pressed = false; paint(); });
-  c.on('pointerdown', () => { pressed = true; });
+  // `held` is the look only (paint); `pressed` alone decides the action
+  const watch = releaseWatcher(scene, c, () => { held = false; paint(); });
+  c.on('pointerout', () => { hovered = false; pressed = false; held = false; paint(); });
+  c.on('pointerdown', () => { pressed = true; held = true; paint(); watch(); });
   c.on('pointerup', () => {
     const tap = pressed && !disabled;
     pressed = false;
-    if (tap) onTap();
+    held = false;
+    paint();
+    if (tap) {
+      const sound = soundOf(scene); // taken before the action: the speaker is heard when it switches on, not off
+      onTap();
+      sound.fx('press');
+    }
   });
   return c;
 }
@@ -253,4 +333,15 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, size: numb
 /** A filled circle with a thin white edge: a medal's disc behind a place. */
 export function disc(scene: Phaser.Scene, x: number, y: number, r: number, color: number): Phaser.GameObjects.Graphics {
   return scene.add.graphics().fillStyle(color, 1).fillCircle(x, y, r).lineStyle(2, 0xffffff, 0.9).strokeCircle(x, y, r);
+}
+
+/**
+ * A filled triangle `size` wide, centred on (`x`, `y`), pointing up or down: a place gained or lost (Oswald has no
+ * arrow letters). `color` is a number, as for `disc`.
+ */
+export function arrow(scene: Phaser.Scene, x: number, y: number, size: number, up: boolean, color: number): Phaser.GameObjects.Graphics {
+  const w = size / 2;
+  const h = size * 0.45;
+  const g = scene.add.graphics().fillStyle(color, 1);
+  return up ? g.fillTriangle(x, y - h, x - w, y + h, x + w, y + h) : g.fillTriangle(x, y + h, x - w, y - h, x + w, y - h);
 }

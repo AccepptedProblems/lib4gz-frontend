@@ -28,6 +28,9 @@ export function boardWords(status: Status): BoardWords {
       return say('Waking up…', 'The first game after a quiet spell can take about 20 seconds.');
     case 'signing-in':
       return say('Signing in…');
+    case 'choosing':
+      // the lobby draws the fish screen itself; a board elsewhere sends the person back to it
+      return say('The game asks you to pick a fish.', 'Go back and join again to pick one.');
     case 'reconnecting':
       return say('Reconnecting…', 'Your points are kept. The game goes on while you are away.');
     case 'in-room':

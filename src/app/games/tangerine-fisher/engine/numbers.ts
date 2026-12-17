@@ -28,6 +28,8 @@ export const NET = {
   stableMs: 10_000,
   /** How long a 4003's room check may take before it counts as unknown (then: reconnect with back-off). */
   roomCheckMs: 10_000,
+  /** A check socket (`checkRoom`) the server has not closed by then is closed here. */
+  checkMs: 10_000,
 
   /** A ping this often after `auth`. The server drops a connection silent for 15 s. */
   pingMs: 3_000,

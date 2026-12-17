@@ -5,6 +5,7 @@ import { Device, DEVICE_KEY } from '../device';
 import { FakeNet, FakeTime } from '../engine/fakes';
 import { After } from '../engine/socket';
 import { SCENES } from '../scenes/index';
+import { Fx, Sound, SOUND_KEY } from '../sound';
 import { BROKEN_NOTICE_CLASS, catchSteps } from '../scenes/guard';
 import { attachVisits, Visits } from '../visit';
 import { fakeBridge, fakeCalls } from './fakes';
@@ -63,6 +64,8 @@ export function fakeLive(): FakeLive {
 export interface FakeDevice extends Device {
   upright: boolean;
   lessMotion: boolean;
+  /** A mouse or trackpad: tags show their key's number. Off by default. */
+  fine: boolean;
   /** How many times `reload` was called. */
   reloads: number;
 }
@@ -71,12 +74,38 @@ export function fakeDevice(): FakeDevice {
   const d = {
     upright: false,
     lessMotion: false,
+    fine: false,
     portrait: () => d.upright,
     reducedMotion: () => d.lessMotion,
+    finePointer: () => d.fine,
     reloads: 0,
     reload: () => { d.reloads++; },
   };
   return d;
+}
+
+/** For specs only: a sound that plays nothing and counts what the game asked of it. */
+export interface FakeSound extends Sound {
+  enabled: boolean;
+  plays: number;
+  stops: number;
+  disposed: number;
+  fxs: Fx[];
+  /** `on()` at the moment of each `fx` call, in step with `fxs`: a sound is heard only when it was on then. */
+  fxOn: boolean[];
+}
+
+export function fakeSound(): FakeSound {
+  const s: FakeSound = {
+    enabled: true, plays: 0, stops: 0, disposed: 0, fxs: [], fxOn: [],
+    play: () => { s.plays++; },
+    stop: () => { s.stops++; },
+    on: () => s.enabled,
+    set: on => { s.enabled = on; },
+    fx: name => { s.fxs.push(name); s.fxOn.push(s.enabled); },
+    dispose: () => { s.disposed++; },
+  };
+  return s;
 }
 
 export interface HeadlessGame {
@@ -85,6 +114,7 @@ export interface HeadlessGame {
   calls: ReturnType<typeof fakeCalls>;
   live: FakeLive;
   device: FakeDevice;
+  sound: FakeSound;
 }
 
 /**
@@ -128,6 +158,7 @@ export function headlessGame(data: Partial<GameData>, width: number = C.ui.stage
   const bridge = fakeBridge(calls, data);
   const live = fakeLive();
   const device = fakeDevice();
+  const sound = fakeSound();
   const game = new Phaser.Game({
     type,
     width,
@@ -136,12 +167,12 @@ export function headlessGame(data: Partial<GameData>, width: number = C.ui.stage
     banner: false,
     // never an opaque canvas: it would go back to Phaser's canvas pool opaque for good (see `look/canvas-pool.ts`)
     transparent: true,
-    callbacks: { preBoot: g => { g.registry.set(BRIDGE_KEY, bridge); g.registry.set(DEVICE_KEY, device); attachVisits(g, live.visits); } },
+    callbacks: { preBoot: g => { g.registry.set(BRIDGE_KEY, bridge); g.registry.set(DEVICE_KEY, device); g.registry.set(SOUND_KEY, sound); attachVisits(g, live.visits); } },
     scene: SCENES,
   });
   catchSteps(game); // as the host does
   scanAfterEachStep(game);
-  return { game, bridge, calls, live, device };
+  return { game, bridge, calls, live, device, sound };
 }
 
 /** The notice covering a game stopped by an error (`scenes/guard.ts`), if any. */

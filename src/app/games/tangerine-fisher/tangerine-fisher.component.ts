@@ -22,6 +22,7 @@ import { catchSteps } from './scenes/guard';
 import { SCENES, SHEET_SCENES } from './scenes/index';
 import { DEMO_KEY, SHEET_KEY } from './scenes/keys';
 import { DEMO_ROOM, demoIsHost, demoMoment, demoRoomAfterCheck, demoToken, demoUser, demoVisitDeps } from './demo';
+import { browserSound, silentSound, Sound, SOUND_KEY } from './sound';
 import { attachVisits, VisitDeps, Visits } from './visit';
 
 /** What the host keeps for the quizzes column of Home: its cursors, which read is the latest, and what the scene was last told. */
@@ -103,6 +104,8 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
   private readonly visits = new Visits(this.demo ? demoVisitDeps(this.demo) : browserVisitDeps());
   /** How the device is held and whether its person asked for less motion: the game reads it every frame. */
   readonly device: Device = browserDevice();
+  /** The music and its switch: silent, and fetching nothing, in the `?sheet` and `?demo` modes. */
+  readonly sound: Sound = this.demo || sheetScreen() > 0 ? silentSound() : browserSound();
 
   ngAfterViewInit(): void {
     const user = this.authService.currentUser();
@@ -163,6 +166,7 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.visits.dispose();
+    this.sound.dispose();
     this.syncPoll();
     this.stopFit();
     this.game?.destroy(true);
@@ -189,7 +193,7 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
           height: Math.round(C.ui.stage.h * ratio),
           backgroundColor: C.ui.colors.seaBottom,
           scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, expandParent: false },
-          callbacks: { preBoot: game => { game.registry.set(BRIDGE_KEY, bridge); game.registry.set(SHEET_KEY, sheet); game.registry.set(DEMO_KEY, demo); game.registry.set(DEVICE_KEY, this.device); attachVisits(game, this.visits); } },
+          callbacks: { preBoot: game => { game.registry.set(BRIDGE_KEY, bridge); game.registry.set(SHEET_KEY, sheet); game.registry.set(DEMO_KEY, demo); game.registry.set(DEVICE_KEY, this.device); game.registry.set(SOUND_KEY, this.sound); attachVisits(game, this.visits); } },
           // The sheet is captured as a picture, which a WebGL canvas gives only if it keeps its buffer.
           render: { preserveDrawingBuffer: sheet > 0 || demo },
           scene: sheet > 0 ? SHEET_SCENES : SCENES,
@@ -458,11 +462,19 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
     return firstValueFrom(call).catch(err => Promise.reject(apiErrorMessage(err, 'The ranking could not load. Check your connection and try again.')));
   }
 
-  /** Closes a room within `C.net.closeMs`. Rejects like `openRoom`. */
+  /**
+   * Closes a room within `C.net.closeMs`. Rejects like `openRoom`. Once closed, the live room is asked to read its row
+   * again (`Visits.check`), so a game running there stops at once rather than at its next save.
+   */
   private closeRoom(roomId: string): Promise<void> {
     const call = this.fisher.closeRoom(this.layout.courseId(), roomId).pipe(timeout(C.net.closeMs));
+    const liveUrl = this.bridge.data.room?.id === roomId ? this.bridge.data.room.liveUrl : null;
     return firstValueFrom(call).then(
-      () => this.put({ room: null }),
+      () => {
+        // Its socket and timer run outside Angular's zone, as a visit's do.
+        if (liveUrl) this.zone.runOutsideAngular(() => this.visits.check(liveUrl, force => this.liveToken(force)));
+        this.put({ room: null });
+      },
       err => Promise.reject(apiErrorMessage(err, 'The room could not close. Check your connection and try again.')),
     );
   }
@@ -499,6 +511,7 @@ export function browserDevice(win: Window = window): Device {
   const query = (q: string): MediaQueryList | null => (typeof win.matchMedia === 'function' ? win.matchMedia(q) : null);
   const upright = query('(orientation: portrait)');
   const less = query('(prefers-reduced-motion: reduce)');
+  const fine = query('(pointer: fine)');
   return {
     portrait: () => {
       const screen = win.screen;
@@ -508,6 +521,7 @@ export function browserDevice(win: Window = window): Device {
       return upright?.matches ?? false;
     },
     reducedMotion: () => less?.matches ?? false,
+    finePointer: () => fine?.matches ?? false,
     reload: () => win.location.reload(),
   };
 }
