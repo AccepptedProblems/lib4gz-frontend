@@ -16,3 +16,4 @@ export * from './lesson-submissions.model';
 export * from './freshness.model';
 export * from './race.model';
 export * from './fisher.model';
+export * from './invite.model';

@@ -50,6 +50,10 @@ describe('AppComponent', () => {
       expect(await navbarAfter('/course/c1/games')).toBeTrue();
     });
 
+    it('hides on an invite link', async () => {
+      expect(await navbarAfter('/invite/abc')).toBeFalse();
+    });
+
     it('hides inside a game', async () => {
       expect(await navbarAfter('/course/c1/games/lightning-kart')).toBeFalse();
     });

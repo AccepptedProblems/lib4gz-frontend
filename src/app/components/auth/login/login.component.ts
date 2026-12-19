@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ButtonComponent, InputComponent } from '../../../shared/components';
 import { AuthService } from '../../../services/auth.service';
 import { RegistrationFlowService } from '../../../services/registration-flow.service';
+import { afterSignInCommands } from '../../../services/pending-invite';
 import { LoginRequest } from '../../../shared/models';
 import { AuthBrandComponent } from '../auth-brand/auth-brand.component';
 import { GoogleSignInComponent } from '../google-sign-in/google-sign-in.component';
@@ -43,7 +44,7 @@ export class LoginComponent {
 
     this.authService.login(request).subscribe({
       next: () => {
-        this.router.navigate(['/']);
+        this.router.navigate(afterSignInCommands());
       },
       error: (err) => {
         this.isLoading.set(false);
@@ -62,7 +63,7 @@ export class LoginComponent {
       next: response => {
         if (response.login) {
           this.registrationFlow.reset();
-          this.router.navigate(['/']);
+          this.router.navigate(afterSignInCommands());
         } else if (response.registration) {
           this.registrationFlow.setRegistration(response.registration);
           this.router.navigate(['/register/complete']);

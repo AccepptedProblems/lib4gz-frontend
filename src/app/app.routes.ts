@@ -15,6 +15,9 @@ export const routes: Routes = [
     canActivate: [registrationIdGuard]
   },
 
+  // Invite link: open to anyone, full screen, so it sits before the layout route
+  { path: 'invite/:token', title: 'Course invite · Lib4GZ', loadComponent: () => import('./components/auth/invite/invite.component').then(m => m.InviteComponent) },
+
   // Dashboard at root
   {
     path: '',

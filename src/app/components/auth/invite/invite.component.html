@@ -1,0 +1,42 @@
+<div class="invite-page">
+  <div class="invite-illustration" aria-hidden="true">
+    <app-auth-brand />
+  </div>
+
+  <div class="invite-container">
+    <div class="invite-wrapper">
+      @if (loading()) {
+        <lib-spinner />
+      } @else if (dead()) {
+        <span class="material-icons invite-icon">link_off</span>
+        <p class="text-body-medium invite-message" role="alert">{{ dead() }}</p>
+        <lib-button size="lg" (buttonClick)="toDashboard()">Back to dashboard</lib-button>
+      } @else if (failed()) {
+        <p class="text-body-medium invite-message" role="alert">Could not load this invite. Check your connection and try again.</p>
+        <lib-button size="lg" (buttonClick)="load()">Retry</lib-button>
+      } @else if (preview()) {
+        @if (refusedStanding()) {
+          <h2 class="text-headline-medium invite-title">{{ preview()?.courseTitle }}</h2>
+          <p class="text-body-medium invite-message" role="alert">{{ refused }}</p>
+        } @else {
+          @if (standing()?.standing !== 'ACTIVE') {
+            <p class="text-body-small invite-kicker">You are invited to join</p>
+          }
+          <h2 class="text-headline-medium invite-title">{{ preview()?.courseTitle }}</h2>
+          <p class="text-body-medium invite-teacher">Taught by {{ preview()?.teacherName }}</p>
+
+          @if (!signedIn) {
+            <lib-button size="lg" (buttonClick)="signIn()">Sign in to join class</lib-button>
+          } @else if (standing()?.standing === 'ACTIVE') {
+            <lib-button size="lg" (buttonClick)="openCourse(standing()?.courseId ?? null)">Open course</lib-button>
+          } @else {
+            @if (joinError()) {
+              <p class="invite-error" role="alert">{{ joinError() }}</p>
+            }
+            <lib-button size="lg" [isLoading]="joining()" (buttonClick)="join()">Join</lib-button>
+          }
+        }
+      }
+    </div>
+  </div>
+</div>

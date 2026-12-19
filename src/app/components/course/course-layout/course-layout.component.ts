@@ -73,7 +73,10 @@ export class CourseLayoutComponent implements OnInit {
   inGame = signal(false);
   sidebarOpen = signal(false);
 
-  isTeacher = computed(() => this.myEnrollment()?.role === EnrollmentRole.TEACHER);
+  isTeacher = computed(() => {
+    const enrollment = this.myEnrollment();
+    return enrollment?.role === EnrollmentRole.TEACHER && enrollment.status === EnrollmentStatus.ACTIVE;
+  });
   isEnrolled = computed(() => !!this.myEnrollment());
   isContentLocked = computed(() => {
     const enrollment = this.myEnrollment();
@@ -131,6 +134,7 @@ export class CourseLayoutComponent implements OnInit {
       case EnrollmentStatus.ACTIVE: return 'Enrolled';
       case EnrollmentStatus.PENDING: return 'Pending Approval';
       case EnrollmentStatus.REJECTED: return 'Rejected';
+      case EnrollmentStatus.INACTIVE: return 'Inactive';
       default: return 'Not Enrolled';
     }
   });

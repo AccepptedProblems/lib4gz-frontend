@@ -105,6 +105,11 @@
   &:hover { background: var(--neutral-color-1); color: var(--text-primary-color); transform: none }
 }
 
+.invite-link {
+  display: block;
+  margin: 0 0 12px;
+}
+
 .sidebar__actions {
   display: flex;
   gap: 8px;

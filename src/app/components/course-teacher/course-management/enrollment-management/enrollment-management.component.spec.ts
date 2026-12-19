@@ -550,6 +550,36 @@ describe('EnrollmentManagementComponent', () => {
       countRead().flush({ id: 'crs_1' });
     });
 
+    it('shows Approve and no Remove on an inactive row, and approving it sends approve', async () => {
+      await setup();
+      countRead().flush({ id: 'crs_1' });
+      answer(listRead(), ['i1'], null, 'INACTIVE');
+      const labels = Array.from(el.querySelector('tbody tr .row-actions')!.querySelectorAll('button'))
+        .map(b => b.getAttribute('aria-label'));
+      expect(labels).toEqual(['Approve Name i1', 'Change role for Name i1']);
+      button('Approve Name i1').click();
+      sent('i1', 'approve').flush(row('i1'));
+      answer(listRead(), ['i1']);
+      countRead().flush({ id: 'crs_1' });
+    });
+
+    it('the Remove dialog says the person stays in the list as Inactive, and the toast says Member removed', async () => {
+      await setup();
+      countRead().flush({ id: 'crs_1' });
+      answer(listRead(), ['a']);
+      button('Remove Name a').click();
+      fixture.detectChanges();
+      expect(el.textContent).toContain(
+        'They lose access to the course and stay in the list as Inactive. '
+        + 'They cannot come back by link or join code until you approve them.');
+      button('Remove').click();
+      http.expectOne(r => r.url.endsWith('/enrollments/a') && r.method === 'DELETE').flush(null);
+      expect(toasts().some(t => t.text === 'Member removed')).toBeTrue();
+      answer(listRead(), ['a'], null, 'INACTIVE');
+      countRead().flush({ id: 'crs_1' });
+      expect(button('Remove Name a')).toBeUndefined();
+    });
+
     it('shows the server\'s sentence when approve or reject is refused', async () => {
       await setup();
       countRead().flush({ id: 'crs_1' });

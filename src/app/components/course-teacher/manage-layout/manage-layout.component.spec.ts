@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { ToastService } from '../../../shared/components/toast/toast.component';
 import { ManageLayoutComponent } from './manage-layout.component';
 
 @Component({ template: '' })
@@ -119,6 +120,139 @@ describe('ManageLayoutComponent sidebar', () => {
     } finally {
       delete (navigator as unknown as Record<string, unknown>)['clipboard'];
     }
+  });
+
+  describe('Copy invite link', () => {
+    let body: HTMLElement;
+    let http: HttpTestingController;
+    let toasts: ToastService;
+    const clipboardBefore = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const itemBefore = (window as unknown as { ClipboardItem?: unknown }).ClipboardItem;
+
+    beforeEach(async () => {
+      http = TestBed.inject(HttpTestingController);
+      toasts = TestBed.inject(ToastService);
+      const done = harness.navigateByUrl('/course/crs_1/manage/material');
+      await new Promise(r => setTimeout(r));
+      http.match(req => req.url.endsWith('/courses/crs_1') && req.method === 'GET')
+        .forEach(r => r.flush({ id: 'crs_1', title: 'Course' }));
+      await done;
+      harness.detectChanges();
+      body = harness.routeNativeElement!.closest('body')!;
+    });
+
+    afterEach(() => {
+      if (clipboardBefore) Object.defineProperty(navigator, 'clipboard', clipboardBefore);
+      else delete (navigator as unknown as Record<string, unknown>)['clipboard'];
+      (window as unknown as { ClipboardItem?: unknown }).ClipboardItem = itemBefore;
+    });
+
+    function button(): HTMLButtonElement {
+      return Array.from(body.querySelectorAll<HTMLButtonElement>('.invite-link button'))[0];
+    }
+
+    function stubClipboard(withItem: boolean) {
+      const writeText = jasmine.createSpy('writeText').and.returnValue(Promise.resolve());
+      const write = jasmine.createSpy('write').and.callFake(async (items: { text: Promise<Blob> }[]) => {
+        written = await (await (items[0] as unknown as { data: Promise<Blob> }).data).text();
+      });
+      let written = '';
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText, write }, configurable: true });
+      (window as unknown as { ClipboardItem?: unknown }).ClipboardItem = withItem
+        ? class { constructor(public items: Record<string, Promise<Blob>>) { (this as unknown as { data: Promise<Blob> }).data = items['text/plain']; } }
+        : undefined;
+      return { writeText, write, written: () => written };
+    }
+
+    it('shows the button even without a join code', () => {
+      expect(button().textContent).toContain('Copy invite link');
+    });
+
+    it('asks for the link with the course id, copies the full address and toasts', async () => {
+      const cb = stubClipboard(true);
+      const success = spyOn(toasts, 'success');
+      button().click();
+      expect(cb.write).toHaveBeenCalledTimes(1);
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link') && r.method === 'POST').flush({ token: 'tok_1' });
+      await new Promise(r => setTimeout(r, 20));
+      expect(cb.written()).toBe(`${location.origin}/invite/tok_1`);
+      expect(success).toHaveBeenCalledWith('Invite link copied');
+    });
+
+    it('falls back to writeText after the call when ClipboardItem is missing', async () => {
+      const cb = stubClipboard(false);
+      const success = spyOn(toasts, 'success');
+      button().click();
+      expect(cb.writeText).not.toHaveBeenCalled();
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link')).flush({ token: 'tok_2' });
+      await new Promise(r => setTimeout(r, 20));
+      expect(cb.writeText).toHaveBeenCalledOnceWith(`${location.origin}/invite/tok_2`);
+      expect(success).toHaveBeenCalledWith('Invite link copied');
+    });
+
+    it('waits while the call is in flight', async () => {
+      stubClipboard(false);
+      button().click();
+      harness.detectChanges();
+      expect(button().disabled).toBeTrue();
+      button().click();
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link')).flush({ token: 'tok_3' });
+      await new Promise(r => setTimeout(r, 20));
+      http.expectNone(r => r.url.endsWith('/invite-link'));
+    });
+
+    it('toasts the server text when the call is refused', async () => {
+      stubClipboard(true);
+      const error = spyOn(toasts, 'error');
+      button().click();
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link'))
+        .flush({ errors: [{ reason: 'Only teachers can copy the invite link.' }] }, { status: 403, statusText: 'x' });
+      await new Promise(r => setTimeout(r, 20));
+      expect(error).toHaveBeenCalledWith('Only teachers can copy the invite link.');
+    });
+
+    it('is pressable again after a success and after a failure', async () => {
+      stubClipboard(false);
+      button().click();
+      harness.detectChanges();
+      expect(button().disabled).toBeTrue();
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link')).flush({ token: 'tok_5' });
+      await new Promise(r => setTimeout(r, 20));
+      harness.detectChanges();
+      expect(button().disabled).toBeFalse();
+
+      button().click();
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link'))
+        .flush({ errors: [{ reason: 'x' }] }, { status: 500, statusText: 'x' });
+      await new Promise(r => setTimeout(r, 20));
+      harness.detectChanges();
+      expect(button().disabled).toBeFalse();
+    });
+
+    it('falls back to writeText and stays usable when ClipboardItem or write throws at once', async () => {
+      const cb = stubClipboard(true);
+      cb.write.and.throwError('sync');
+      const success = spyOn(toasts, 'success');
+      button().click();
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link')).flush({ token: 'tok_6' });
+      await new Promise(r => setTimeout(r, 20));
+      harness.detectChanges();
+      expect(cb.writeText).toHaveBeenCalledOnceWith(`${location.origin}/invite/tok_6`);
+      expect(success).toHaveBeenCalledWith('Invite link copied');
+      expect(button().disabled).toBeFalse();
+    });
+
+    it('toasts the clipboard sentence when the clipboard is blocked', async () => {
+      stubClipboard(false);
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: () => Promise.reject(new Error('no')) }, configurable: true,
+      });
+      const error = spyOn(toasts, 'error');
+      button().click();
+      http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link')).flush({ token: 'tok_4' });
+      await new Promise(r => setTimeout(r, 20));
+      expect(error).toHaveBeenCalledWith('Could not copy. Your browser blocked clipboard access.');
+    });
   });
 
   async function failCourse(status: number): Promise<HTMLElement> {

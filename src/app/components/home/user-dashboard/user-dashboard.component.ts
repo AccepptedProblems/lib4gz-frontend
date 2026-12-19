@@ -8,7 +8,7 @@ import { EnrollmentService } from '../../../services/enrollment.service';
 import { AuthService } from '../../../services/auth.service';
 import { MeService } from '../../../services/me.service';
 import { ProgressService, LastVisitedLesson } from '../../../services/progress.service';
-import { CourseResponse, Visibility, UserRole } from '../../../shared/models';
+import { CourseResponse, EnrollmentStatus, Visibility, UserRole } from '../../../shared/models';
 import { ButtonComponent, CardComponent, EmptyStateComponent, InputComponent, ProgressBarComponent, SideSheetComponent, SkeletonComponent, TextareaComponent } from '../../../shared/components';
 import { ToastService } from '../../../shared/components/toast/toast.component';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
@@ -220,7 +220,8 @@ export class UserDashboardComponent implements OnInit {
       next: course => {
         this.isSearching.set(false);
         const enrolled = this.enrolledCourses().find(c => c.id === course.id);
-        if (enrolled) {
+        const refused = course.myEnrollment?.status;
+        if (enrolled || refused === EnrollmentStatus.REJECTED || refused === EnrollmentStatus.INACTIVE) {
           this.router.navigate(['/course', course.id]);
         } else {
           this.previewCourse.set(course);

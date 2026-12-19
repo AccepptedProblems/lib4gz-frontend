@@ -47,6 +47,12 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
 - `AuthService.setCurrentUser` is the one place that stores the signed-in user.
 - `roleGuard` always returns true. Gate the UI with `AuthService.hasRole`; only the server
   enforces roles.
+- Every sign-in success navigates to `afterSignInCommands()` from `pending-invite.ts`, never
+  to `/`. It takes the remembered invite once and falls back to `/`.
+- `pending-invite.ts` keeps the invite's token alone, never a path, in `sessionStorage`, and
+  returns `['/invite', token]` only for a value matching `^[A-Za-z0-9_-]{20,64}$`.
+- The invite calls are not under `/v1/auth/`. `GET /v1/invites/{token}` is public on the
+  server.
 
 ## Paged lists
 
@@ -70,7 +76,8 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
   summary, exercise, question, submission), reorders included, ends with
   `tap(() => this.cache.bustFreshness())`. A new one must too. The draft autosave,
   `SubmissionService.createOrUpdate`, deliberately does not. `RaceService` and
-  `FisherService` touch nothing the cache holds and do not bust it.
+  `FisherService` touch nothing the cache holds and do not bust it. `InviteService.accept`
+  busts; its other three calls do not.
 - Changing the shape of a cached response type needs a `DB_VERSION` bump. That drop is the
   only eviction besides logout.
 - Cache entries are keyed by the `user_id` in localStorage and wiped on logout.
@@ -93,4 +100,7 @@ Specs: `auth.service.spec.ts`, `course-cache.service.spec.ts`,
 body, the bank's calls (the page and counts reads, add, change one, delete one), the draw call and the wallet's
 owned items and draws left), `fisher.service.spec.ts` (every Tangerine Fisher call's method, path and
 body), `enrollment.service.spec.ts` (the paged read only), `attachment.service.spec.ts` (the upload's
-multipart part, name and path, its progress, and the remove call). The other services have none.
+multipart part, name and path, its progress, and the remove call), `invite.service.spec.ts` (each
+invite call's method, path and body, and that only `accept` busts the cache),
+`pending-invite.spec.ts` (kept, taken once, a malformed value goes home). The other services
+have none.

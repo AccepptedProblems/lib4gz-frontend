@@ -11,6 +11,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ButtonComponent, InputComponent, ToastService } from '../../../shared/components';
 import { AuthService } from '../../../services/auth.service';
 import { RegistrationFlowService } from '../../../services/registration-flow.service';
+import { afterSignInCommands } from '../../../services/pending-invite';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { AuthBrandComponent } from '../auth-brand/auth-brand.component';
 
@@ -84,7 +85,7 @@ export class RegisterCompleteComponent {
     }).subscribe({
       next: () => {
         this.flow.reset();
-        this.router.navigate(['/']);
+        this.router.navigate(afterSignInCommands());
       },
       error: (err: HttpErrorResponse) => {
         this.isLoading.set(false);

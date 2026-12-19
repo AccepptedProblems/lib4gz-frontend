@@ -27,7 +27,7 @@ each game's in `../contracts/`.
   launcher in `karma.conf.js` that draws WebGL in software) runs them too.
 - `scripts/check-docs.sh` fails when a `CLAUDE.md` names a file that no longer exists, and
   lists folders whose code changed without their doc.
-- Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the sign-in screen, the auth and
+- Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the sign-in screen, the invite page, the invite service and pending invite, the auth and
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
   the profile screen, the 404 page, the toast, the dashboard's join-code box and course visibility choice, the course's Games page, the lesson screen's landing on Exercises, the lesson's exercise card buttons, the exercise attempt's save queue and its photos, the lesson submissions tab, the lesson detail's delete dialog, the exercise editor's Fast Create sheet and leave question, the course material
   screen's reorder and delete dialogs and its failed first load, the enrolment screen's paging and

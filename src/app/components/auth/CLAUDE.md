@@ -9,8 +9,16 @@ Owns: sign in, the two-step sign-up, and the Google button. Session state lives 
   `app-email-code-dialog`), then `/register/complete` (username, display name, and a
   password on the email path only), then automatic sign-in.
 - A Google sign-in reply has two outcomes, and both `login` and `register` handle both: an
-  existing account signs in and goes to `/`; a new one is stored in the flow service and
-  goes to `/register/complete`.
+  existing account signs in; a new one is stored in the flow service and goes to
+  `/register/complete`.
+- Every sign-in success (`login` password and Google, `register` Google with an existing
+  account, `register-complete` after account creation) navigates to `afterSignInCommands()`
+  from `services/pending-invite.ts`, never to `/`. The moves to `/register/complete` and
+  `/register` are not sign-in successes.
+- `invite/` is the page of `/invite/:token`: open to anyone, full screen (route before the
+  layout route, pattern in `hiddenRoutePatterns`). It remembers the token with
+  `rememberInvite`, and calls `forgetInvite` once `standing` has answered, on a dead link, and
+  when it leaves for the course.
 - `register-complete` reads the stored registration at construction with a non-null
   assertion. It is safe only while its route keeps `registrationIdGuard`.
 - A new auth path must be added to `hiddenRoutes` in `src/app/app.component.ts`, or the
@@ -40,5 +48,7 @@ Owns: sign in, the two-step sign-up, and the Google button. Session state lives 
 
 ## Verify
 
-Only `login/login.component.spec.ts` covers a screen (its error wording). `guards/registration.guard.spec.ts` and
+`login/login.component.spec.ts` covers its error wording and that a remembered invite sends a
+person back to `/invite/<token>` after password and Google sign-in.
+`invite/invite.component.spec.ts` covers one case per kind of visitor and the dead link. `guards/registration.guard.spec.ts` and
 `services/registration-flow.service.spec.ts` cover the flow state.
