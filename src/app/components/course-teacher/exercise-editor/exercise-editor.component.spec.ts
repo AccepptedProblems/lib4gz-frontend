@@ -696,3 +696,96 @@ describe('ExerciseEditorComponent leaving', () => {
     expect(dirty.defaultPrevented).toBeTrue();
   });
 });
+
+describe('ExerciseEditorComponent type box', () => {
+  let harness: RouterTestingHarness;
+  let httpMock: HttpTestingController;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{
+          path: 'course/:id/manage',
+          children: [editorRoute('exercise/new'), editorRoute('exercise/:exerciseId/edit')],
+        }], withRouterConfig(routerOptions)),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    harness = await RouterTestingHarness.create();
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  /** Opens the edit editor for exercise e1 of the given type through the real load. */
+  async function openEdit(type: ExerciseType): Promise<ExerciseEditorComponent> {
+    const editor = await harness.navigateByUrl(EDIT_URL, ExerciseEditorComponent);
+    httpMock.expectOne(r => r.method === 'GET' && r.url.endsWith('/v1/exercises/e1')).flush({
+      id: 'e1', lessonId: 'l1', title: 'Planets', type,
+      settings: {}, orderIndex: 0, createdAt: 0, updatedAt: 0,
+    });
+    httpMock.expectOne(r => r.method === 'GET' && r.url.endsWith('/v1/exercises/e1/questions')).flush([]);
+    harness.detectChanges();
+    return editor;
+  }
+
+  function typeBox(): HTMLSelectElement {
+    return harness.routeNativeElement!.querySelector<HTMLSelectElement>('#exercise-type')!;
+  }
+
+  /** What the box shows: its DOM value and the text of its selected option. */
+  function shown(): [string, string] {
+    const box = typeBox();
+    return [box.value, box.options[box.selectedIndex]?.textContent?.trim() ?? ''];
+  }
+
+  function pick(value: ExerciseType): void {
+    typeBox().value = value;
+    typeBox().dispatchEvent(new Event('change'));
+    harness.detectChanges();
+  }
+
+  it('shows Open answer on the edit page of an Open answer exercise, locked', async () => {
+    await openEdit(ExerciseType.OPEN_ANSWER);
+    expect(shown()).toEqual([ExerciseType.OPEN_ANSWER, 'Open answer']);
+    expect(typeBox().disabled).toBeTrue();
+  });
+
+  it('shows Multiple Choice on the edit page of a multiple-choice exercise, with Open answer greyed', async () => {
+    await openEdit(ExerciseType.MULTIPLE_CHOICE);
+    expect(shown()).toEqual([ExerciseType.MULTIPLE_CHOICE, 'Multiple Choice']);
+    const open = Array.from(typeBox().options).find(o => o.value === ExerciseType.OPEN_ANSWER)!;
+    expect(open.disabled).toBeTrue();
+    expect(typeBox().disabled).toBeFalse();
+  });
+
+  it('shows Text Answer on the edit page of a text exercise', async () => {
+    await openEdit(ExerciseType.TEXT_ANSWER);
+    expect(shown()).toEqual([ExerciseType.TEXT_ANSWER, 'Text Answer']);
+  });
+
+  it('follows a later change of the kind on the edit page', async () => {
+    const editor = await openEdit(ExerciseType.MULTIPLE_CHOICE);
+    editor.onTypeChange(ExerciseType.TEXT_ANSWER);
+    harness.detectChanges();
+    expect(shown()).toEqual([ExerciseType.TEXT_ANSWER, 'Text Answer']);
+  });
+
+  it('follows the kind picked by hand on a new exercise, and a change made by the page after it', async () => {
+    const editor = await harness.navigateByUrl(NEW_URL, ExerciseEditorComponent);
+    expect(shown()).toEqual([ExerciseType.TEXT_ANSWER, 'Text Answer']);
+
+    pick(ExerciseType.MULTIPLE_CHOICE);
+    expect(editor.exerciseType()).toBe(ExerciseType.MULTIPLE_CHOICE);
+    expect(shown()).toEqual([ExerciseType.MULTIPLE_CHOICE, 'Multiple Choice']);
+
+    pick(ExerciseType.OPEN_ANSWER);
+    expect(editor.exerciseType()).toBe(ExerciseType.OPEN_ANSWER);
+    expect(shown()).toEqual([ExerciseType.OPEN_ANSWER, 'Open answer']);
+
+    editor.onTypeChange(ExerciseType.TEXT_ANSWER);
+    harness.detectChanges();
+    expect(shown()).toEqual([ExerciseType.TEXT_ANSWER, 'Text Answer']);
+  });
+});

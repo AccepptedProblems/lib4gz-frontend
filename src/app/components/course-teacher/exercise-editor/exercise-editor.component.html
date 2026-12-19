@@ -84,12 +84,12 @@
             <select
               id="exercise-type"
               class="select-box small-input"
-              [value]="exerciseType()"
               (change)="onTypeChange($any($event.target).value)"
               [disabled]="isSaving() || (isEditMode() && isOpenAnswer())"
             >
+              <!-- [selected] on each option, not [value] on the select: the select's binding runs before its options exist. -->
               @for (opt of typeOptions; track opt.value) {
-                <option [value]="opt.value" [disabled]="isEditMode() && !isOpenAnswer() && opt.value === ExerciseType.OPEN_ANSWER">{{ opt.label }}</option>
+                <option [value]="opt.value" [selected]="opt.value === exerciseType()" [disabled]="isEditMode() && !isOpenAnswer() && opt.value === ExerciseType.OPEN_ANSWER">{{ opt.label }}</option>
               }
             </select>
             <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>

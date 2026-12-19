@@ -215,7 +215,7 @@ top, every pasted line accounted for after an Add, a paste kept exactly when not
 asking on leaving and on closing the tab, Clear, the prompt copied and its example parsing clean, a failed add in the middle). The manage layout's covers the sidebar rows and the active one.
 The game questions spec covers the paste, its refusals and the four-option
 cap, the module picker, the drawer's Done, the delete, the 404 cases, the calls locked while one
-is out and the failed first load. The exercise editor's covers the Open answer cases (create with the photo box ticked and unticked, the locked type box, the box counting as an unsaved edit for the leave question, an edit sending title and settings with no question call), Fast Create (the paste, the
+is out and the failed first load. The exercise editor's covers the type box's shown kind (on a loaded edit of each kind, after a change by the page, picked by hand), the Open answer cases (create with the photo box ticked and unticked, the locked type box, the box counting as an unsaved edit for the leave question, an edit sending title and settings with no question call), Fast Create (the paste, the
 hint, the prompt copy, the placeholder, saving with no correct answer, the radio toggle) and the leave question (a link
 and the browser's Back waiting on it, Stay, Leave, Back after a Stay landing on the page before, leaving clean or after a save, a failed save still asking, Back and
 Cancel asking once, a second ask, the page closed while it asks). Course
