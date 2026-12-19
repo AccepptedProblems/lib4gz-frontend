@@ -932,6 +932,15 @@ describe('ExerciseAttemptComponent open answer and photos', () => {
     save.flush(submission('sub_1', 'ex_1', { qa_ex_1: 'my answer' }));
   }));
 
+  it('keeps the line breaks and indents of a title', fakeAsync(() => {
+    const ex = openAnswer('ex_1', 0, null);
+    ex.title = 'Describe three songs.\n\n- Link 1:\n   Notes';
+    load([ex]);
+    const title = el.querySelector<HTMLElement>('.exercise-title')!;
+    expect(title.textContent).toBe(ex.title);
+    expect(getComputedStyle(title).whiteSpace).toBe('pre-wrap');
+  }));
+
   it('with no submission, sends one draft save through the queue for several photos and uploads only after its answer', fakeAsync(() => {
     load([openAnswer('ex_1', 0, null)]);
     component.addPhotos([photo('a.jpg'), photo('b.png')]);

@@ -31,6 +31,7 @@
 
 .exercise-card__title {
   flex: 1;
+  white-space: pre-wrap; // a title keeps the line breaks its teacher typed
 }
 
 .exercise-card__footer {

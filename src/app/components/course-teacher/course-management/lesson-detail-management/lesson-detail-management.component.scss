@@ -127,7 +127,7 @@
 .exercise-item:last-child { border-bottom: none }
 .exercise-item:hover { background: var(--neutral-color-1) }
 
-.exercise-item__title { font-weight: var(--font-weight-medium); flex: 1; min-width: 0 }
+.exercise-item__title { font-weight: var(--font-weight-medium); flex: 1; min-width: 0; white-space: pre-wrap }
 .exercise-item__meta { white-space: nowrap }
 .exercise-item__actions { display: flex; gap: var(--spacing-xs); margin-left: auto }
 

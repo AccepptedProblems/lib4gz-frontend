@@ -72,6 +72,13 @@ describe('LessonSubmissionsComponent', () => {
     expect(el.textContent).toContain('(no answer)');
   });
 
+  it('keeps the line breaks of a title and of a listed question', () => {
+    expect(getComputedStyle(cards()[0].querySelector('.exercise-card__title')!).whiteSpace).toBe('pre-wrap');
+    cards()[1].click();
+    fixture.detectChanges();
+    expect(getComputedStyle(el.querySelector('.question-item')!).whiteSpace).toBe('pre-wrap');
+  });
+
   it('opens again with one click after the drawer was closed', () => {
     openOpenAnswer();
     component.closeDrawer();
