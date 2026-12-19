@@ -26,6 +26,7 @@ import {
   NO_UNDO_WARNING,
   SubmissionCount,
   contentsWarning,
+  photosWarning,
   submissionsWarning,
 } from '../../../shared/utils/delete-warning';
 
@@ -131,6 +132,8 @@ export class CourseMaterialComponent implements OnInit {
   deleteSubmissionsText = computed(() =>
     submissionsWarning(this.deleteSubmissions(), this.deleteTarget()?.type ?? 'module')
   );
+
+  deletePhotosText = computed(() => photosWarning(this.deleteSubmissions()));
 
   readonly noUndoWarning = NO_UNDO_WARNING;
 

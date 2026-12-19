@@ -249,6 +249,9 @@
     <p>Are you sure you want to delete <strong>{{ deleteTarget()?.name }}</strong>?</p>
     <p>{{ deleteContents() }}</p>
     <p aria-live="polite">{{ deleteSubmissionsText() }}</p>
+    @if (deletePhotosText()) {
+      <p>{{ deletePhotosText() }}</p>
+    }
     <p class="text-body-small warning-text">{{ noUndoWarning }}</p>
   </div>
 </lib-dialog>

@@ -1,5 +1,6 @@
 import { SubmissionStatus } from './enums';
 import { UserSummary } from './common.model';
+import { AttachmentResponse } from './attachment.model';
 
 export interface AnswerRequest {
   questionId: string;
@@ -38,6 +39,8 @@ export interface SubmissionResponse {
   user: UserSummary;
   status: SubmissionStatus;
   answers?: StudentAnswerResponse[] | null;
+  /** Ready photos only, oldest first; present wherever `answers` is. */
+  attachments?: AttachmentResponse[] | null;
   createdAt: number;
   updatedAt: number;
   submittedAt: number | null;

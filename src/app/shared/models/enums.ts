@@ -27,7 +27,8 @@ export enum ExerciseType {
   CODE = 'CODE',
   FILE_UPLOAD = 'FILE_UPLOAD',
   MULTIPLE_CHOICE = 'MULTIPLE_CHOICE',
-  PROJECT_LINK = 'PROJECT_LINK'
+  PROJECT_LINK = 'PROJECT_LINK',
+  OPEN_ANSWER = 'OPEN_ANSWER'
 }
 
 export enum SubmissionStatus {

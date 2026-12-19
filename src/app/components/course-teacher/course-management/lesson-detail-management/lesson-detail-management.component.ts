@@ -27,6 +27,7 @@ import {
   NO_UNDO_WARNING,
   SubmissionCount,
   contentsWarning,
+  photosWarning,
   submissionsWarning,
 } from '../../../../shared/utils/delete-warning';
 
@@ -86,8 +87,12 @@ export class LessonDetailManagementComponent implements OnInit {
   deleting = signal(false);
   private countSub?: Subscription;
 
-  deleteContents = computed(() => contentsWarning([[this.deleteQuestionCount(), 'question']]));
+  deleteIsOpenAnswer = signal(false);
+  /** An Open answer exercise has no question list for the teacher: nothing to say about questions. */
+  deleteContents = computed(() =>
+    this.deleteIsOpenAnswer() ? '' : contentsWarning([[this.deleteQuestionCount(), 'question']]));
   deleteSubmissionsText = computed(() => submissionsWarning(this.deleteSubmissions(), 'exercise'));
+  deletePhotosText = computed(() => photosWarning(this.deleteSubmissions()));
   readonly noUndoWarning = NO_UNDO_WARNING;
 
   ngOnInit(): void {
@@ -171,6 +176,7 @@ export class LessonDetailManagementComponent implements OnInit {
     this.deleteExerciseId.set(exercise.id);
     this.deleteExerciseName.set(exercise.title);
     this.deleteQuestionCount.set(exercise.questionCount ?? 0);
+    this.deleteIsOpenAnswer.set(exercise.type === ExerciseType.OPEN_ANSWER);
     this.deleteSubmissions.set('loading');
     this.deleteDialogOpen.set(true);
     this.countSub = this.exerciseService.get(exercise.id, { expand: ['submissionCount'] }).subscribe({
@@ -243,6 +249,8 @@ export class LessonDetailManagementComponent implements OnInit {
     this.router.navigate(['/course', this.courseId(), 'manage', 'material']);
   }
 
+  readonly ExerciseType = ExerciseType;
+
   getExerciseTypeLabel(type: ExerciseType): string {
     const map: Record<string, string> = {
       [ExerciseType.TEXT_ANSWER]: 'Text',
@@ -250,6 +258,7 @@ export class LessonDetailManagementComponent implements OnInit {
       [ExerciseType.FILE_UPLOAD]: 'File',
       [ExerciseType.MULTIPLE_CHOICE]: 'MCQ',
       [ExerciseType.PROJECT_LINK]: 'Project',
+      [ExerciseType.OPEN_ANSWER]: 'Open answer',
     };
     return map[type] ?? type;
   }

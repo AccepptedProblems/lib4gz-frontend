@@ -141,6 +141,134 @@ describe('ExerciseEditorComponent Fast Create', () => {
   });
 });
 
+describe('ExerciseEditorComponent Open answer', () => {
+  let fixture: ComponentFixture<ExerciseEditorComponent>;
+  let component: ExerciseEditorComponent;
+  let httpMock: HttpTestingController;
+  let el: HTMLElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ExerciseEditorComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ExerciseEditorComponent);
+    component = fixture.componentInstance;
+    el = fixture.nativeElement;
+    component.lessonId.set('l1');
+    fixture.detectChanges();
+  });
+
+  afterEach(() => httpMock.verify());
+
+  function typeBox(): HTMLSelectElement {
+    return el.querySelector<HTMLSelectElement>('#exercise-type')!;
+  }
+
+  function openOption(): HTMLOptionElement {
+    return Array.from(typeBox().options).find(o => o.value === ExerciseType.OPEN_ANSWER)!;
+  }
+
+  function photoBox(): HTMLInputElement | null {
+    return el.querySelector<HTMLInputElement>('.checkbox-container input[type="checkbox"]');
+  }
+
+  it('offers Open answer, and with it chosen shows the checkbox and hides the question list and Fast Create', () => {
+    expect(openOption().textContent?.trim()).toBe('Open answer');
+    expect(photoBox()).toBeNull();
+    expect(el.querySelector('.questions-section')).not.toBeNull();
+
+    component.onTypeChange(ExerciseType.OPEN_ANSWER);
+    fixture.detectChanges();
+
+    expect(photoBox()).not.toBeNull();
+    expect(el.textContent).toContain('Students can attach photos');
+    expect(el.textContent).toContain('No question list. The title is the question.');
+    expect(el.querySelector('.questions-section')).toBeNull();
+    expect(el.querySelector('.default-answers-section')).toBeNull();
+    expect(el.textContent).not.toContain('Fast Create');
+  });
+
+  it('create with the box ticked sends the title, type and allowPhotos true, with no questions', () => {
+    component.onTypeChange(ExerciseType.OPEN_ANSWER);
+    component.onTitleInput('Draw a plant cell');
+    fixture.detectChanges();
+    photoBox()!.click();
+    fixture.detectChanges();
+
+    component.saveExercise();
+
+    const req = httpMock.expectOne(r => r.method === 'POST' && r.url.endsWith('/v1/lessons/l1/exercises'));
+    expect(req.request.body).toEqual({
+      title: 'Draw a plant cell', type: 'OPEN_ANSWER', settings: { allowPhotos: true },
+    });
+    req.flush({ id: 'e1' });
+  });
+
+  it('create with the box left unticked sends allowPhotos false', () => {
+    component.onTypeChange(ExerciseType.OPEN_ANSWER);
+    component.onTitleInput('Describe your day');
+
+    component.saveExercise();
+
+    const req = httpMock.expectOne(r => r.method === 'POST' && r.url.endsWith('/v1/lessons/l1/exercises'));
+    expect(req.request.body).toEqual({
+      title: 'Describe your day', type: 'OPEN_ANSWER', settings: { allowPhotos: false },
+    });
+    req.flush({ id: 'e1' });
+  });
+
+  it('skips the question rules but still needs a title', () => {
+    component.onTypeChange(ExerciseType.OPEN_ANSWER);
+
+    component.saveExercise();
+
+    httpMock.expectNone(() => true);
+    expect(component.titleError()).toBe('Title is required');
+    expect(component.questionsError()).toBeNull();
+    expect(component.questionErrors().size).toBe(0);
+  });
+
+  it('keeps today\'s rules when a new exercise switches between types', () => {
+    component.onTitleInput('Planets');
+    component.onTypeChange(ExerciseType.OPEN_ANSWER);
+    component.onTypeChange(ExerciseType.TEXT_ANSWER);
+
+    component.saveExercise();
+
+    httpMock.expectNone(() => true);
+    expect(component.questionsError()).toBe('At least one question is required');
+  });
+
+  it('locks the type box of a saved Open answer exercise', () => {
+    component.exerciseId.set('e1');
+    component.exerciseType.set(ExerciseType.OPEN_ANSWER);
+    fixture.detectChanges();
+    expect(typeBox().disabled).toBeTrue();
+
+    component.onTypeChange(ExerciseType.TEXT_ANSWER);
+    expect(component.exerciseType()).toBe(ExerciseType.OPEN_ANSWER);
+  });
+
+  it('greys the Open answer option of a saved exercise of another type, and leaves the others usable', () => {
+    component.exerciseId.set('e1');
+    fixture.detectChanges();
+
+    expect(typeBox().disabled).toBeFalse();
+    expect(openOption().disabled).toBeTrue();
+    const others = Array.from(typeBox().options).filter(o => o.value !== ExerciseType.OPEN_ANSWER);
+    expect(others.every(o => !o.disabled)).toBeTrue();
+
+    component.onTypeChange(ExerciseType.OPEN_ANSWER);
+    expect(component.exerciseType()).toBe(ExerciseType.TEXT_ANSWER);
+  });
+
+  it('leaves the Open answer option usable while the exercise is new', () => {
+    expect(openOption().disabled).toBeFalse();
+  });
+});
+
 @Component({ template: '' })
 class StubComponent {}
 
@@ -202,11 +330,14 @@ describe('ExerciseEditorComponent leaving', () => {
   }
 
   /** Opens the edit editor for exercise e1 and answers its two loads: the exercise and its one question. */
-  async function openEdit(): Promise<ExerciseEditorComponent> {
+  async function openEdit(
+    type: ExerciseType = ExerciseType.TEXT_ANSWER,
+    settings: Record<string, any> = {},
+  ): Promise<ExerciseEditorComponent> {
     const editor = await harness.navigateByUrl(EDIT_URL, ExerciseEditorComponent);
     httpMock.expectOne(r => r.method === 'GET' && r.url.endsWith('/v1/exercises/e1')).flush({
-      id: 'e1', lessonId: 'l1', title: 'Planets', type: ExerciseType.TEXT_ANSWER,
-      settings: {}, orderIndex: 0, createdAt: 0, updatedAt: 0,
+      id: 'e1', lessonId: 'l1', title: 'Planets', type,
+      settings, orderIndex: 0, createdAt: 0, updatedAt: 0,
     });
     httpMock.expectOne(r => r.method === 'GET' && r.url.endsWith('/v1/exercises/e1/questions')).flush([
       { id: 'q1', content: 'Largest planet?', orderIndex: 0, meta: {} },
@@ -376,6 +507,37 @@ describe('ExerciseEditorComponent leaving', () => {
     expect(guard).toHaveBeenCalledTimes(1);
     expect(leaveDialog()).toBeNull();
     expect(location.path()).toBe(LESSON_URL);
+  });
+
+  it('ticking the photo box counts as an unsaved edit and the leave question asks', async () => {
+    const editor = await openEdit(ExerciseType.OPEN_ANSWER, { allowPhotos: false });
+    expect(editor.isDirty()).toBeFalse();
+
+    document.querySelector<HTMLInputElement>('.checkbox-container input[type="checkbox"]')!.click();
+    harness.detectChanges();
+    expect(editor.isDirty()).toBeTrue();
+
+    const nav = router.navigateByUrl('/elsewhere');
+    expect(await outcome(nav)).toBe('waiting');
+    expect(dialogCount()).toBe(1);
+    press('Stay');
+    expect(await nav).toBeFalse();
+  });
+
+  it('an Open answer edit sends the title and settings, keeps other keys, and makes no question call', async () => {
+    const editor = await openEdit(ExerciseType.OPEN_ANSWER, { allowPhotos: false, other: 7 });
+    expect(editor.allowPhotos()).toBeFalse();
+    editor.onTitleInput('Planets, again');
+    document.querySelector<HTMLInputElement>('.checkbox-container input[type="checkbox"]')!.click();
+
+    editor.saveExercise();
+
+    const req = httpMock.expectOne(r => r.method === 'PATCH' && r.url.endsWith('/v1/exercises/e1'));
+    expect(req.request.body).toEqual({
+      title: 'Planets, again', type: 'OPEN_ANSWER', settings: { allowPhotos: true, other: 7 },
+    });
+    req.flush({ id: 'e1' });
+    await settle(); // httpMock.verify() in afterEach fails on any question batch call
   });
 
   it('a failed save stays dirty and still asks', async () => {

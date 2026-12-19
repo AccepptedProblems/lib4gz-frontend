@@ -33,10 +33,14 @@
           />
         </div>
         <p class="text-body-medium text-secondary exercise-card__meta">
-          {{ getExerciseTypeLabel(exercise.type) }} · {{ questionsFor(exercise.id).length }} {{ questionsFor(exercise.id).length === 1 ? 'Question' : 'Questions' }}
+          @if (isOpenAnswer(exercise.type)) {
+            {{ getExerciseTypeLabel(exercise.type) }} · {{ submissionsCount(exercise.id) }} {{ submissionsCount(exercise.id) === 1 ? 'submission' : 'submissions' }}
+          } @else {
+            {{ getExerciseTypeLabel(exercise.type) }} · {{ questionsFor(exercise.id).length }} {{ questionsFor(exercise.id).length === 1 ? 'Question' : 'Questions' }}
+          }
         </p>
 
-        @if (expandedExerciseId() === exercise.id) {
+        @if (expandedExerciseId() === exercise.id && !isOpenAnswer(exercise.type)) {
           <div class="exercise-card__questions" (click)="$event.stopPropagation()">
             @if (questionsFor(exercise.id).length === 0) {
               <p class="text-body-medium text-secondary">No questions in this exercise.</p>
@@ -96,6 +100,22 @@
               <em class="text-body-medium text-secondary">(no answer)</em>
             }
           </div>
+          @if (photosOf(sub).length) {
+            <div class="submission-message__photos">
+              @for (photo of photosOf(sub); track photo.id; let pi = $index) {
+                <a [href]="photo.url" target="_blank" rel="noopener noreferrer" class="submission-photo">
+                  <img
+                    [src]="photo.url"
+                    width="96"
+                    height="96"
+                    loading="lazy"
+                    [alt]="'Photo ' + (pi + 1) + ' from ' + sub.user.name"
+                    (error)="onPhotoError()"
+                  />
+                </a>
+              }
+            </div>
+          }
         </div>
       }
     }

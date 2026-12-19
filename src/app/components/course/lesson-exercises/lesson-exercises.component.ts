@@ -86,8 +86,19 @@ export class LessonExercisesComponent {
       case ExerciseType.CODE: return 'Code';
       case ExerciseType.FILE_UPLOAD: return 'File Upload';
       case ExerciseType.PROJECT_LINK: return 'Project Link';
+      case ExerciseType.OPEN_ANSWER: return 'Open answer';
       default: return type;
     }
+  }
+
+  /** The card's meta line: an Open answer exercise has no question count. */
+  getExerciseMeta(exercise: ExerciseResponse): string {
+    const label = this.getExerciseTypeLabel(exercise.type);
+    if (exercise.type === ExerciseType.OPEN_ANSWER) {
+      return exercise.settings?.['allowPhotos'] === true ? `${label} · photos allowed` : label;
+    }
+    const n = exercise.questionCount ?? 0;
+    return `${label} · ${n} ${n === 1 ? 'Question' : 'Questions'}`;
   }
 
   getSubmissionStatusLabel(status: SubmissionStatus | null | undefined): string {

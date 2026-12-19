@@ -76,3 +76,47 @@ describe('LessonExercisesComponent card buttons', () => {
     expect(labels).not.toContain('Review');
   });
 });
+
+describe('LessonExercisesComponent Open answer cards', () => {
+  const open = (id: string, allowPhotos: boolean | undefined) => ({
+    id, orderIndex: id === 'a' ? 0 : id === 'b' ? 1 : 2, title: id, type: ExerciseType.OPEN_ANSWER,
+    settings: allowPhotos === undefined ? {} : { allowPhotos }, questionCount: 1, mySubmissionStatus: null,
+  });
+  const text = ExerciseType.TEXT_ANSWER;
+
+  it('reads "Open answer" or "Open answer · photos allowed", with no question count', () => {
+    const exs = [open('a', true), open('b', false), open('c', undefined),
+      { id: 'd', orderIndex: 3, title: 'd', type: text, settings: {}, questionCount: 2, mySubmissionStatus: null }];
+    TestBed.configureTestingModule({
+      imports: [LessonExercisesComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: CourseLessonComponent,
+          useValue: {
+            lesson: signal({ ...LESSON, exerciseCount: 4 }),
+            lessonPrefix: signal(''),
+            courseId: signal('crs_1'),
+            isTeacher: signal(false),
+          },
+        },
+        { provide: ExerciseService, useValue: { listByLesson: () => of(exs as unknown as ExerciseResponse[]) } },
+        {
+          provide: ProgressService,
+          useValue: jasmine.createSpyObj('ProgressService', ['markExercisesSubmitted', 'markLessonCompleted']),
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LessonExercisesComponent);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    const metas = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.exercise-card__meta'))
+      .map(m => m.textContent?.replace(/\s+/g, ' ').trim());
+    expect(metas).toEqual([
+      'Open answer · photos allowed',
+      'Open answer',
+      'Open answer',
+      'Text Answer · 2 Questions',
+    ]);
+  });
+});

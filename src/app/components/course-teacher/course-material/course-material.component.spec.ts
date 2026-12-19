@@ -153,6 +153,22 @@ describe('CourseMaterialComponent reorder and delete', () => {
     expect(deleteButton().disabled).toBeFalse();
   });
 
+  it('adds the photos sentence under the submissions one, and drops it when there are none', () => {
+    const photos = 'Any photos students uploaded will be deleted for good.';
+    component.confirmDeleteModule(component.modulesWithLessons()[0]);
+    fixture.detectChanges();
+    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount`).flush({ ...moduleResponse('mod_a', 0), submissionCount: 12 });
+    fixture.detectChanges();
+    expect(dialogText()).toContain(`will disappear too.${photos}`);
+
+    component.confirmDeleteLesson(component.modulesWithLessons()[0].lessons[0]);
+    fixture.detectChanges();
+    httpMock.expectOne(`${API}/lessons/les_1?expand=submissionCount`).flush({ submissionCount: 0 });
+    fixture.detectChanges();
+    expect(dialogText()).toContain('There are no student submissions in this lesson.');
+    expect(dialogText()).not.toContain(photos);
+  });
+
   it('still allows a lesson delete when the count cannot be read', () => {
     component.confirmDeleteLesson(component.modulesWithLessons()[0].lessons[0]);
     fixture.detectChanges();

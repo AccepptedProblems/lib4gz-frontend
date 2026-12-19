@@ -103,7 +103,9 @@
           <div class="exercise-item">
             <span class="exercise-item__title text-body-medium">{{ exercise.title }}</span>
             <lib-badge variant="neutral">{{ getExerciseTypeLabel(exercise.type) }}</lib-badge>
-            <span class="exercise-item__meta text-body-small text-secondary">{{ exercise.questionCount ?? '—' }} questions</span>
+            @if (exercise.type !== ExerciseType.OPEN_ANSWER) {
+              <span class="exercise-item__meta text-body-small text-secondary">{{ exercise.questionCount ?? '—' }} questions</span>
+            }
             <div class="exercise-item__actions">
               <button
                 class="icon-btn"
@@ -144,8 +146,13 @@
 >
   <div class="delete-facts">
     <p>Are you sure you want to delete <strong>{{ deleteExerciseName() }}</strong>?</p>
-    <p>{{ deleteContents() }}</p>
+    @if (deleteContents()) {
+      <p>{{ deleteContents() }}</p>
+    }
     <p aria-live="polite">{{ deleteSubmissionsText() }}</p>
+    @if (deletePhotosText()) {
+      <p>{{ deletePhotosText() }}</p>
+    }
     <p class="text-body-small warning-text">{{ noUndoWarning }}</p>
   </div>
 </lib-dialog>

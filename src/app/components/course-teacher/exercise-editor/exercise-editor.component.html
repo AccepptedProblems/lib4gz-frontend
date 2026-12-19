@@ -86,15 +86,31 @@
               class="select-box small-input"
               [value]="exerciseType()"
               (change)="onTypeChange($any($event.target).value)"
-              [disabled]="isSaving()"
+              [disabled]="isSaving() || (isEditMode() && isOpenAnswer())"
             >
               @for (opt of typeOptions; track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
+                <option [value]="opt.value" [disabled]="isEditMode() && !isOpenAnswer() && opt.value === ExerciseType.OPEN_ANSWER">{{ opt.label }}</option>
               }
             </select>
             <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>
           </div>
         </div>
+
+        <!-- Open answer: one switch, no question list -->
+        @if (isOpenAnswer()) {
+          <div class="checkbox-container">
+            <label class="checkbox text-body-medium">
+              <input
+                type="checkbox"
+                [checked]="allowPhotos()"
+                (change)="allowPhotos.set($any($event.target).checked)"
+                [disabled]="isSaving()"
+              />
+              Students can attach photos
+            </label>
+          </div>
+          <p class="text-body-small text-secondary">No question list. The title is the question.</p>
+        }
 
         <!-- Default answers (placeholder) for MULTIPLE_CHOICE -->
         @if (exerciseType() === ExerciseType.MULTIPLE_CHOICE) {
@@ -142,6 +158,7 @@
       </div>
 
       <!-- Questions section -->
+      @if (!isOpenAnswer()) {
       <div class="questions-section">
         <h2 class="text-title-medium section-title">
           Questions{{ questionCount() > 0 ? ' (' + questionCount() + ')' : '' }}
@@ -308,6 +325,7 @@
           </lib-button>
         </div>
       </div>
+      }
 
     </div>
   </div>

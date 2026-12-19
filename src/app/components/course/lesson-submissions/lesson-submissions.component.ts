@@ -5,6 +5,7 @@ import { SubmissionService } from '../../../services';
 import {
   ExerciseSubmissionsGroup,
   LessonResponse,
+  AttachmentResponse,
   QuestionResponse,
   StudentAnswerResponse,
   SubmissionResponse,
@@ -51,6 +52,9 @@ export class LessonSubmissionsComponent {
 
   expandedExerciseId = signal<string | null>(null);
 
+  /** The one cache-free re-read a stay on this lesson gets after a photo link fails. */
+  private reread = false;
+
   drawerOpen = signal(false);
   drawerQuestionId = signal<string | null>(null);
   drawerQuestionContent = signal('');
@@ -78,14 +82,50 @@ export class LessonSubmissionsComponent {
       .subscribe(lesson => this.loadFor(lesson));
   }
 
-  toggleExerciseExpand(exercise: { id: string }): void {
-    if (this.expandedExerciseId() === exercise.id) {
+  toggleExerciseExpand(exercise: { id: string; type: ExerciseType }): void {
+    // A closed Open answer drawer leaves its card expanded: the next click opens it again.
+    const reopen = this.isOpenAnswer(exercise.type) && !this.drawerOpen();
+    if (this.expandedExerciseId() === exercise.id && !reopen) {
       this.expandedExerciseId.set(null);
       this.closeDrawer();
       return;
     }
     this.expandedExerciseId.set(exercise.id);
     this.closeDrawer();
+    // An Open answer exercise has one built-in question: no list to pick from.
+    if (this.isOpenAnswer(exercise.type)) {
+      const question = this.questionsFor(exercise.id)[0];
+      this.openQuestionDrawer(question ?? { id: '', content: '' } as QuestionResponse, exercise);
+    }
+  }
+
+  isOpenAnswer(type: ExerciseType): boolean {
+    return type === ExerciseType.OPEN_ANSWER;
+  }
+
+  photosOf(sub: SubmissionResponse): AttachmentResponse[] {
+    return sub.attachments ?? [];
+  }
+
+  /**
+   * A view link lasts 6 hours and the tab's data may be cached longer. The first photo that
+   * fails to load triggers one read without the cache, kept for the rest of this stay on the
+   * page: fresh links that fail too cause no second read. The drawer stays open meanwhile.
+   */
+  onPhotoError(): void {
+    const lesson = this.parent.lesson();
+    if (this.reread || !lesson) return;
+    this.reread = true;
+    const lessonId = lesson.id;
+    this.submissionService.listByLesson(lessonId, { expand: ['answers', 'questions'] })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        // An answer for a lesson the teacher has since left must not replace the new one.
+        next: ({ exercises }) => {
+          if (this.parent.lesson()?.id === lessonId) this.exerciseGroups.set(exercises);
+        },
+        error: () => {},
+      });
   }
 
   questionsFor(exerciseId: string): QuestionResponse[] {
@@ -126,6 +166,7 @@ export class LessonSubmissionsComponent {
       case ExerciseType.CODE: return 'Code';
       case ExerciseType.FILE_UPLOAD: return 'File Upload';
       case ExerciseType.PROJECT_LINK: return 'Project Link';
+      case ExerciseType.OPEN_ANSWER: return 'Open answer';
       default: return type;
     }
   }
@@ -157,6 +198,7 @@ export class LessonSubmissionsComponent {
    * Teachers only; the server enforces.
    */
   private loadFor(lesson: LessonResponse): void {
+    this.reread = false;
     this.expandedExerciseId.set(null);
     this.closeDrawer();
     this.exerciseGroups.set([]);

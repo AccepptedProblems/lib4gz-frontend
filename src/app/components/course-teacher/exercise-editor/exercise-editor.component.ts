@@ -94,6 +94,11 @@ export class ExerciseEditorComponent implements OnInit {
   // ── Form state ──────────────────────────────────────────────────
   exerciseTitle = signal<string>('');
   exerciseType = signal<ExerciseType>(ExerciseType.TEXT_ANSWER);
+  /** Open answer only: may students attach photos. */
+  allowPhotos = signal<boolean>(false);
+  /** The settings as loaded; a save keeps every key it does not own. */
+  private loadedSettings: Record<string, any> = {};
+  isOpenAnswer = computed(() => this.exerciseType() === ExerciseType.OPEN_ANSWER);
   questions = signal<EditorQuestion[]>([]);
   originalQuestions = signal<EditorQuestion[]>([]);
   editingIndex = signal<number | null>(null);
@@ -142,6 +147,7 @@ export class ExerciseEditorComponent implements OnInit {
     return JSON.stringify({
       title: this.exerciseTitle(),
       type: this.exerciseType(),
+      allowPhotos: this.allowPhotos(),
       questions: this.questions().map(q => ({
         id: q.id,
         content: q.content,
@@ -160,6 +166,7 @@ export class ExerciseEditorComponent implements OnInit {
   readonly typeOptions = [
     { value: ExerciseType.TEXT_ANSWER, label: 'Text Answer' },
     { value: ExerciseType.MULTIPLE_CHOICE, label: 'Multiple Choice' },
+    { value: ExerciseType.OPEN_ANSWER, label: 'Open answer' },
   ];
 
   ExerciseType = ExerciseType;
@@ -224,6 +231,8 @@ export class ExerciseEditorComponent implements OnInit {
         next: ({ exercise, questions }) => {
           this.exerciseTitle.set(exercise.title);
           this.exerciseType.set(exercise.type);
+          this.loadedSettings = exercise.settings ?? {};
+          this.allowPhotos.set(this.loadedSettings['allowPhotos'] === true);
           this.lessonId.set(exercise.lessonId);
           const mapped = questions
             .sort((a, b) => a.orderIndex - b.orderIndex)
@@ -288,6 +297,8 @@ export class ExerciseEditorComponent implements OnInit {
   onTypeChange(newType: ExerciseType): void {
     const currentType = this.exerciseType();
     if (newType === currentType) return;
+    // A saved exercise never changes into or out of Open answer.
+    if (this.isEditMode() && (newType === ExerciseType.OPEN_ANSWER || currentType === ExerciseType.OPEN_ANSWER)) return;
 
     // If switching away from MC and there are questions with options, confirm
     const hasOptions = this.questions().some(
@@ -612,6 +623,14 @@ export class ExerciseEditorComponent implements OnInit {
       this.titleError.set(null);
     }
 
+    // Open answer: the title is the question.
+    if (this.isOpenAnswer()) {
+      this.questionsError.set(null);
+      this.questionErrors.set(new Map());
+      this.questionOptionErrors.set(new Map());
+      return valid;
+    }
+
     // At least 1 question
     if (this.questions().length === 0) {
       this.questionsError.set('At least one question is required');
@@ -677,6 +696,16 @@ export class ExerciseEditorComponent implements OnInit {
       return;
     }
 
+    if (type === ExerciseType.OPEN_ANSWER) {
+      this.exerciseService.create(lid, { title, type, settings: { allowPhotos: this.allowPhotos() } })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: () => this.onSaveSuccess(),
+          error: () => this.onSaveError(),
+        });
+      return;
+    }
+
     const questions = this.questions().map((q, i) => ({
       content: q.content,
       orderIndex: i,
@@ -694,11 +723,16 @@ export class ExerciseEditorComponent implements OnInit {
   private saveEdit(title: string, type: ExerciseType): void {
     const eid = this.exerciseId()!;
 
-    this.exerciseService.update(eid, { title, type })
+    const open = type === ExerciseType.OPEN_ANSWER;
+    const body = open
+      ? { title, type, settings: { ...this.loadedSettings, allowPhotos: this.allowPhotos() } }
+      : { title, type };
+
+    this.exerciseService.update(eid, body)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          const updateItems = this.buildUpdateItems();
+          const updateItems = open ? [] : this.buildUpdateItems();
           if (updateItems.length === 0) {
             this.onSaveSuccess();
             return;

@@ -191,14 +191,17 @@ Editing them changes nothing on screen.
   through `beforeunload`. The game questions page has none: nothing on it waits unsaved.
 - Switching an exercise from multiple choice to text wipes every option, after a
   confirmation.
+- An Open answer exercise has no question list in the editor: the server keeps its one question, and the editor
+  neither shows nor sends it. Create sends title, type and `settings: { allowPhotos }`, no questions; an edit sends the loaded settings with
+  `allowPhotos` replaced, and no question call. The type of a saved exercise cannot move into or out of Open answer.
 - The course edit form saves the title and description only.
 - Load failures are swallowed in lesson detail alone, which renders nothing. Course material,
   enrolment and the game questions page show an error with Retry.
 
 ## Verify
 
-Seven screens have specs: the quiz list, the quiz editor, the manage layout, game questions, the
-exercise editor, course material and enrolment. The quiz list's covers every call, each refusal, the title limit, Previous and Next, and the re-read after a delete. The quiz editor's
+Eight screens have specs: the quiz list, the quiz editor, the manage layout, game questions, the
+exercise editor, course material, enrolment and the lesson detail's delete dialog. The quiz list's covers every call, each refusal, the title limit, Previous and Next, and the re-read after a delete. The quiz editor's
 (with its parts, the queue, the checks and the paste reader) covers the 800 ms delay, the order of calls, a change during a
 save, a failed save and its Retry, an unfinished question never sent, leaving and closing the tab, reorder with an unsaved
 question and its rollback, the real drag and the arrow keys, Duplicate, adding and removing answer cards, Delete saved and never saved, a delete racing its add
@@ -212,10 +215,11 @@ top, every pasted line accounted for after an Add, a paste kept exactly when not
 asking on leaving and on closing the tab, Clear, the prompt copied and its example parsing clean, a failed add in the middle). The manage layout's covers the sidebar rows and the active one.
 The game questions spec covers the paste, its refusals and the four-option
 cap, the module picker, the drawer's Done, the delete, the 404 cases, the calls locked while one
-is out and the failed first load. The exercise editor's covers Fast Create (the paste, the
+is out and the failed first load. The exercise editor's covers the Open answer cases (create with the photo box ticked and unticked, the locked type box, the box counting as an unsaved edit for the leave question, an edit sending title and settings with no question call), Fast Create (the paste, the
 hint, the prompt copy, the placeholder, saving with no correct answer, the radio toggle) and the leave question (a link
 and the browser's Back waiting on it, Stay, Leave, Back after a Stay landing on the page before, leaving clean or after a save, a failed save still asking, Back and
 Cancel asking once, a second ask, the page closed while it asks). Course
 material's covers reorder (the request, a drop in place, the lock, the rollback, real pointer
 drags on the handle and the title, the arrow keys, an add during a save), the module and lesson
 delete dialogs and a failed first load. Enrolment's covers a failed first load and Retry, each tag's `status`, the Pending number and its hiding, Next and Previous with their cursors, the debounced search returning to page one, approve, reject and removal re-reading page and count, an emptied page stepping back, reject's Undo (one update, never approve; twice, after a tag change, after an approve, failing, after the screen closed), two clicks sending one request, a row free while another is sent, Approve on a rejected row, the server's sentence on a refused approve or reject, and a stale answer dropped. The manage layout's also covers the badge's number from the course read.
+The lesson detail's covers the delete dialog: the photos sentence shown with submissions or an unknown count and left out with none, and no question sentence for an Open answer exercise.

@@ -29,9 +29,9 @@ each game's in `../contracts/`.
   lists folders whose code changed without their doc.
 - Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the sign-in screen, the auth and
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
-  the profile screen, the 404 page, the toast, the dashboard's join-code box and course visibility choice, the course's Games page, the lesson screen's landing on Exercises, the lesson's exercise card buttons, the exercise attempt's save queue, the exercise editor's Fast Create sheet and leave question, the course material
+  the profile screen, the 404 page, the toast, the dashboard's join-code box and course visibility choice, the course's Games page, the lesson screen's landing on Exercises, the lesson's exercise card buttons, the exercise attempt's save queue and its photos, the lesson submissions tab, the lesson detail's delete dialog, the exercise editor's Fast Create sheet and leave question, the course material
   screen's reorder and delete dialogs and its failed first load, the enrolment screen's paging and
-  failed first load, the cursor pager, the enrollment service's paged read, the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
+  failed first load, the cursor pager, the enrollment service's paged read, the attachment service's calls, the photo name rule and the photo shrinking (with a real HEIC through `heic-to`), the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
   the game host's calls, Tangerine Fisher's service, host calls, home, lobby, round and ranking screens (Phaser on the Canvas renderer), the race track geometry, the race engine, the mode 7 view and the
   race scene (WebGL launcher only), the game's scene flow (Phaser on the Canvas renderer), every
   character and kart drawing, Tangerine Fisher's drawings and its contact sheet switch. The rest of

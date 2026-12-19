@@ -34,7 +34,8 @@ front page button that open it (a game itself lives under `app/games/`).
   out, and a queued Cancel does not navigate once the page is gone.
 - A save of the active exercise clears the dirty flag when it starts, a failed save sets it
   again, and a save of any other exercise leaves it. An exercise with no answer is never
-  saved.
+  saved, except by the one draft save a photo asks for when its exercise has no submission
+  yet.
 - A tab switch, Cancel, Submit and Retry decide after every earlier save has answered. The
   tab switch saves the exercise it leaves if the page was dirty at the switch or is dirty
   when its turn comes. Cancel, if a save is failing, saves every exercise one after another;
@@ -57,6 +58,25 @@ front page button that open it (a game itself lives under `app/games/`).
   `APPROVED` then is locked: its inputs are disabled, Fast Fill is hidden on its tab,
   `updateAnswer` and `confirmFastFill` change nothing, and `saveDraft` sends nothing for it.
   When every exercise is locked, both Submit buttons are gone and Cancel reads Back.
+- An `OPEN_ANSWER` exercise's text is the answer to its one built-in question and saves like
+  any text. Its photo uploads never enter `saveQueue`: they run beside it, at most two at a
+  time across the page, in the order picked. An upload starts only once the exercise has a
+  submission id; with none, one ordinary draft save goes through the queue first (sending no
+  answer if there is no text), shared by every photo waiting on that exercise, and its id
+  goes into `submissionIds` so Submit hands in a photo-only exercise. That draft save is
+  skipped if the page is gone when its turn comes, and its failure is shown on the photo
+  tiles, not in `failedSaves`, unless it carried text.
+- A photo's shrinking has 60 seconds, then reads as unreadable. A preparing or failed tile
+  has Remove; an uploading one does not.
+- The upload bar needs `HttpClient`'s default XHR backend: `withFetch()` in `app.config.ts`
+  would drop the upload progress events with no error.
+- An `OPEN_ANSWER` exercise counts as answered with text or at least one uploaded photo; a
+  photo preparing, uploading or failed does not count. The limit of 5 counts uploaded photos
+  and every tile, a failed one until it is removed.
+- Submit, at the click and again on the dialog's confirm, refuses with "Photos are still
+  uploading." while a photo is preparing or uploading, before anything is queued.
+- Leaving the page aborts every upload and drops its tiles and files; nothing of an upload
+  writes to the page after that. A tab switch cancels nothing.
 - The exercise card's button reads Start with no submission, Continue for `DRAFT`, Edit
   answers for `SUBMITTED`, View answers for `APPROVED` and Revise for `NEEDS_REVISION`.
 - A lesson with exercises and no summary opens on its Exercises tab: once per loaded lesson,
@@ -86,7 +106,12 @@ front page button that open it (a game itself lives under `app/games/`).
   column with a literal 312px (280 sidebar plus 32 padding).
 - A locked course blocks lesson clicks in the sidebar. Nothing in the client blocks a direct
   lesson URL; the server refuses the data.
-- Only MULTIPLE_CHOICE and TEXT_ANSWER exercises render an answer input.
+- On the submissions tab an `OPEN_ANSWER` card opens the drawer on its built-in question; it has no question list. The
+  first thumbnail that fails to load reads the lesson's submissions once more without the cache (`listByLesson` with no
+  `courseId`), once per lesson loaded; the cache keeps the old links.
+- Only MULTIPLE_CHOICE, TEXT_ANSWER and OPEN_ANSWER exercises render an answer input.
+- Photo thumbnails use the attachment's view link, which works for 6 hours; a page left open
+  longer shows broken thumbnails until it is reloaded.
 
 ## Verify
 
@@ -95,6 +120,11 @@ front page button that open it (a game itself lives under `app/games/`).
 navigates. `exercise-attempt/exercise-attempt.component.spec.ts`: the save queue (one
 save at a time, answers typed during a save, the dirty flag, Submit and Cancel waiting,
 failed saves, saves after the page is left), the failure record (Not saved and Retry, Submit refusing while a save fails, the Cancel dialog's text, the footer's Saving and Saved) and the lock (disabled inputs, no save, Submit
-leaving an approved exercise out, the handed-in line, no Submit when all are approved).
+leaving an approved exercise out, the handed-in line, no Submit when all are approved) and the
+Open answer tab (the one draft save before the first upload, uploads outside the queue and two
+at a time, the limit, refusals and Retry, Remove and the time limit on a preparing photo,
+Submit during an upload, leaving the page, the
+locked and photos-off tabs, the answered count).
+`lesson-submissions/lesson-submissions.component.spec.ts`: an Open answer card and its direct drawer (also opened again by one click after it was closed), the thumbnails (link, new tab, lazy, fixed size), the one re-read after a failed photo, never a second, and an answer for a lesson already left dropped.
 `lesson-exercises/lesson-exercises.component.spec.ts`: the card button's label for each state. No other screen here has a spec: the sidebar
 row, the front page button and the old `race` address's redirect are checked by using them.

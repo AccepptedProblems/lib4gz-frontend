@@ -97,6 +97,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "*.sample.heic",
+                "input": "src/app/shared/utils",
+                "output": "spec-samples"
               }
             ],
             "styles": [

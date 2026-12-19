@@ -70,7 +70,7 @@
           </button>
         }
       </div>
-      @if (canFastFill() && !activeLocked()) {
+      @if (canFastFill() && !activeLocked() && !activeIsOpenAnswer()) {
         <button class="fast-fill-btn" (click)="openFastFill()">
           ⚡ Fast Fill Answer
         </button>
@@ -87,53 +87,119 @@
           <p class="text-body-medium exercise-status" role="status">You already handed this in. Any change you make here replaces those answers.</p>
         }
 
-        @for (question of activeQuestions(); track question.id; let qi = $index) {
-          <div class="question-card" [class.question-card--last]="qi === activeQuestions().length - 1">
-            <div class="question-header">
-              <span class="text-label-medium question-number">Question {{ qi + 1 }} of {{ activeQuestions().length }}</span>
-              <span class="text-body-large question-content">{{ question.content }}</span>
-            </div>
+        @if (exercise.type === ExerciseType.OPEN_ANSWER) {
+          <!-- Open answer: the title is the question; one text box bound to its built-in question -->
+          @for (question of activeQuestions(); track question.id) {
+            <lib-textarea
+              [value]="getAnswer(question.id)"
+              (valueChange)="onTextChange(question.id, $event)"
+              placeholder="Type your answer here..."
+              ariaLabel="Your answer"
+              [minRows]="6"
+              [disabled]="activeLocked()"
+            />
+          }
 
-            <!-- Multiple Choice -->
-            @if (exercise.type === ExerciseType.MULTIPLE_CHOICE) {
-              <div class="mc-options" role="radiogroup" [attr.aria-label]="'Question ' + (qi + 1)">
-                @for (option of getOptions(question); track option) {
-                  <label
-                    class="mc-option"
-                    [class.mc-option--selected]="getAnswer(question.id) === option"
-                    [class.mc-option--locked]="activeLocked()"
-                  >
-                    <input
-                      type="radio"
-                      [name]="'question-' + question.id"
-                      [value]="option"
-                      [checked]="getAnswer(question.id) === option"
-                      (change)="onRadioSelect(question.id, option)"
-                      class="mc-radio"
-                      [disabled]="activeLocked()"
-                    />
-                    <span class="mc-option-text text-body-large">{{ option }}</span>
-                  </label>
+          @if (photoAreaShown()) {
+            <section class="photos" aria-label="Photos">
+              <ul class="photo-grid">
+                @for (photo of activePhotos(); track photo.id; let pi = $index) {
+                  <li class="photo-tile">
+                    <a class="photo-link" [href]="photo.url" target="_blank" rel="noopener">
+                      <img class="photo-img" [src]="photo.url" [alt]="'Photo ' + (pi + 1)" width="112" height="112" loading="lazy" />
+                    </a>
+                    @if (!activeLocked()) {
+                      <button type="button" class="photo-remove" [attr.aria-label]="'Remove photo ' + (pi + 1)" (click)="removePhoto(exercise.id, photo)">
+                        <span class="material-icons" aria-hidden="true">close</span>
+                      </button>
+                    }
+                  </li>
                 }
+                @for (tile of activeTiles(); track tile.key) {
+                  <li class="photo-tile photo-tile--pending" [class.photo-tile--failed]="tile.state === 'failed'">
+                    @switch (tile.state) {
+                      @case ('preparing') {
+                        <span class="text-label-medium photo-state">Preparing</span>
+                        <lib-button variant="secondary" size="sm" (buttonClick)="removeTile(tile.key)">Remove</lib-button>
+                      }
+                      @case ('uploading') {
+                        <span class="text-label-medium photo-state">{{ tile.progress }}%</span>
+                        <div class="photo-progress" role="progressbar" aria-label="Uploading photo" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="tile.progress">
+                          <div class="photo-progress__bar" [style.width.%]="tile.progress"></div>
+                        </div>
+                      }
+                      @case ('failed') {
+                        <span class="text-label-medium photo-state photo-state--failed">Not uploaded</span>
+                        <span class="text-body-medium photo-error">{{ tile.error }}</span>
+                        <div class="photo-actions">
+                          <lib-button variant="secondary" size="sm" (buttonClick)="retryPhoto(tile.key)">Retry</lib-button>
+                          <lib-button variant="secondary" size="sm" (buttonClick)="removeTile(tile.key)">Remove</lib-button>
+                        </div>
+                      }
+                    }
+                  </li>
+                }
+                @if (canAddPhotos()) {
+                  <li class="photo-tile">
+                    <button type="button" class="photo-add" (click)="photoInput.click()">
+                      <span class="material-icons" aria-hidden="true">add_a_photo</span>
+                      <span class="text-label-medium">Add photos</span>
+                    </button>
+                    <input #photoInput class="photo-input" type="file" accept="image/*,.heic,.heif" multiple (change)="onPhotosPicked($event)" />
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        } @else {
+          @for (question of activeQuestions(); track question.id; let qi = $index) {
+            <div class="question-card" [class.question-card--last]="qi === activeQuestions().length - 1">
+              <div class="question-header">
+                <span class="text-label-medium question-number">Question {{ qi + 1 }} of {{ activeQuestions().length }}</span>
+                <span class="text-body-large question-content">{{ question.content }}</span>
               </div>
-            }
 
-            <!-- Text Answer -->
-            @if (exercise.type === ExerciseType.TEXT_ANSWER) {
-              <lib-textarea
-                [value]="getAnswer(question.id)"
-                (valueChange)="onTextChange(question.id, $event)"
-                placeholder="Type your answer here..."
-                [ariaLabel]="'Answer for question ' + (qi + 1)"
-                [minRows]="4"
-                [disabled]="activeLocked()"
-              />
-            }
-          </div>
-        }
+              <!-- Multiple Choice -->
+              @if (exercise.type === ExerciseType.MULTIPLE_CHOICE) {
+                <div class="mc-options" role="radiogroup" [attr.aria-label]="'Question ' + (qi + 1)">
+                  @for (option of getOptions(question); track option) {
+                    <label
+                      class="mc-option"
+                      [class.mc-option--selected]="getAnswer(question.id) === option"
+                      [class.mc-option--locked]="activeLocked()"
+                    >
+                      <input
+                        type="radio"
+                        [name]="'question-' + question.id"
+                        [value]="option"
+                        [checked]="getAnswer(question.id) === option"
+                        (change)="onRadioSelect(question.id, option)"
+                        class="mc-radio"
+                        [disabled]="activeLocked()"
+                      />
+                      <span class="mc-option-text text-body-large">{{ option }}</span>
+                    </label>
+                  }
+                </div>
+              }
 
-        @if (activeQuestions().length === 0) {
-          <p class="text-body-medium text-secondary">No questions available for this exercise.</p>
+              <!-- Text Answer -->
+              @if (exercise.type === ExerciseType.TEXT_ANSWER) {
+                <lib-textarea
+                  [value]="getAnswer(question.id)"
+                  (valueChange)="onTextChange(question.id, $event)"
+                  placeholder="Type your answer here..."
+                  [ariaLabel]="'Answer for question ' + (qi + 1)"
+                  [minRows]="4"
+                  [disabled]="activeLocked()"
+                />
+              }
+            </div>
+          }
+
+          @if (activeQuestions().length === 0) {
+            <p class="text-body-medium text-secondary">No questions available for this exercise.</p>
+          }
         }
       </div>
     }

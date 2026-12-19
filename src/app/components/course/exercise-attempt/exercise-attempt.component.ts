@@ -1,13 +1,25 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { EMPTY, Observable, concat, defer, forkJoin, Subject, of } from 'rxjs';
-import { catchError, concatMap, debounceTime, finalize, tap } from 'rxjs/operators';
+import { AsyncSubject, EMPTY, Observable, Subscription, concat, defer, forkJoin, from, Subject, of } from 'rxjs';
+import { catchError, concatMap, debounceTime, finalize, switchMap, tap, timeout } from 'rxjs/operators';
+import { HttpEventType } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AuthService, CourseService, ExerciseService, LessonService, ProgressService, SubmissionService } from '../../../services';
+import {
+  AttachmentService,
+  AuthService,
+  CourseService,
+  ExerciseService,
+  LessonService,
+  ProgressService,
+  SubmissionService,
+} from '../../../services';
 import { ToastService } from '../../../shared/components/toast/toast.component';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { splitAnswers } from '../../../shared/utils/fast-create';
+import { ATTACHMENT_LIMITS, ATTACHMENT_MESSAGES, isAllowedPhotoName } from '../../../shared/utils/attachment-limits';
+import { ShrinkImageError, shrinkImage } from '../../../shared/utils/shrink-image';
 import {
+  AttachmentResponse,
   ExerciseResponse,
   QuestionResponse,
   AnswerRequest,
@@ -26,6 +38,26 @@ import {
 } from '../../../shared/components';
 
 type ScreenState = 'loading' | 'loaded' | 'error' | 'no-exercises';
+
+/** Uploads at once, across every exercise of the page. */
+const UPLOADS_AT_ONCE = 2;
+/** Longest a photo may take to shrink or convert. A HEIC worker that dies can leave it unsettled. */
+const PREPARE_LIMIT_MS = 60_000;
+const PHOTOS_STILL_UPLOADING = 'Photos are still uploading.';
+
+/**
+ * A photo picked and not yet uploaded. `preparing` covers waiting for a slot, shrinking and
+ * waiting for the draft save that makes the submission; `failed` stays until Retry or Remove.
+ */
+export interface PhotoTile {
+  key: number;
+  exerciseId: string;
+  state: 'preparing' | 'uploading' | 'failed';
+  /** Upload progress, 0 to 100. */
+  progress: number;
+  /** The server's sentence, or ours, for a failed upload. */
+  error: string | null;
+}
 
 @Component({
   selector: 'app-exercise-attempt',
@@ -50,7 +82,10 @@ export class ExerciseAttemptComponent implements OnInit {
   private readonly submissionService = inject(SubmissionService);
   private readonly progressService = inject(ProgressService);
   private readonly authService = inject(AuthService);
+  private readonly attachmentService = inject(AttachmentService);
   private readonly toast = inject(ToastService);
+  /** Turns a picked file into the JPEG that is sent. A field so specs can stand in for the browser's decoder. */
+  private shrink: (file: File) => Promise<Blob> = shrinkImage;
 
   // Expose enum
   readonly ExerciseType = ExerciseType;
@@ -106,6 +141,22 @@ export class ExerciseAttemptComponent implements OnInit {
   private saveQueue = new Subject<Observable<unknown>>();
   private destroyed = false;
 
+  // Photos. Uploads never enter `saveQueue`: they run beside it, at most two at a time, in the
+  // order picked, and are cancelled when the page is left.
+  /** Uploaded photos of each exercise. */
+  photosMap = signal<Map<string, AttachmentResponse[]>>(new Map());
+  /** Photos picked and not uploaded yet, of every exercise, in the order picked. */
+  photoTiles = signal<PhotoTile[]>([]);
+  private nextTileKey = 0;
+  /** What a tile still needs: the picked file until it is shrunk, then the JPEG until it is uploaded or removed. */
+  private tileFiles = new Map<number, { name: string; file: File | null; jpeg: Blob | null }>();
+  /** Tiles waiting for an upload slot, in the order picked. */
+  private waitingTiles: number[] = [];
+  /** The running tiles' work; unsubscribing aborts the request. */
+  private runningTiles = new Map<number, Subscription>();
+  /** The draft save asked for so photos have a submission to join, one per exercise. */
+  private submissionsBeingMade = new Map<string, AsyncSubject<string>>();
+
   // Computed
   activeExercise = computed(() => this.exercises()[this.activeExerciseIndex()] ?? null);
 
@@ -130,7 +181,27 @@ export class ExerciseAttemptComponent implements OnInit {
         if (answer && answer.trim().length > 0) count++;
       });
     });
-    return count;
+    return count + this.exercises().filter(ex => this.answeredByPhotoOnly(ex)).length;
+  });
+
+  activeIsOpenAnswer = computed(() => this.activeExercise()?.type === ExerciseType.OPEN_ANSWER);
+
+  activePhotos = computed(() => this.photosMap().get(this.activeExercise()?.id ?? '') ?? []);
+
+  activeTiles = computed(() => {
+    const id = this.activeExercise()?.id;
+    return this.photoTiles().filter(t => t.exerciseId === id);
+  });
+
+  /** The photo area shows when the teacher allows photos or the work already holds some. */
+  photoAreaShown = computed(() =>
+    this.activeIsOpenAnswer() && (this.photosAllowed(this.activeExercise()) || this.activePhotos().length > 0)
+  );
+
+  /** "Add photos" shows while photos are allowed, the work is not locked and the limit is not reached. */
+  canAddPhotos = computed(() => {
+    const exercise = this.activeExercise();
+    return !!exercise && this.photosAllowed(exercise) && !this.activeLocked() && this.photoCount(exercise.id) < ATTACHMENT_LIMITS.maxPhotos;
   });
 
   /** The active exercise was approved when the page loaded: read-only, never sent again. */
@@ -161,7 +232,7 @@ export class ExerciseAttemptComponent implements OnInit {
     this.exercises().forEach((exercise, i) => {
       const questions = this.questionsMap().get(exercise.id) ?? [];
       const answers = this.answersMap().get(exercise.id);
-      const answeredForExercise = questions.filter(q => {
+      const answeredForExercise = this.answeredByPhotoOnly(exercise) ? questions.length : questions.filter(q => {
         const answer = answers?.get(q.id);
         return answer && answer.trim().length > 0;
       }).length;
@@ -220,7 +291,16 @@ export class ExerciseAttemptComponent implements OnInit {
     });
 
     // Every save runs here, one at a time, in the order it was asked for.
-    this.destroyRef.onDestroy(() => (this.destroyed = true));
+    // Leaving the page cancels every upload: unsubscribing aborts its request, and nothing of
+    // it writes to the page afterwards. Text saves are not touched (see `saveQueue`).
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.waitingTiles = [];
+      const running = [...this.runningTiles.values()];
+      this.runningTiles.clear();
+      running.forEach(s => s.unsubscribe());
+      this.tileFiles.clear();
+    });
     this.saveQueue.pipe(
       concatMap(job => job.pipe(catchError(() => EMPTY))),
     ).subscribe();
@@ -372,6 +452,12 @@ export class ExerciseAttemptComponent implements OnInit {
   }
 
   handleSubmit(): void {
+    // Photos are checked at the click, before anything is queued: a photo still on its way
+    // would be left out of what is handed in.
+    if (this.photosUploading()) {
+      this.toast.warning(PHOTOS_STILL_UPLOADING);
+      return;
+    }
     // Decided after every earlier save has answered: dirty or a failing save saves all drafts
     // first. The dialog opens only when no save is failing after that; else nothing is submitted.
     this.saveQueue.next(defer(() => {
@@ -390,6 +476,12 @@ export class ExerciseAttemptComponent implements OnInit {
   }
 
   confirmSubmit(): void {
+    // Photos picked while the dialog waited for the saves.
+    if (this.photosUploading()) {
+      this.showSubmitDialog.set(false);
+      this.toast.warning(PHOTOS_STILL_UPLOADING);
+      return;
+    }
     this.isSubmitting.set(true);
     const submissionIdMap = this.submissionIds();
     const submitCalls: Record<string, ReturnType<SubmissionService['submit']>> = {};
@@ -501,6 +593,7 @@ export class ExerciseAttemptComponent implements OnInit {
     const aMap = new Map<string, Map<string, string>>();
     const sIds = new Map<string, string>();
     const statuses = new Map<string, SubmissionStatus>();
+    const photos = new Map<string, AttachmentResponse[]>();
 
     exercises.forEach(ex => {
       const questions = (ex.questions ?? []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
@@ -510,6 +603,7 @@ export class ExerciseAttemptComponent implements OnInit {
       if (sub) {
         sIds.set(ex.id, sub.id);
         statuses.set(ex.id, sub.status);
+        if (sub.attachments?.length) photos.set(ex.id, [...sub.attachments]);
         if (sub.answers) {
           const answerMap = new Map<string, string>();
           sub.answers.forEach(a => {
@@ -526,6 +620,7 @@ export class ExerciseAttemptComponent implements OnInit {
     this.answersMap.set(aMap);
     this.submissionIds.set(sIds);
     this.loadedStatuses.set(statuses);
+    this.photosMap.set(photos);
   }
 
   /** Approved when the page loaded. A locked exercise's answers are never changed or sent. */
@@ -543,20 +638,28 @@ export class ExerciseAttemptComponent implements OnInit {
    * `failedSaves`; a successful one takes it out. Nothing is saved again by itself after a failure.
    * Completes and never errors. An exercise with no answer at all is not saved, so no empty submission is created.
    * A locked exercise is never saved: a save would write over the approved answers.
+   *
+   * `made`, given only by `submissionFor`, asks for the save even with no answer (it then sends
+   * none, and the server creates the empty draft photos join) and hears the submission id or
+   * the error. A failed save with no answer is not recorded in `failedSaves`: the footer's
+   * Retry could never clear it; the photo tiles show that failure instead.
    */
-  private saveDraft(exerciseId: string): Observable<unknown> {
+  private saveDraft(exerciseId: string, made?: AsyncSubject<string>): Observable<unknown> {
     return defer(() => {
-      if (this.isLocked(exerciseId)) return EMPTY;
+      if (this.isLocked(exerciseId)) {
+        made?.complete();
+        return EMPTY;
+      }
       const exerciseAnswers = this.answersMap().get(exerciseId);
-      if (!exerciseAnswers?.size) return EMPTY;
+      const hasAnswers = !!exerciseAnswers?.size;
+      if (!hasAnswers && !made) return EMPTY;
       const questions = this.questionsMap().get(exerciseId) ?? [];
 
-      const answers: AnswerRequest[] = questions.map(q => ({
-        questionId: q.id,
-        answer: exerciseAnswers?.get(q.id) ?? null,
-      }));
+      const answers: AnswerRequest[] = hasAnswers
+        ? questions.map(q => ({ questionId: q.id, answer: exerciseAnswers?.get(q.id) ?? null }))
+        : [];
 
-      if (exerciseId === this.activeExercise()?.id) {
+      if (hasAnswers && exerciseId === this.activeExercise()?.id) {
         this.isDirty.set(false);
       }
 
@@ -567,15 +670,235 @@ export class ExerciseAttemptComponent implements OnInit {
           ids.set(exerciseId, result.id);
           this.submissionIds.set(ids);
           this.recordSave(exerciseId, true);
+          made?.next(result.id);
+          made?.complete();
         }),
-        catchError(() => {
-          this.isDirty.set(true);
-          this.recordSave(exerciseId, false);
+        catchError(err => {
+          if (hasAnswers) {
+            this.isDirty.set(true);
+            this.recordSave(exerciseId, false);
+          }
+          made?.error(err);
           return EMPTY;
         }),
         finalize(() => this.savesInFlight.update(n => n - 1)),
       );
     });
+  }
+
+  // ── Photos ──────────────────────────────────────────────────────
+
+  /** Reads the file box, then clears it so the same file can be picked again. */
+  onPhotosPicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    this.addPhotos(files);
+  }
+
+  /**
+   * Adds picked photos to the active exercise. A name the rule refuses adds no tile. When
+   * more are picked than fit under the limit, the first ones in the order picked are added
+   * and the rest are dropped with the limit's message.
+   */
+  addPhotos(files: File[]): void {
+    const exercise = this.activeExercise();
+    if (!exercise || !this.photosAllowed(exercise) || this.isLocked(exercise.id)) return;
+
+    const named = files.filter(f => isAllowedPhotoName(f.name));
+    if (named.length < files.length) this.toast.error(ATTACHMENT_MESSAGES.name);
+
+    const room = ATTACHMENT_LIMITS.maxPhotos - this.photoCount(exercise.id);
+    if (named.length > room) this.toast.error(ATTACHMENT_MESSAGES.tooMany);
+    const taken = named.slice(0, Math.max(0, room));
+    if (taken.length === 0) return;
+
+    const tiles = taken.map(file => {
+      const key = this.nextTileKey++;
+      this.tileFiles.set(key, { name: file.name, file, jpeg: null });
+      this.waitingTiles.push(key);
+      return { key, exerciseId: exercise.id, state: 'preparing', progress: 0, error: null } satisfies PhotoTile;
+    });
+    this.photoTiles.update(all => [...all, ...tiles]);
+    this.startWaitingTiles();
+  }
+
+  /** Sends a failed photo again. A photo already shrunk is not shrunk again. */
+  retryPhoto(key: number): void {
+    const tile = this.photoTiles().find(t => t.key === key);
+    if (!tile || tile.state !== 'failed') return;
+    this.updateTile(key, { state: 'preparing', progress: 0, error: null });
+    this.waitingTiles.push(key);
+    this.startWaitingTiles();
+  }
+
+  /** Drops a photo that is preparing or was not uploaded. A late result of its shrinking is ignored. */
+  removeTile(key: number): void {
+    this.runningTiles.get(key)?.unsubscribe();
+    this.forgetTile(key);
+  }
+
+  /** Deletes an uploaded photo for good. It leaves at once and comes back if the server refuses. */
+  removePhoto(exerciseId: string, photo: AttachmentResponse): void {
+    if (this.isLocked(exerciseId)) return;
+    const before = this.photosMap().get(exerciseId) ?? [];
+    this.setPhotos(exerciseId, before.filter(p => p.id !== photo.id));
+    this.attachmentService.remove(photo.id).subscribe({
+      error: err => {
+        if (this.destroyed) return;
+        const now = this.photosMap().get(exerciseId) ?? [];
+        if (!now.some(p => p.id === photo.id)) {
+          this.setPhotos(exerciseId, [...now, photo].sort((a, b) => a.createdAt - b.createdAt));
+        }
+        this.toast.error(apiErrorMessage(err, 'The photo could not be removed. Try again.'));
+      },
+    });
+  }
+
+  /** A photo is preparing or uploading. A failed one does not count. */
+  private photosUploading(): boolean {
+    return this.photoTiles().some(t => t.state !== 'failed');
+  }
+
+  private photosAllowed(exercise: ExerciseResponse | null): boolean {
+    return exercise?.settings?.['allowPhotos'] === true;
+  }
+
+  /** What counts against the limit: uploaded photos and every tile, a failed one until it is removed. */
+  private photoCount(exerciseId: string): number {
+    return (this.photosMap().get(exerciseId)?.length ?? 0)
+      + this.photoTiles().filter(t => t.exerciseId === exerciseId).length;
+  }
+
+  /** An Open answer exercise with no text and at least one uploaded photo is answered. */
+  private answeredByPhotoOnly(exercise: ExerciseResponse): boolean {
+    if (exercise.type !== ExerciseType.OPEN_ANSWER) return false;
+    if (!(this.photosMap().get(exercise.id)?.length) || !this.questionsMap().get(exercise.id)?.length) return false;
+    const answers = this.answersMap().get(exercise.id);
+    return ![...(answers?.values() ?? [])].some(a => a && a.trim().length > 0);
+  }
+
+  /** Starts waiting tiles, in the order picked, while a slot is free. */
+  private startWaitingTiles(): void {
+    while (!this.destroyed && this.runningTiles.size < UPLOADS_AT_ONCE && this.waitingTiles.length > 0) {
+      const key = this.waitingTiles.shift()!;
+      const tile = this.photoTiles().find(t => t.key === key);
+      if (!tile) continue;
+      let done = false;
+      const subscription = this.sendTile(tile).pipe(
+        finalize(() => {
+          done = true;
+          this.runningTiles.delete(key);
+          this.startWaitingTiles();
+        }),
+      ).subscribe();
+      // A tile that settled at once has already left the map; keep only one still running.
+      if (!done) this.runningTiles.set(key, subscription);
+    }
+  }
+
+  /** One tile: shrink (once), then the submission, then the upload. Completes and never errors. */
+  private sendTile(tile: PhotoTile): Observable<unknown> {
+    const key = tile.key;
+    const exerciseId = tile.exerciseId;
+    return defer(() => {
+      const held = this.tileFiles.get(key);
+      if (!held) return EMPTY;
+      const jpeg$ = held.jpeg ? of(held.jpeg) : from(this.shrink(held.file!)).pipe(
+        timeout(PREPARE_LIMIT_MS),
+        tap(jpeg => this.tileFiles.set(key, { name: held.name, file: null, jpeg })),
+      );
+      return jpeg$.pipe(
+        catchError(err => {
+          // Refused by the name rule or by shrinking, or anything else that broke or outlasted
+          // it (a canvas out of memory, a dead HEIC worker): a toast and no tile.
+          this.toast.error(err instanceof ShrinkImageError ? err.message : ATTACHMENT_MESSAGES.unreadable);
+          this.forgetTile(key);
+          return EMPTY;
+        }),
+        switchMap(jpeg => this.submissionFor(exerciseId).pipe(
+          switchMap(() => this.attachmentService.upload(exerciseId, jpeg, held.name)),
+          tap(event => {
+            if (event.type === HttpEventType.UploadProgress) {
+              const progress = event.total ? Math.round((100 * event.loaded) / event.total) : 0;
+              this.updateTile(key, { state: 'uploading', progress });
+            } else if (event.type === HttpEventType.Sent) {
+              this.updateTile(key, { state: 'uploading', progress: 0 });
+            } else if (event.type === HttpEventType.Response && event.body) {
+              this.photoUploaded(key, exerciseId, event.body.submissionId, event.body.attachment);
+            }
+          }),
+          catchError(err => {
+            this.updateTile(key, {
+              state: 'failed',
+              progress: 0,
+              error: apiErrorMessage(err, 'Check your connection and try again.'),
+            });
+            return EMPTY;
+          }),
+        )),
+      );
+    });
+  }
+
+  /**
+   * The id of the submission the exercise's photos join. With none yet, one ordinary draft
+   * save goes through `saveQueue`, shared by every photo waiting on that exercise. It runs
+   * after every earlier save, so a text save already queued or in flight that made the
+   * submission is used and no second one is created. Skipped once the page is left.
+   */
+  private submissionFor(exerciseId: string): Observable<string> {
+    const known = this.submissionIds().get(exerciseId);
+    if (known) return of(known);
+    let made = this.submissionsBeingMade.get(exerciseId);
+    if (!made) {
+      const subject = new AsyncSubject<string>();
+      made = subject;
+      this.submissionsBeingMade.set(exerciseId, subject);
+      // Forgotten before any tile hears the answer, so a later tile after a failure asks again.
+      const forget = () => this.submissionsBeingMade.delete(exerciseId);
+      subject.subscribe({ error: forget, complete: forget });
+      this.saveQueue.next(defer(() => {
+        const id = this.submissionIds().get(exerciseId);
+        if (id) {
+          subject.next(id);
+          subject.complete();
+          return EMPTY;
+        }
+        if (this.destroyed) {
+          subject.complete();
+          return EMPTY;
+        }
+        return this.saveDraft(exerciseId, subject);
+      }));
+    }
+    return made;
+  }
+
+  private photoUploaded(key: number, exerciseId: string, submissionId: string, attachment: AttachmentResponse): void {
+    if (this.submissionIds().get(exerciseId) !== submissionId) {
+      const ids = new Map(this.submissionIds());
+      ids.set(exerciseId, submissionId);
+      this.submissionIds.set(ids);
+    }
+    this.setPhotos(exerciseId, [...(this.photosMap().get(exerciseId) ?? []), attachment]);
+    this.forgetTile(key);
+  }
+
+  private forgetTile(key: number): void {
+    this.tileFiles.delete(key);
+    this.waitingTiles = this.waitingTiles.filter(k => k !== key);
+    this.photoTiles.update(all => all.filter(t => t.key !== key));
+  }
+
+  private updateTile(key: number, change: Partial<PhotoTile>): void {
+    this.photoTiles.update(all => all.map(t => (t.key === key ? { ...t, ...change } : t)));
+  }
+
+  private setPhotos(exerciseId: string, photos: AttachmentResponse[]): void {
+    const next = new Map(this.photosMap());
+    next.set(exerciseId, photos);
+    this.photosMap.set(next);
   }
 
   private recordSave(exerciseId: string, ok: boolean): void {

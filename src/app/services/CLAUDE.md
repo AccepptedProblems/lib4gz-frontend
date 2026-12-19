@@ -92,4 +92,5 @@ Specs: `auth.service.spec.ts`, `course-cache.service.spec.ts`,
 `registration-flow.service.spec.ts`, `race.service.spec.ts` (the race calls' method, path and
 body, the bank's calls (the page and counts reads, add, change one, delete one), the draw call and the wallet's
 owned items and draws left), `fisher.service.spec.ts` (every Tangerine Fisher call's method, path and
-body), `enrollment.service.spec.ts` (the paged read only). The other services have none.
+body), `enrollment.service.spec.ts` (the paged read only), `attachment.service.spec.ts` (the upload's
+multipart part, name and path, its progress, and the remove call). The other services have none.

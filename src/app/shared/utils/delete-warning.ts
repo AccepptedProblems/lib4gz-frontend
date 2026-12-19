@@ -32,4 +32,12 @@ export function submissionsWarning(count: SubmissionCount, place: string): strin
   return `${countOf(count, 'student submission')} in this ${place}, including drafts, will disappear too.`;
 }
 
+/** "Any": the dialog knows how many submissions there are, not whether one holds a photo. */
+export const PHOTOS_WARNING = 'Any photos students uploaded will be deleted for good.';
+
+/** The photos sentence for a dialog that shows `submissionsWarning`: empty while the count loads and when it is 0. */
+export function photosWarning(count: SubmissionCount): string {
+  return count === 0 || count === 'loading' ? '' : PHOTOS_WARNING;
+}
+
 export const NO_UNDO_WARNING = 'The app cannot undo this.';
