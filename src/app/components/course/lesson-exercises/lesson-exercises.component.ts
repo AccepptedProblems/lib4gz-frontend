@@ -125,7 +125,7 @@ export class LessonExercisesComponent {
 
   /**
    * Single round-trip via `GET /v1/lessons/{id}/exercises`. Each row already carries
-   * `mySubmissionStatus` — no per-row fan-out.
+   * `mySubmissionStatus` — no per-row fan-out. Network-only for a student.
    */
   private loadFor(lesson: LessonResponse): void {
     this.exercises.set([]);
@@ -136,7 +136,12 @@ export class LessonExercisesComponent {
     }
 
     this.loading.set(true);
-    this.exerciseService.listByLesson(lesson.id, { courseId: this.parent.courseId() }).subscribe({
+    // Each row carries the reader's own mySubmissionStatus, but the list is cached under
+    // EXERCISE, which a draft save or a submit never moves (a draft moves no token, a
+    // submit only SUBMISSION). A teacher still reads through the cache, so a teacher's
+    // own status on this list can be stale.
+    const courseId = this.parent.isTeacher() ? this.parent.courseId() : undefined;
+    this.exerciseService.listByLesson(lesson.id, { courseId }).subscribe({
       next: exs => {
         this.exercises.set(exs);
         this.loading.set(false);

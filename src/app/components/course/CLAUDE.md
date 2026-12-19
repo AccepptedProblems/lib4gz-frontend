@@ -88,6 +88,10 @@ front page button that open it (a game itself lives under `app/games/`).
   the screen is gone or while another navigation is running.
 - A lesson tab skips its request when the lesson payload says there is nothing to load
   (`hasSummary` false, `exerciseCount` 0).
+- The Exercises tab reads its list through the cache only for the course's teacher. A student's
+  read always goes to the network: each row carries the reader's own `mySubmissionStatus`, and the
+  list is cached under EXERCISE, which a save or submit never moves (a draft save moves no token,
+  a submit only SUBMISSION). A teacher's own status on that list can be stale.
 - The Games page (`games`) and every game (`games/<slug>`) are children of the layout beside
   `course-home`, so a game injects the layout for the course id and the modules. The
   layout's `gamesActive` marks the sidebar row on both; its `inGame` is true only inside a
@@ -129,5 +133,5 @@ at a time, the limit, refusals and Retry, Remove and the time limit on a prepari
 Submit during an upload, leaving the page, the
 locked and photos-off tabs, the answered count).
 `lesson-submissions/lesson-submissions.component.spec.ts`: an Open answer card and its direct drawer (also opened again by one click after it was closed), the thumbnails (link, new tab, lazy, fixed size), the one re-read after a failed photo, never a second, and an answer for a lesson already left dropped.
-`lesson-exercises/lesson-exercises.component.spec.ts`: the card button's label for each state. No other screen here has a spec: the sidebar
+`lesson-exercises/lesson-exercises.component.spec.ts`: the card button's label for each state, and against the real cache a student's list read again from the server after a submit, a first save and a failed submit, and a teacher's served from the cache. No other screen here has a spec: the sidebar
 row, the front page button and the old `race` address's redirect are checked by using them.
