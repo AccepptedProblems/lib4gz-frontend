@@ -98,6 +98,9 @@
               </button>
             </div>
           }
+          <lib-button class="invite-link" variant="secondary" size="sm" [isLoading]="copyingLink()" (buttonClick)="copyInviteLink()">
+            <span class="material-icons btn-icon">link</span> Copy invite link
+          </lib-button>
           <div class="sidebar__actions">
             <lib-button variant="secondary" size="sm" (buttonClick)="startEditCourse()">
               <span class="material-icons btn-icon">edit</span> Edit

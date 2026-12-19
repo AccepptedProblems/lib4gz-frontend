@@ -17,6 +17,7 @@ export class AppComponent {
   private readonly router = inject(Router);
   private readonly hiddenRoutes = ['/login', '/register', '/register/complete'];
   private readonly hiddenRoutePatterns = [
+    /^\/invite\//,
     /^\/course\/[^/]+\/manage\/exercise\//,
     /^\/course\/[^/]+\/manage\/fisher-quizzes\/[^/?#]+/,
     /^\/course\/[^/]+\/lesson\/[^/]+\/attempt/,

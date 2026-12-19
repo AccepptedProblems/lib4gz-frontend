@@ -130,7 +130,7 @@
                       Reject
                     </lib-button>
                   } @else {
-                    @if (enrollment.status === EnrollmentStatus.REJECTED) {
+                    @if (enrollment.status === EnrollmentStatus.REJECTED || enrollment.status === EnrollmentStatus.INACTIVE) {
                       <lib-button
                         variant="primary"
                         size="sm"
@@ -149,14 +149,16 @@
                     >
                       <span class="material-icons">swap_horiz</span>
                     </button>
-                    <button
-                      class="icon-btn icon-btn--danger"
-                      (click)="confirmRemove(enrollment.id, enrollment.user.name)"
-                      [attr.aria-label]="'Remove ' + enrollment.user.name"
-                      title="Remove"
-                    >
-                      <span class="material-icons">person_remove</span>
-                    </button>
+                    @if (enrollment.status !== EnrollmentStatus.INACTIVE) {
+                      <button
+                        class="icon-btn icon-btn--danger"
+                        (click)="confirmRemove(enrollment.id, enrollment.user.name)"
+                        [attr.aria-label]="'Remove ' + enrollment.user.name"
+                        title="Remove"
+                      >
+                        <span class="material-icons">person_remove</span>
+                      </button>
+                    }
                   }
                 </div>
               </td>
@@ -221,6 +223,6 @@
   (cancel)="cancelDelete()"
 >
   <p>Are you sure you want to remove <strong>{{ deleteEnrollmentName() }}</strong>?</p>
-  <p class="text-body-small warning-text">This will remove the student from the course.</p>
+  <p class="text-body-small warning-text">They lose access to the course and stay in the list as Inactive. They cannot come back by link or join code until you approve them.</p>
 </lib-dialog>
 }

@@ -333,7 +333,7 @@ export class EnrollmentManagementComponent implements OnInit {
         this.deleteDialogOpen.set(false);
         this.deleting.set(false);
         this.refresh(true);
-        this.toast.success('Enrollment removed');
+        this.toast.success('Member removed');
       },
       error: () => {
         this.deleting.set(false);

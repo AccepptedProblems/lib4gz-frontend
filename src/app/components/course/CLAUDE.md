@@ -17,6 +17,9 @@ front page button that open it (a game itself lives under `app/games/`).
   `queryParamsHandling="preserve"`.
 - `?exercise=<n>` is an index into the lesson's exercises sorted by `orderIndex`. The
   exercise list and the attempt screen must sort the same way.
+- A person with a non-ACTIVE enrollment (PENDING, REJECTED, INACTIVE) is locked out of course home and of the sidebar's lessons and Games link: the layout's
+  `isTeacher` is true only for an ACTIVE teacher row, and course home shows "Access Restricted" with the status word
+  ("Enroll Now" only when there is no enrollment at all).
 - "Teacher" means two things. In these screens it is the enrollment role in this course.
   Fast Fill uses the platform role of the signed-in user.
 - Progress counts only lessons with `exerciseCount > 0`, the same denominator as the

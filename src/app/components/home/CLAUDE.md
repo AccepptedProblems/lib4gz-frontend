@@ -14,6 +14,7 @@ a course, and the resume card.
   sent only on Enter when no joined course matches exactly. A 404 shows "No course has this
   code. Check the digits and try again."; any other failure shows "Could not look up the
   course. Check your connection and try again."
+- A lookup that finds a course where the caller's enrollment is REJECTED or INACTIVE opens the course (it shows "Access Restricted"), never the Apply sheet.
 - After applying to a course there is deliberately no navigation into it: the request may
   be pending.
 - The resume card takes the newer of the server's last-visited data and this device's

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
@@ -80,6 +80,35 @@ describe('UserDashboardComponent', () => {
       fixture.detectChanges();
 
       expect(errorText()).toBe('Could not look up the course. Check your connection and try again.');
+    }));
+  });
+
+  describe('a code that finds a course the caller may not enter', () => {
+    for (const status of ['REJECTED', 'INACTIVE']) {
+      it(`opens the course, not the Apply sheet, for a ${status} person`, fakeAsync(() => {
+        const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+        courseService.getByCode.and.returnValue(of({
+          id: 'crs_1', code: '123456', title: 'T', myEnrollment: { id: 'enr_1', role: 'LEARNER', status },
+        } as any));
+
+        pasteAndEnter('123456');
+        tick(300);
+        fixture.detectChanges();
+
+        expect(navigate).toHaveBeenCalledOnceWith(['/course', 'crs_1']);
+        expect(fixture.componentInstance.showCoursePreview()).toBeFalse();
+      }));
+    }
+
+    it('still opens the Apply sheet for a person with no enrollment', fakeAsync(() => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      courseService.getByCode.and.returnValue(of({ id: 'crs_1', code: '123456', title: 'T' } as any));
+
+      pasteAndEnter('123456');
+      tick(300);
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.showCoursePreview()).toBeTrue();
     }));
   });
 

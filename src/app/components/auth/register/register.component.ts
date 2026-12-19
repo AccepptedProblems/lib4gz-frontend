@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ButtonComponent, InputComponent, ToastService } from '../../../shared/components';
 import { AuthService } from '../../../services/auth.service';
 import { RegistrationFlowService } from '../../../services/registration-flow.service';
+import { afterSignInCommands } from '../../../services/pending-invite';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { AuthBrandComponent } from '../auth-brand/auth-brand.component';
 import { GoogleSignInComponent } from '../google-sign-in/google-sign-in.component';
@@ -129,7 +130,7 @@ export class RegisterComponent {
       next: response => {
         if (response.login) {
           this.flow.reset();
-          this.router.navigate(['/']);
+          this.router.navigate(afterSignInCommands());
         } else if (response.registration) {
           this.flow.setRegistration(response.registration);
           this.router.navigate(['/register/complete']);

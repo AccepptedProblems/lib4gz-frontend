@@ -1,9 +1,10 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { ActivatedRoute, Router, RouterOutlet, NavigationEnd } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { CourseService } from '../../../services';
+import { CourseService, InviteService } from '../../../services';
 import { CourseResponse } from '../../../shared/models';
 import {
   ButtonComponent,
@@ -42,6 +43,7 @@ export class ManageLayoutComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly courseService = inject(CourseService);
+  private readonly inviteService = inject(InviteService);
   private readonly toast = inject(ToastService);
 
   courseId = signal('');
@@ -52,6 +54,7 @@ export class ManageLayoutComponent implements OnInit {
   course = signal<CourseResponse | null>(null);
 
   sidebarOpen = signal(false);
+  copyingLink = signal(false);
 
   // Active view determined by URL
   activeView = signal<ActiveView>('material');
@@ -159,6 +162,38 @@ export class ManageLayoutComponent implements OnInit {
       () => this.toast.success('Join code copied'),
       () => this.toast.error('Could not copy. Your browser blocked clipboard access.'),
     );
+  }
+
+  /**
+   * Safari refuses a clipboard write that starts after a network wait, so where ClipboardItem
+   * exists the write starts inside the click with a promise of the text.
+   */
+  copyInviteLink(): void {
+    if (this.copyingLink()) return;
+    this.copyingLink.set(true);
+    let apiError: unknown = null;
+    const link = firstValueFrom(this.inviteService.copyLink(this.courseId()))
+      .then(r => `${location.origin}/invite/${r.token}`)
+      .catch(e => { apiError = e; throw e; });
+    const clipboard = navigator.clipboard;
+    const viaText = () => link.then(t => clipboard?.writeText(t) ?? Promise.reject());
+    let write: Promise<unknown>;
+    try {
+      write = typeof ClipboardItem !== 'undefined' && clipboard?.write
+        ? clipboard.write([new ClipboardItem({
+            'text/plain': link.then(t => new Blob([t], { type: 'text/plain' })),
+          })])
+        : viaText();
+    } catch {
+      write = viaText();
+    }
+    write.then(
+      () => this.toast.success('Invite link copied'),
+      () => this.toast.error(apiError
+        ? apiErrorMessage(apiError, 'Could not create the invite link. Please try again.')
+        : 'Could not copy. Your browser blocked clipboard access.'),
+    ).finally(() => this.copyingLink.set(false));
+    link.catch(() => undefined);
   }
 
   navigateBackToCourse(): void {

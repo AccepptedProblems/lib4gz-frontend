@@ -13,3 +13,4 @@ export * from './progress.service';
 export * from './course-cache.service';
 export * from './race.service';
 export * from './fisher.service';
+export * from './invite.service';
