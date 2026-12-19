@@ -84,6 +84,8 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
 - `AuthService` injects `CourseCacheService`, never the reverse. `MeService` must not inject
   `AuthService`. Either would be an import cycle.
 - Tokens are compared by equality only, never against the clock.
+- A negative server token means the caller may not read that type: `cachedGet` neither serves
+  nor writes an entry, it only runs `fetch$`.
 
 ## Gotchas
 

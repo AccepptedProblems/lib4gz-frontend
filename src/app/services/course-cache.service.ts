@@ -24,6 +24,8 @@ import { CacheResourceType, LastUpdatesResponse } from '../shared/models';
  *   direction is one unnecessary refetch later — never serving stale data.
  * - The cache can never break the app: any freshness/IndexedDB failure degrades
  *   to a plain network fetch, and writes are fire-and-forget.
+ * - A negative server token means "not cacheable for you": the entry is neither
+ *   served nor written, only `fetch$` runs.
  */
 
 const DB_NAME = 'lib4gz-cache';
@@ -90,6 +92,10 @@ export class CourseCacheService {
       // serverToken null marks "freshness unknown" so we don't store a bogus token.
       catchError(() => of({ entry: undefined as CacheEntry | undefined, serverToken: null as number | null })),
       switchMap(({ entry, serverToken }) => {
+        // Negative token: the caller may not read this type. Neither serve nor store.
+        if (serverToken !== null && serverToken < 0) {
+          return opts.fetch$;
+        }
         if (entry && serverToken !== null && entry.token === serverToken) {
           return of(entry.data as T);
         }

@@ -133,6 +133,54 @@ describe('CourseCacheService', () => {
     await eventually(async () => (await storeEntries()).tokenOf('lesson:les_1') === 9);
   });
 
+  it('negative token: fetches instead of serving the stored entry, and stores nothing under it', async () => {
+    let calls = 0;
+    const fetch$ = defer(() => of({ id: 'les_1', version: ++calls }));
+
+    const first = cachedGet(fetch$);
+    httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+    expect(await first).toEqual({ id: 'les_1', version: 1 });
+    await eventually(async () => (await storeEntries()).count === 1);
+
+    service.bustFreshness();
+    const second = cachedGet(fetch$);
+    httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: -1 }));
+    expect(await second).toEqual({ id: 'les_1', version: 2 });
+    expect(calls).toBe(2);
+
+    // Give any (wrong) write a chance to land: the stored entry keeps its real token.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect((await storeEntries()).tokenOf('lesson:les_1')).toBe(5);
+
+    service.bustFreshness();
+    const third = cachedGet(fetch$);
+    httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: -1 }));
+    expect(await third).toEqual({ id: 'les_1', version: 3 });
+    expect(calls).toBe(3);
+  });
+
+  it('negative token, then the real token again: the old entry is served without a fetch', async () => {
+    let calls = 0;
+    const fetch$ = defer(() => of({ id: 'les_1', version: ++calls }));
+
+    const first = cachedGet(fetch$);
+    httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+    await first;
+    await eventually(async () => (await storeEntries()).count === 1);
+
+    service.bustFreshness();
+    const second = cachedGet(fetch$);
+    httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: -1 }));
+    await second;
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    service.bustFreshness();
+    const third = cachedGet(fetch$);
+    httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+    expect(await third).toEqual({ id: 'les_1', version: 1 });
+    expect(calls).toBe(2);
+  });
+
   it('freshness memo: two cachedGets within the TTL issue a single last-updates request', async () => {
     const { fetch$, calls } = trackedFetch({ id: 'les_1' });
 
