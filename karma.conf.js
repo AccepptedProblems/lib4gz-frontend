@@ -2,6 +2,8 @@
 // https://karma-runner.github.io/1.0/config/configuration-file.html
 
 module.exports = function (config) {
+  // Headless, the on-page report outgrows the test page: a canvas added under it lands out of view, and a scroll one spec leaves stays for the next.
+  const headless = config.browsers.length > 0 && config.browsers.every(b => b.startsWith('ChromeHeadless'));
   config.set({
     basePath: '',
     frameworks: ['jasmine', '@angular-devkit/build-angular'],
@@ -31,7 +33,7 @@ module.exports = function (config) {
         { type: 'text-summary' }
       ]
     },
-    reporters: ['progress', 'kjhtml'],
+    reporters: headless ? ['progress'] : ['progress', 'kjhtml'],
     browsers: ['Chrome'],
     // ChromeHeadless has no WebGL; this one draws it in software so the mode 7 spec runs.
     customLaunchers: {
