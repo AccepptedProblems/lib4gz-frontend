@@ -22,7 +22,7 @@
 .sidebar__heading { padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md) }
 .sidebar__course-name { margin: 0 0 var(--spacing-sm) }
 .sidebar__description { margin: 0 0 var(--spacing-sm); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
-.sidebar__instructor { display: block; margin-bottom: var(--spacing-sm); color: var(--primary-color) }
+.sidebar__instructor { display: block; margin-bottom: var(--spacing-sm); color: var(--primary-color-700) }
 .sidebar__divider { border: none; border-top: 1px solid var(--neutral-color-2); margin: 0 }
 .sidebar__material { padding: var(--spacing-md) 0 }
 .sidebar__material-label { display: block; padding: 0 var(--spacing-md) var(--spacing-sm); font-weight: var(--font-weight-medium) }
@@ -33,10 +33,10 @@
 
 .module-group { border-bottom: 1px solid var(--neutral-color-2) }
 .module-header { display: flex; align-items: center; gap: var(--spacing-xs); width: 100%; padding: var(--spacing-sm) var(--spacing-md); background: none; border: none; cursor: pointer; text-align: left; transition: background var(--duration-normal); color: var(--text-primary-color) }
-.module-header:hover { background: var(--surface-hover, var(--neutral-color-1)) }
+.module-header:hover { background: var(--surface-hover) }
 .module-title { flex: 1; min-width: 0 }
 .module-count { color: var(--text-secondary-color); white-space: nowrap }
-.module-count--done { color: var(--success-color); font-weight: var(--font-weight-medium) }
+.module-count--done { color: var(--success-text-color); font-weight: var(--font-weight-medium) }
 .module-chevron { font-size: 20px; color: var(--neutral-color-6); transition: transform var(--duration-slow) var(--easing-ease) }
 .module-chevron.rotated { transform: rotate(90deg) }
 
@@ -47,15 +47,15 @@
 .module-lessons-wrap--expanded .module-lessons { padding-bottom: var(--spacing-sm) }
 
 .lesson-item { display: flex; align-items: flex-start; gap: var(--spacing-sm); width: 100%; padding: var(--spacing-sm) var(--spacing-md); background: none; border: none; border-left: 3px solid transparent; border-radius: var(--radius-sm); cursor: pointer; text-align: left; transition: all var(--duration-normal); color: var(--text-primary-color) }
-.lesson-item:hover:not(:disabled) { background: var(--surface-hover, var(--neutral-color-1)) }
-.lesson-item--active { background: var(--primary-color-50); border-left-color: var(--primary-color-600) }
-.lesson-item--active .lesson-title { color: var(--primary-color-600); font-weight: var(--font-weight-medium) }
+.lesson-item:hover:not(:disabled) { background: var(--surface-hover) }
+.lesson-item--active { background: var(--primary-color-100); border-left-color: var(--primary-color-600) }
+.lesson-item--active .lesson-title { color: var(--primary-color-700); font-weight: var(--font-weight-medium) }
 .lesson-item--locked { cursor: not-allowed; opacity: .6 }
 .games-link { margin: 0 var(--spacing-sm) var(--spacing-md) }
-.games-link__icon { color: var(--primary-color-600) }
+.lesson-check.games-link__icon { color: var(--primary-color-700) }
 
 .lesson-check { font-size: 18px; color: var(--neutral-color-4); flex-shrink: 0; margin-top: 1px }
-.lesson-check--done { color: var(--success-color); animation: check-pop var(--duration-normal) var(--easing-spring) }
+.lesson-check--done { color: var(--success-text-color); animation: check-pop var(--duration-normal) var(--easing-spring) }
 .lesson-check--half { color: var(--warning-color); animation: check-pop var(--duration-normal) var(--easing-spring) }
 // Unmarked lessons render no icon; the spacer keeps every title on the same left edge.
 .lesson-check--spacer { width: 18px; height: 18px }
@@ -70,7 +70,7 @@
 .lesson-meta__icon { font-size: 13px; color: var(--neutral-color-5) }
 
 .sidebar-toggle { display: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: none; border: none; border-radius: var(--radius-md); cursor: pointer; color: var(--text-primary-color); transition: background var(--duration-normal) }
-.sidebar-toggle:hover { background: var(--surface-hover, var(--neutral-color-1)) }
+.sidebar-toggle:hover { background: var(--surface-hover) }
 .sidebar-toggle .material-icons { font-size: 24px; color: var(--text-secondary-color) }
 .sidebar-backdrop { display: none }
 
@@ -89,7 +89,7 @@
   animation: celebration-fade 2.6s var(--easing-ease) forwards;
 }
 .celebration-check {
-  font-size: 120px; color: var(--success-color);
+  font-size: 120px; color: var(--success-text-color);
   filter: drop-shadow(var(--shadow-lg));
   animation: celebration-pop var(--duration-slower) var(--easing-spring);
 }

@@ -46,7 +46,8 @@
 
 // Module Accordion
 .module-section {
-  border: 1px solid var(--neutral-color-2, #f2f2f2);
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-md);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -126,7 +127,7 @@
   transition: background 200ms;
 
   &:hover {
-    background: var(--surface-hover, #f8f8f8);
+    background: var(--surface-hover);
   }
 }
 

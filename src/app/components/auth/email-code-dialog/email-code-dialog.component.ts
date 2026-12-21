@@ -65,7 +65,7 @@ import { DialogComponent, OtpInputComponent } from '../../../shared/components';
       border: none;
       padding: 0;
       cursor: pointer;
-      color: var(--primary-color);
+      color: var(--primary-color-700);
       font-weight: 500;
 
       &:hover:not(:disabled) { text-decoration: underline; }

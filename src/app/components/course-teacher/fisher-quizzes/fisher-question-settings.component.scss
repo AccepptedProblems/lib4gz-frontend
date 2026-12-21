@@ -20,7 +20,7 @@
 }
 .kind--on {
   background: var(--primary-color-50); box-shadow: inset 0 0 0 2px var(--primary-color-600); font-weight: var(--font-weight-medium);
-  .material-icons { color: var(--primary-color-600) }
+  .material-icons { color: var(--primary-color-700) }
 }
 
 .picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--spacing-xs) }

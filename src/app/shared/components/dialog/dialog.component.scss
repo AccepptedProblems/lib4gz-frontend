@@ -12,7 +12,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: var(--z-index-modal, 600);
-  background: var(--surface-page, #fff);
+  background: var(--neutral-color-0);
   border-radius: var(--radius-md, 8px);
   box-shadow: var(--shadow-lg);
   width: min(90vw, 440px);

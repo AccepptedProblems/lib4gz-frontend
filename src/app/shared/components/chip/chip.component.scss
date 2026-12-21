@@ -20,7 +20,7 @@
 
   &:hover:not(.selected) {
     border-color: var(--neutral-color-4, #c0c0c0);
-    background: var(--neutral-color-1, #fafafa);
+    background: var(--surface-hover);
   }
 
   &.selected {
@@ -36,13 +36,13 @@
 
   &.selected.variant-success {
     background: var(--surface-success-subtle, #e8f5e9);
-    color: var(--success-color-8, #2e7d32);
+    color: var(--success-text-color);
     border-color: transparent;
   }
 
   &.selected.variant-warning {
     background: var(--surface-warning-subtle, #fff8e1);
-    color: var(--warning-color-8, #e86722);
+    color: var(--warning-text-color);
     border-color: transparent;
   }
 

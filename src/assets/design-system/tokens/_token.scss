@@ -1,6 +1,10 @@
 @mixin default-configuration {
   --primary-color: var(--primary-color-600);
 
+  //Surface
+  --surface-page: var(--neutral-color-1);
+  --surface-hover: var(--neutral-color-3);
+
   //Border
   --border-color: var(--neutral-color-4);
   --border-color-hover: var(--neutral-color-9);
@@ -90,6 +94,20 @@
   --nav-bar-button-bg-color: var(--neutral-color-0);
   --nav-bar-button-bg-color-hover: var(--neutral-color-1);
   --nav-bar-button-text-color: var(--primary-color);
+  --nav-bar-brand-color: var(--text-color-on-primary-bg);
+  --nav-bar-hover-bg-color: transparent;
+  --nav-bar-border-color: transparent;
+}
+@mixin navigation-bar-theme-by-page-color {
+  --nav-bar-border-color: var(--neutral-color-4);
+  --nav-bar-bg-color: var(--surface-page);
+  --nav-bar-text-color: var(--text-secondary-color);
+  --nav-bar-text-color-active: var(--primary-color-700);
+  --nav-bar-brand-color: var(--primary-color-700);
+  --nav-bar-hover-bg-color: var(--surface-hover);
+  --nav-bar-button-bg-color: var(--primary-color-100);
+  --nav-bar-button-bg-color-hover: var(--primary-color-200);
+  --nav-bar-button-text-color: var(--primary-color-800);
 }
 @mixin navigation-bar-theme-by-light-primary-color-reverse {
   --nav-bar-bg-color: var(--primary-color);

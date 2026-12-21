@@ -62,7 +62,7 @@
   justify-content: flex-start; gap: var(--spacing-sm); min-height: 40px; padding: 0 var(--spacing-sm); border-radius: var(--radius-sm);
   background: none; color: var(--text-primary-color); white-space: nowrap;
   &:hover:not(:disabled) { transform: none; background: var(--primary-color-50) }
-  .material-icons { font-size: 20px; color: var(--primary-color-600) }
+  .material-icons { font-size: 20px; color: var(--primary-color-700) }
 }
 
 @media (max-width: bp.$tablet-portrait-breakpoint) {

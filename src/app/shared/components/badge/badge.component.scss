@@ -15,12 +15,12 @@
 
   &.success {
     background-color: var(--surface-success-subtle, #e8f5e9);
-    color: var(--success-color-8, #2e7d32);
+    color: var(--success-text-color);
   }
 
   &.warning {
     background-color: var(--surface-warning-subtle, #fff8e1);
-    color: var(--warning-color-8, #e86722);
+    color: var(--warning-text-color);
   }
 
   &.error {

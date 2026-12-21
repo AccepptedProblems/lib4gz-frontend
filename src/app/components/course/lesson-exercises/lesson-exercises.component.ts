@@ -12,10 +12,10 @@ import {
 import {
   ButtonComponent,
   CardComponent,
-  ChipComponent,
+  BadgeComponent,
   SkeletonComponent,
 } from '../../../shared/components';
-import { ChipVariant } from '../../../shared/components/chip/chip.component';
+import { BadgeVariant } from '../../../shared/components/badge/badge.component';
 import { CourseLessonComponent } from '../course-lesson/course-lesson.component';
 
 /**
@@ -26,7 +26,7 @@ import { CourseLessonComponent } from '../course-lesson/course-lesson.component'
  */
 @Component({
   selector: 'app-lesson-exercises',
-  imports: [ButtonComponent, CardComponent, ChipComponent, SkeletonComponent],
+  imports: [ButtonComponent, CardComponent, BadgeComponent, SkeletonComponent],
   templateUrl: './lesson-exercises.component.html',
   styleUrl: './lesson-exercises.component.scss',
 })
@@ -112,11 +112,11 @@ export class LessonExercisesComponent {
     }
   }
 
-  getSubmissionChipVariant(status: SubmissionStatus | null | undefined): ChipVariant {
+  getSubmissionBadgeVariant(status: SubmissionStatus | null | undefined): BadgeVariant {
     if (!status) return 'neutral';
     switch (status) {
       case SubmissionStatus.DRAFT: return 'neutral';
-      case SubmissionStatus.SUBMITTED: return 'default';
+      case SubmissionStatus.SUBMITTED: return 'primary';
       case SubmissionStatus.APPROVED: return 'success';
       case SubmissionStatus.NEEDS_REVISION: return 'warning';
       default: return 'neutral';

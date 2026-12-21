@@ -25,12 +25,9 @@
             [class.exercise-card__chevron--expanded]="expandedExerciseId() === exercise.id"
           >chevron_right</span>
           <span class="text-title-medium exercise-card__title">{{ exercise.title }}</span>
-          <lib-chip
-            [label]="submissionsCount(exercise.id) + ' ' + (submissionsCount(exercise.id) === 1 ? 'Submission' : 'Submissions')"
-            [value]="'count'"
-            variant="neutral"
-            [selected]="true"
-          />
+          <lib-badge variant="neutral">
+            {{ submissionsCount(exercise.id) }} {{ submissionsCount(exercise.id) === 1 ? 'Submission' : 'Submissions' }}
+          </lib-badge>
         </div>
         <p class="text-body-medium text-secondary exercise-card__meta">
           @if (isOpenAnswer(exercise.type)) {
@@ -82,12 +79,9 @@
         <div class="submission-message">
           <div class="submission-message__header">
             <span class="text-title-small">{{ sub.user.name }}</span>
-            <lib-chip
-              [label]="getSubmissionStatusLabel(sub)"
-              [value]="sub.status"
-              [variant]="getSubmissionChipVariant(sub)"
-              [selected]="true"
-            />
+            <lib-badge [variant]="getSubmissionBadgeVariant(sub)">
+              {{ getSubmissionStatusLabel(sub) }}
+            </lib-badge>
           </div>
           <div class="submission-message__answer">
             @if (getAnswerForQuestion(sub); as answer) {

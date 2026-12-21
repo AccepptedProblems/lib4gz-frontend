@@ -102,7 +102,7 @@
   background: none; border: none; border-radius: var(--radius-sm);
   color: var(--text-secondary-color); cursor: pointer;
   .material-icons { font-size: 18px }
-  &:hover { background: var(--neutral-color-1); color: var(--text-primary-color); transform: none }
+  &:hover { background: var(--surface-hover); color: var(--text-primary-color); transform: none }
 }
 
 .invite-link {
@@ -147,17 +147,17 @@
 }
 
 .nav-item:hover {
-  background: var(--surface-hover, #f8f8f8);
+  background: var(--surface-hover);
 }
 
 .nav-item--active {
-  background: var(--primary-color-50, #f1f8f6);
-  color: var(--primary-color-600, #00897b);
+  background: var(--primary-color-100);
+  color: var(--primary-color-700);
   border-left-color: var(--primary-color-600, #00897b);
 }
 
 .nav-item--active .nav-item__icon {
-  color: var(--primary-color-600, #00897b);
+  color: var(--primary-color-700);
 }
 
 .nav-item__icon {
@@ -199,7 +199,7 @@
   transition: background 200ms;
 }
 
-.sidebar-toggle:hover { background: var(--surface-hover, #f5f5f5) }
+.sidebar-toggle:hover { background: var(--surface-hover) }
 .sidebar-toggle .material-icons { font-size: 24px; color: var(--text-secondary-color, #646464) }
 
 .sidebar-backdrop { display: none }

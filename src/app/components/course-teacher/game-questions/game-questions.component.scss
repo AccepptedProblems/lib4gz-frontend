@@ -30,10 +30,10 @@
   color: inherit; text-align: left; font: inherit;
   &, &:hover:not(:disabled), &:disabled { transform: none }
   &:disabled { background: none; opacity: 1; color: inherit }
-  &:hover:not(:disabled) { background: var(--neutral-color-1) }
+  &:hover:not(:disabled) { background: var(--surface-hover) }
 }
 .question-list__content { white-space: pre-line; color: var(--text-primary-color) }
-.question-list__answer { color: var(--primary-color-600) }
+.question-list__answer { color: var(--primary-color-700) }
 
 .drawer { display: flex; flex-direction: column; gap: var(--spacing-sm) }
 .drawer__text { display: block; margin-top: var(--spacing-xs) }
@@ -45,9 +45,9 @@
 .options__input { flex: 1; min-width: 0 }
 .options__add {
   align-self: flex-start; min-height: 0; background: none; border: none; padding: 0;
-  color: var(--primary-color-600); cursor: pointer;
+  color: var(--primary-color-700); cursor: pointer;
   &, &:hover:not(:disabled), &:disabled { transform: none }
-  &:disabled { background: none; opacity: 1; color: var(--primary-color-600) }
+  &:disabled { background: none; opacity: 1; color: var(--primary-color-700) }
 }
 
 .icon-btn {
@@ -57,10 +57,10 @@
   color: var(--text-secondary-color); cursor: pointer;
   transition: all var(--duration-normal) var(--easing-ease);
   .material-icons { font-size: 18px }
-  &:hover { background: var(--neutral-color-1); color: var(--text-primary-color); transform: none }
+  &:hover { background: var(--surface-hover); color: var(--text-primary-color); transform: none }
 }
 .icon-btn--small { width: 28px; height: 28px; min-height: 28px; .material-icons { font-size: 16px } }
 .icon-btn--danger { margin-top: var(--spacing-xs) }
-.icon-btn--danger:hover { color: var(--error-color); background: var(--neutral-color-1) }
+.icon-btn--danger:hover { color: var(--error-color); background: var(--surface-hover) }
 
 :host ::ng-deep .warning-icon { color: var(--warning-color) }

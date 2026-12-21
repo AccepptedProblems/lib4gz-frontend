@@ -8,6 +8,10 @@ html, body {
   padding: 0;
 }
 
+body {
+  background: var(--surface-page);
+}
+
 /* Thin, quiet scrollbars for every scroll container (page, sidebar, tab panels,
    dropdowns, textareas). Standard properties cover Chromium/Firefox/Safari 18.2+;
    the -webkit rules are the fallback for older Safari. */

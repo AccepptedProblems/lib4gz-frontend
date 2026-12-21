@@ -12,6 +12,9 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 - `lib-button`: its colours and sizes come from the global
   `src/assets/design-system/components/_button.scss`, not from `button.component.scss`. It
   emits `(buttonClick)`, and `type` defaults to `button`, so a form needs `type="submit"`.
+  Five variants: `primary`, `secondary`, `destructive`, `tertiary` (quiet text button),
+  `warning` (orange outline, for a cautious action).
+- A status is a `lib-badge`, a filter is a `lib-chip`.
 - Toasts: `<lib-toast />` is mounted once in `src/app/app.component.html`. A screen injects
   `ToastService` and never renders the component.
   An error toast starts no timer and stays until dismissed; the other variants vanish after 4
@@ -29,12 +32,14 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 
 - `LinkifyPipe` returns `bypassSecurityTrustHtml` over its raw input. Anything bound through
   it renders as HTML, unsanitized.
-- Badge, chip, toast and dialog name status tokens that do not exist, so the literal
-  fallback after the comma is what renders. A theme change does not recolour them.
+- Toast and dialog name status tokens that do not exist (`--success-color-8` and the like),
+  so the literal fallback after the comma is what renders. Badge and chip use the real
+  `--success-text-color` and `--warning-text-color`; their error text is still a fallback.
+  A theme change does not recolour the fallbacks.
 - `lib-spinner` wraps Angular Material's spinner and no Material theme is loaded. Only
   `color="inherit"` sets a stroke colour.
 - There is no `lib-pagination` and no `lib-dropdown-menu`.
 
 ## Verify
 
-Only `otp-input` and `toast` have specs.
+Only `button`, `otp-input` and `toast` have specs.

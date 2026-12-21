@@ -21,12 +21,9 @@
         <div class="exercise-card__header">
           <span class="text-title-medium exercise-card__title">{{ exercise.title }}</span>
           @if (exercise.mySubmissionStatus; as status) {
-            <lib-chip
-              [label]="getSubmissionStatusLabel(status)"
-              [value]="status"
-              [variant]="getSubmissionChipVariant(status)"
-              [selected]="true"
-            />
+            <lib-badge [variant]="getSubmissionBadgeVariant(status)">
+              {{ getSubmissionStatusLabel(status) }}
+            </lib-badge>
           }
         </div>
         <div class="exercise-card__footer">

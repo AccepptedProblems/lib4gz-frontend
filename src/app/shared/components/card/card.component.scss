@@ -9,8 +9,8 @@
 }
 
 :host(.card--elevated) {
-  border: 1px solid var(--neutral-color-2);
-  box-shadow: var(--shadow-sm);
+  border: none;
+  box-shadow: var(--shadow-md);
 }
 
 :host(.card--outlined) {

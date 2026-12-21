@@ -13,7 +13,7 @@
       width: 100%;
       box-sizing: border-box;
       border: 1px solid var(--input-border-color);
-      background: transparent;
+      background: var(--neutral-color-0);
       outline: none;
       transition:
         border-color var(--duration-normal) var(--easing-ease-in-out),
@@ -35,7 +35,7 @@
     label {
       position: absolute;
       left: 10px;
-      color: var(--neutral-color-5);
+      color: var(--neutral-color-7);
       pointer-events: none;
       transition:
         top var(--duration-normal) var(--easing-ease-in-out),
@@ -101,7 +101,7 @@
       border-color: var(--primary-color);
     }
     label {
-      color: var(--primary-color);
+      color: var(--primary-color-700);
     }
   }
 

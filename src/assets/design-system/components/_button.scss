@@ -56,6 +56,29 @@ button {
     }
   }
 
+  &.tertiary {
+    background: none;
+    border: none;
+    color: var(--primary-color-700);
+    --spinner-color: var(--primary-color-700);
+
+    &:hover:not(:disabled) {
+      background-color: var(--primary-color-100);
+      transform: none;
+    }
+  }
+
+  &.warning {
+    background-color: var(--neutral-color-0);
+    border: 1px solid var(--warning-text-color);
+    color: var(--warning-text-color);
+    --spinner-color: var(--warning-text-color);
+
+    &:hover:not(:disabled) {
+      background-color: #fbe9e7;
+    }
+  }
+
   &:disabled {
     background-color: var(--button-disabled-bg-color);
     color: var(--button-disabled-text-color);

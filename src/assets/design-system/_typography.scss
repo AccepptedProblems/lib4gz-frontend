@@ -90,6 +90,7 @@
   --font-weight-light: 300;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
   /* Display Typography */
@@ -125,19 +126,19 @@
   --headline-small-tracking: 0px;
 
   /* Title Typography */
-  --title-large-size: 22px;
+  --title-large-size: 23px;
   --title-large-height: 28px;
-  --title-large-weight: var(--font-weight-medium);
+  --title-large-weight: var(--font-weight-semibold);
   --title-large-tracking: 0px;
 
   --title-medium-size: var(--font-size-s);
   --title-medium-height: 24px;
-  --title-medium-weight: var(--font-weight-medium);
+  --title-medium-weight: var(--font-weight-semibold);
   --title-medium-tracking: 0.15px;
 
   --title-small-size: var(--font-size-xs);
   --title-small-height: 20px;
-  --title-small-weight: var(--font-weight-medium);
+  --title-small-weight: var(--font-weight-semibold);
   --title-small-tracking: 0.1px;
 
   /* Body Typography */
@@ -146,13 +147,13 @@
   --body-large-weight: var(--font-weight-regular);
   --body-large-tracking: 0.5px;
 
-  --body-medium-size: var(--font-size-xs);
+  --body-medium-size: var(--font-size-s);
   --body-medium-height: 20px;
   --body-medium-weight: var(--font-weight-regular);
   --body-medium-tracking: 0.25px;
 
-  --body-small-size: var(--font-size-xxs);
-  --body-small-height: 16px;
+  --body-small-size: var(--font-size-xs);
+  --body-small-height: 18px;
   --body-small-weight: var(--font-weight-bold);
   --body-small-tracking: 0.4px;
 

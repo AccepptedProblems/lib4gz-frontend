@@ -2,7 +2,7 @@ import { Component, input, output, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { SpinnerComponent } from '../spinner/spinner.component';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'destructive' | 'tertiary' | 'warning';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 export type ButtonType = 'button' | 'submit' | 'reset';
 

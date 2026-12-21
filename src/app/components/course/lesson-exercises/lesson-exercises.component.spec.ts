@@ -187,7 +187,7 @@ describe('LessonExercisesComponent list freshness (real cache)', () => {
     throw new Error('request never sent');
   }
 
-  /** Waits until the list has rendered its one card, then reads its button and chip. */
+  /** Waits until the list has rendered its one card, then reads its button and badge. */
   async function card(fixture: ComponentFixture<LessonExercisesComponent>): Promise<[string, string]> {
     const el = fixture.nativeElement as HTMLElement;
     for (let i = 0; i < 300 && !el.querySelector('lib-card'); i++) {
@@ -196,7 +196,7 @@ describe('LessonExercisesComponent list freshness (real cache)', () => {
     }
     return [
       el.querySelector('lib-card lib-button')?.textContent?.trim() ?? '',
-      el.querySelector('lib-card lib-chip')?.textContent?.trim() ?? '',
+      el.querySelector('lib-card lib-badge')?.textContent?.trim() ?? '',
     ];
   }
 

@@ -8,6 +8,7 @@
   padding: 0 var(--spacing-xl);
   background-color: var(--nav-bar-bg-color);
   color: var(--nav-bar-text-color);
+  box-shadow: inset 0 -1px 0 var(--nav-bar-border-color);
   z-index: var(--z-index-sticky);
 
   @media (max-width: bp.$mobile-large-breakpoint) {
@@ -16,7 +17,7 @@
 }
 
 .navbar-brand {
-  color: var(--nav-bar-text-color);
+  color: var(--nav-bar-brand-color);
   text-decoration: none;
   font-weight: var(--font-weight-bold);
   cursor: pointer;
@@ -40,6 +41,10 @@
   min-width: 44px;
   min-height: 44px;
   border-radius: var(--radius-md);
+
+  &:hover {
+    background-color: var(--nav-bar-hover-bg-color);
+  }
 
   .material-symbols-outlined {
     font-size: 24px;
@@ -116,7 +121,7 @@
   transition: background-color var(--duration-normal) var(--easing-ease);
 
   &:hover {
-    background-color: var(--neutral-color-1);
+    background-color: var(--surface-hover);
   }
 
   .material-symbols-outlined {

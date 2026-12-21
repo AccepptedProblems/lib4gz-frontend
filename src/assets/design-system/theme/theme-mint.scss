@@ -29,15 +29,19 @@
   --neutral-color-8: #484848;
   --neutral-color-9: #333333;
 
-  // Semantic Colors (WCAG AA compliant on white backgrounds)
+  // Semantic Colors. Only --error-color passes 4.5:1 as text on white; the other two
+  // are for fills, borders and icons. Use the -text tokens for status text.
   --warning-color: #e65100;
   --success-color: #388e3c;
   --error-color: #d32f2f;
+  --success-text-color: #2e7d32;
+  --warning-text-color: #bf360c;
 
   // Apply token configurations
   @include token.default-configuration;
   @include token.interaction-tokens;
-  @include token.navigation-bar-theme-by-primary-color-reverse;
+  // The teal bar is navigation-bar-theme-by-primary-color-reverse.
+  @include token.navigation-bar-theme-by-page-color;
   @include token.footer-theme-by-primary-color;
 
   // Text colors
