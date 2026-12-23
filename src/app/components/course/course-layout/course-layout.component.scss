@@ -79,8 +79,10 @@
 // Loading skeleton — mirrors the loaded layout so nothing shifts on arrival
 .course-layout--skeleton .sidebar__heading { display: flex; flex-direction: column; gap: var(--spacing-sm) }
 .sidebar__material--skeleton { display: flex; flex-direction: column; gap: var(--spacing-md); padding: var(--spacing-md) }
-.content-area--skeleton { display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--spacing-lg) var(--spacing-xl) }
+.content-area--skeleton .skeleton-blocks { display: flex; flex-direction: column; gap: var(--spacing-sm) }
 .content-area--skeleton lib-skeleton:first-child { margin-bottom: var(--spacing-sm) }
+// a game's route has no column: keep the blocks off the edges
+.content-area--skeleton lib-page-column[data-page-width='none'] .skeleton-blocks { padding: var(--spacing-lg) var(--page-gutter) }
 
 // Course-completion celebration
 .celebration-overlay {

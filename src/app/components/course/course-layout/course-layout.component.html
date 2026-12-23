@@ -16,11 +16,15 @@
       </div>
     </aside>
     <main class="content-area content-area--skeleton">
-      <lib-skeleton width="40%" height="28px" />
-      <lib-skeleton width="100%" height="16px" />
-      <lib-skeleton width="95%" height="16px" />
-      <lib-skeleton width="90%" height="16px" />
-      <lib-skeleton width="100%" height="240px" variant="rect" />
+      <lib-page-column>
+        <div class="skeleton-blocks">
+          <lib-skeleton width="40%" height="28px" />
+          <lib-skeleton width="100%" height="16px" />
+          <lib-skeleton width="95%" height="16px" />
+          <lib-skeleton width="90%" height="16px" />
+          <lib-skeleton width="100%" height="240px" variant="rect" />
+        </div>
+      </lib-page-column>
     </main>
   </div>
 }
@@ -219,7 +223,9 @@
 
     <!-- Content Area (child routes) -->
     <main class="content-area">
-      <router-outlet />
+      <lib-page-column>
+        <router-outlet />
+      </lib-page-column>
     </main>
   </div>
 

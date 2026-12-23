@@ -2,9 +2,12 @@
 // Saves pictures of Tangerine Fisher's quiz editor: nine moments at three sizes.
 //
 //   npm run build
-//   node scripts/fisher-editor.mjs <output folder> [moment ...] [--census]
+//   node scripts/fisher-editor.mjs <output folder> [moment ...] [--census] [--layout]
 //
 // --census also writes <picture name>.json beside each picture: the styles of its text and typing boxes (scripts/type-census.mjs).
+// --layout also writes <picture name>.layout.json: the question column's width (scripts/layout-census.mjs). It fails when
+// the column is wider than the reading width, or narrower than both that and its cell. Its gaps are not checked: the
+// canvas shares its row with the settings.
 //
 // Moments: choice (a quiz of 12, a choice question chosen), fill (a fill question chosen), not-saved (one question
 // emptied, so it is unfinished and its faults show), menu (the Add menu open), fast (Fast Create's sheet after an Add
@@ -27,6 +30,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TYPE_CENSUS } from './type-census.mjs';
+import { LAYOUT_CENSUS, checkLayout } from './layout-census.mjs';
 
 const MOMENTS = ['choice', 'fill', 'not-saved', 'menu', 'fast', 'empty', 'empty-fast', 'title-failed', 'notice'];
 const REFUSED_TITLE = 'Rivers and seas';
@@ -36,9 +40,10 @@ const SIZES = [
   { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
 ];
 const CENSUS = process.argv.includes('--census');
-const [OUT, ...ASKED] = process.argv.slice(2).filter(a => a !== '--census');
+const LAYOUT = process.argv.includes('--layout');
+const [OUT, ...ASKED] = process.argv.slice(2).filter(a => a !== '--census' && a !== '--layout');
 if (!OUT || ASKED.some(m => !MOMENTS.includes(m))) {
-  console.error(`usage: node scripts/fisher-editor.mjs <output folder> [${MOMENTS.join('|')} ...] [--census]`);
+  console.error(`usage: node scripts/fisher-editor.mjs <output folder> [${MOMENTS.join('|')} ...] [--census] [--layout]`);
   process.exit(2);
 }
 const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
@@ -70,6 +75,16 @@ const blocked = [];
 const passedThrough = [];
 const fulfilledIds = new Set();
 const responseHosts = new Set();
+const offLayout = []; // --layout's broken rules
+
+// Page code. The census compares a content box with the parent's inner box. Here the column is a box with its own
+// padding (the empty state's card) or sits in a grid beside the settings, so each one's width is its whole box and its
+// room is its cell: the grid's first track, else the parent's inner width. In the order of the census's records.
+const COLUMN_BOXES = `[...document.querySelectorAll('[data-page-width]')].filter(el => el.checkVisibility() && el.offsetWidth && el.offsetHeight).map(el => {
+  const around = getComputedStyle(el.parentElement);
+  const inner = el.parentElement.clientWidth - parseFloat(around.paddingLeft) - parseFloat(around.paddingRight);
+  return { width: el.getBoundingClientRect().width, parentWidth: around.display === 'grid' ? parseFloat(around.gridTemplateColumns) : inner, gutter: 0 };
+})`;
 
 const TEXTS = [
   ['choice', 'Which animal is the largest that has ever lived?', ['Blue whale', 'African elephant', 'Megalodon', 'Whale shark'], 0],
@@ -171,7 +186,8 @@ async function main() {
     }
     server.close();
     server.closeAllConnections?.();
-    rmSync(profile, { recursive: true, force: true });
+    // the browser can still be writing here: a leftover folder must not fail the run or hide its error
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (err) { console.warn(`left ${profile}: ${err.message}`); }
   };
   process.on('SIGINT', () => stop().then(() => process.exit(130)));
   process.on('SIGTERM', () => stop().then(() => process.exit(143)));
@@ -313,6 +329,15 @@ async function main() {
         const file = join(resolve(OUT), `${moment}-${size.width}x${size.height}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
         if (CENSUS) writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify(await evaluate(TYPE_CENSUS), null, 2));
+        if (LAYOUT) {
+          const boxes = await evaluate(COLUMN_BOXES);
+          const report = (await evaluate(LAYOUT_CENSUS)).map((column, i) => ({ ...column, ...boxes[i] }));
+          writeFileSync(file.replace(/\.png$/, '.layout.json'), JSON.stringify(report, null, 2));
+          for (const failure of checkLayout(report, { gaps: false, gutter: false })) {
+            offLayout.push(failure);
+            console.error(`layout: ${moment} ${size.width}x${size.height}: ${failure}`);
+          }
+        }
         const overflow = await evaluate('document.documentElement.scrollWidth > innerWidth');
         console.log(`saved ${file}${overflow ? '  (the page scrolls sideways)' : ''}`);
       }
@@ -326,6 +351,7 @@ async function main() {
     const leaked = [...responseHosts].filter(h => h !== origin && !FONT_HOSTS.has(new URL(h).hostname));
     console.log(`hosts that answered: ${[...responseHosts].join(', ') || '(none)'}`);
     if (leaked.length) throw new Error(`a request reached a non-local host: ${leaked.join(', ')}`);
+    if (offLayout.length) throw new Error(`${offLayout.length} layout failure(s)`);
   } finally {
     await stop();
   }

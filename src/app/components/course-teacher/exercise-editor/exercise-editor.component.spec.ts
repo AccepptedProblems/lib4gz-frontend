@@ -275,7 +275,8 @@ class StubComponent {}
 /** One of the app's two exercise editor routes, with its own guard, rendering the editor directly instead of lazy-loading it. */
 function editorRoute(path: string): Route {
   const manage = routes.find(r => r.path === 'course/:id/manage')!;
-  const { loadComponent, ...rest } = manage.children!.find(r => r.path === path)!;
+  const frame = manage.children!.find(r => r.children?.some(c => c.path === path))!;
+  const { loadComponent, ...rest } = frame.children!.find(r => r.path === path)!;
   return { ...rest, component: ExerciseEditorComponent };
 }
 

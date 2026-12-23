@@ -52,7 +52,7 @@
 
     @if (chosen(); as v) {
       <main class="work">
-        <app-fisher-question-canvas class="canvas" [form]="v.form" [number]="views().indexOf(v) + 1"
+        <app-fisher-question-canvas class="canvas" data-page-width="reading" [form]="v.form" [number]="views().indexOf(v) + 1"
           [fault]="chosenEntry()?.checked ? v.fault : null" [error]="v.state === 'failed' ? v.note : ''"
           (patch)="patch(v.key, $event)" (retry)="retry(v.key)" />
         <aside class="settings" aria-label="Question settings">
@@ -62,7 +62,7 @@
       </main>
     } @else {
       <main class="work work--empty">
-        <section class="empty" aria-labelledby="empty-title">
+        <section class="empty" data-page-width="reading" aria-labelledby="empty-title">
           <h2 id="empty-title" class="empty__title text-title-large">Add the first question</h2>
           <p class="empty__lead text-body-large">Paste questions from your own document, or start one by hand.</p>
           <app-fisher-fast-create class="empty__fast" [text]="pasteText()" [warnings]="pasteWarnings()" [status]="pasteStatus()"

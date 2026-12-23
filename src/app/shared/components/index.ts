@@ -16,3 +16,4 @@ export * from './progress-bar/progress-bar.component';
 export * from './breadcrumb/breadcrumb.component';
 export * from './side-sheet/side-sheet.component';
 export * from './photo-viewer/photo-viewer.component';
+export * from './page-column/page-column.component';

@@ -1,8 +1,9 @@
 # layout
 
-Owns: the navbar. `footer/` and `sidebar/` are unused stubs: the app has no footer, and the
-real sidebars live in `components/course/course-layout/` and
-`components/course-teacher/manage-layout/`.
+Owns: the navbar, and `bare-layout/`, the frame of a screen with no sidebar (the page column
+around a router outlet): Dashboard, Profile and the exercise editor are its children.
+`footer/` and `sidebar/` are unused stubs: the app has no footer, and the real sidebars live in
+`components/course/course-layout/` and `components/course-teacher/manage-layout/`.
 
 ## Rules
 

@@ -8,6 +8,7 @@ import { CourseService, InviteService, ReviewService } from '../../../services';
 import { CourseResponse } from '../../../shared/models';
 import {
   ButtonComponent,
+  PageColumnComponent,
   SkeletonComponent,
   TextareaComponent,
 } from '../../../shared/components';
@@ -32,6 +33,7 @@ interface SidebarNavItem {
     RouterOutlet,
     FormsModule,
     ButtonComponent,
+    PageColumnComponent,
     SkeletonComponent,
     TextareaComponent,
   ],

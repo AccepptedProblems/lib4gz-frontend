@@ -15,8 +15,7 @@ layout, routed at `manage/game-questions`; `manage/race-questions` redirects to 
 `fisher-quizzes/` (Tangerine Fisher's quizzes: the list at `manage/fisher-quizzes`, a sidebar row "Fisher Quizzes",
 and one quiz's editor at `manage/fisher-quizzes` plus a quiz id, a full screen with no sidebar).
 
-Dead code, not routed or imported anywhere: `course-management/course-management.component.ts`
-with its template and stylesheet, and the stubs in `enrollment/` and `enrollment-requests/`.
+Dead code, not routed or imported anywhere: the stubs in `enrollment/` and `enrollment-requests/`.
 Editing them changes nothing on screen.
 
 ## Rules
@@ -26,6 +25,11 @@ Editing them changes nothing on screen.
   from the inherited `id` param.
 - The exercise editor and the quiz editor are routed outside the layout and hide the navbar through
   `hiddenRoutePatterns` in `src/app/app.component.ts`.
+- `manage-layout/` puts its outlet in the page column; the page for one lesson
+  (`course-management/lesson-detail-management/`) is reading width, its other screens wide. The exercise editor sits in the bare frame
+  (`components/layout/bare-layout/`) at reading width. The quiz editor has no page column: it
+  keeps the whole window, and its question column and empty card take `--page-width-reading`
+  and carry `data-page-width`.
 - Creating an exercise needs `?lessonId=`, set by the lesson detail screen. Without it the
   save stops.
 - The editor's save compares `JSON.stringify(meta)` against `originalQuestions`, a shallow

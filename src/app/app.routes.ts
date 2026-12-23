@@ -18,21 +18,27 @@ export const routes: Routes = [
   // Invite link: open to anyone, full screen, so it sits before the layout route
   { path: 'invite/:token', title: 'Course invite · Lib4GZ', loadComponent: () => import('./components/auth/invite/invite.component').then(m => m.InviteComponent) },
 
-  // Dashboard at root
+  // Dashboard and Profile, in the frame with no sidebar. An address that matches neither child falls through
+  // to the routes below. The empty address stays in this route, and the Dashboard child takes it.
   {
     path: '',
-    loadComponent: () => import('./components/home/user-dashboard/user-dashboard.component').then(m => m.UserDashboardComponent),
-    title: 'Dashboard · Lib4GZ',
-    canActivate: [authGuard],
-    pathMatch: 'full'
-  },
-
-  // Profile
-  {
-    path: 'profile',
-    title: 'Profile · Lib4GZ',
-    loadComponent: () => import('./components/profile/profile.component').then(m => m.ProfileComponent),
-    canActivate: [authGuard]
+    loadComponent: () => import('./components/layout/bare-layout/bare-layout.component').then(m => m.BareLayoutComponent),
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./components/home/user-dashboard/user-dashboard.component').then(m => m.UserDashboardComponent),
+        title: 'Dashboard · Lib4GZ',
+        canActivate: [authGuard],
+        pathMatch: 'full'
+      },
+      {
+        path: 'profile',
+        title: 'Profile · Lib4GZ',
+        loadComponent: () => import('./components/profile/profile.component').then(m => m.ProfileComponent),
+        canActivate: [authGuard],
+        data: { pageWidth: 'form' }
+      },
+    ]
   },
 
   // Course routes (student)
@@ -55,10 +61,11 @@ export const routes: Routes = [
           { path: '', pathMatch: 'full', loadComponent: () => import('./components/course/course-home/course-home.component').then(m => m.CourseHomeComponent) },
           // The Games page, then one route per entry in the games list. `race` is the old address of Lightning Kart.
           { path: 'games', title: 'Games · Lib4GZ', loadComponent: () => import('./components/course/course-games/course-games.component').then(m => m.CourseGamesComponent) },
-          ...GAMES.map(g => ({ path: `games/${g.slug}`, title: `${g.name} · Lib4GZ`, loadComponent: g.loadComponent })),
+          ...GAMES.map(g => ({ path: `games/${g.slug}`, title: `${g.name} · Lib4GZ`, data: { pageWidth: 'none' }, loadComponent: g.loadComponent })),
           { path: 'race', redirectTo: 'games/lightning-kart' },
           {
             path: 'lesson/:lessonId',
+            data: { pageWidth: 'wide', pageFill: true },
             loadComponent: () => import('./components/course/course-lesson/course-lesson.component').then(m => m.CourseLessonComponent),
             children: [
               { path: '', redirectTo: 'summary', pathMatch: 'full' },
@@ -78,9 +85,19 @@ export const routes: Routes = [
     canActivate: [authGuard, roleGuard],
     data: { roles: ['teacher'] },
     children: [
+      // Before the pathless routes: with nothing left of the address, the router takes the first of them
+      // even when none of its children match, and would show an empty frame.
+      { path: '', redirectTo: 'material', pathMatch: 'full' },
       // Exercise editor — placed before layout so it renders without sidebar
-      { path: 'exercise/new', title: 'Exercise · Lib4GZ', loadComponent: () => import('./components/course-teacher/exercise-editor/exercise-editor.component').then(m => m.ExerciseEditorComponent), canDeactivate: [(editor: { canLeave: () => Promise<boolean> }) => editor.canLeave()] },
-      { path: 'exercise/:exerciseId/edit', title: 'Exercise · Lib4GZ', loadComponent: () => import('./components/course-teacher/exercise-editor/exercise-editor.component').then(m => m.ExerciseEditorComponent), canDeactivate: [(editor: { canLeave: () => Promise<boolean> }) => editor.canLeave()] },
+      {
+        path: '',
+        loadComponent: () => import('./components/layout/bare-layout/bare-layout.component').then(m => m.BareLayoutComponent),
+        data: { pageWidth: 'reading' },
+        children: [
+          { path: 'exercise/new', title: 'Exercise · Lib4GZ', loadComponent: () => import('./components/course-teacher/exercise-editor/exercise-editor.component').then(m => m.ExerciseEditorComponent), canDeactivate: [(editor: { canLeave: () => Promise<boolean> }) => editor.canLeave()] },
+          { path: 'exercise/:exerciseId/edit', title: 'Exercise · Lib4GZ', loadComponent: () => import('./components/course-teacher/exercise-editor/exercise-editor.component').then(m => m.ExerciseEditorComponent), canDeactivate: [(editor: { canLeave: () => Promise<boolean> }) => editor.canLeave()] },
+        ]
+      },
       // One Tangerine Fisher quiz's editor, full screen too. Leaving asks first while a question is not saved.
       {
         path: 'fisher-quizzes/:quizId',
@@ -93,9 +110,8 @@ export const routes: Routes = [
         path: '',
         loadComponent: () => import('./components/course-teacher/manage-layout/manage-layout.component').then(m => m.ManageLayoutComponent),
         children: [
-          { path: '', redirectTo: 'material', pathMatch: 'full' },
           { path: 'material', title: 'Course material · Lib4GZ', loadComponent: () => import('./components/course-teacher/course-material/course-material.component').then(m => m.CourseMaterialComponent) },
-          { path: 'material/lesson/:lessonId', title: 'Course material · Lib4GZ', loadComponent: () => import('./components/course-teacher/course-management/lesson-detail-management/lesson-detail-management.component').then(m => m.LessonDetailManagementComponent) },
+          { path: 'material/lesson/:lessonId', title: 'Course material · Lib4GZ', data: { pageWidth: 'reading' }, loadComponent: () => import('./components/course-teacher/course-management/lesson-detail-management/lesson-detail-management.component').then(m => m.LessonDetailManagementComponent) },
           { path: 'enrollment', title: 'Enrollment · Lib4GZ', loadComponent: () => import('./components/course-teacher/course-management/enrollment-management/enrollment-management.component').then(m => m.EnrollmentManagementComponent) },
           { path: 'submissions', title: 'Submissions · Lib4GZ', loadComponent: () => import('./components/course-teacher/submissions/submissions-lessons.component').then(m => m.SubmissionsLessonsComponent) },
           { path: 'submissions/lesson/:lessonId', title: 'Submissions · Lib4GZ', loadComponent: () => import('./components/course-teacher/submissions/submissions-lesson.component').then(m => m.SubmissionsLessonComponent) },

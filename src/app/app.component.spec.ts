@@ -79,7 +79,7 @@ describe('AppComponent', () => {
 
     it('is declared before the layout route, under the manage guards, so it shows with no sidebar', () => {
       const editor = children.findIndex(r => r.path === 'fisher-quizzes/:quizId');
-      const layout = children.findIndex(r => r.path === '');
+      const layout = children.findIndex(r => r.children?.some(c => c.path === 'fisher-quizzes'));
       expect(editor).toBeGreaterThanOrEqual(0);
       expect(editor).toBeLessThan(layout);
       expect(manage.canActivate!.length).toBe(2);

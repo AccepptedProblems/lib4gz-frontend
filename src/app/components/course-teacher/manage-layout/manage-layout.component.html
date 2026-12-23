@@ -9,11 +9,15 @@
         <lib-skeleton width="90%" height="20px" />
       }
     </aside>
-    <main class="manage-content manage-content--skeleton">
-      <lib-skeleton width="40%" height="28px" />
-      <lib-skeleton width="100%" height="80px" variant="rect" />
-      <lib-skeleton width="100%" height="80px" variant="rect" />
-      <lib-skeleton width="100%" height="80px" variant="rect" />
+    <main class="content-area manage-content--skeleton">
+      <lib-page-column>
+        <div class="skeleton-blocks">
+          <lib-skeleton width="40%" height="28px" />
+          <lib-skeleton width="100%" height="80px" variant="rect" />
+          <lib-skeleton width="100%" height="80px" variant="rect" />
+          <lib-skeleton width="100%" height="80px" variant="rect" />
+        </div>
+      </lib-page-column>
     </main>
   </div>
 }
@@ -141,9 +145,9 @@
 
     <!-- Main Content -->
     <main class="content-area">
-      <div class="content-inner">
+      <lib-page-column>
         <router-outlet />
-      </div>
+      </lib-page-column>
     </main>
   </div>
 }

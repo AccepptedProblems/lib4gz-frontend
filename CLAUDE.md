@@ -29,6 +29,7 @@ each game's in `../contracts/`.
   lists folders whose code changed without their doc.
 - Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the sign-in screen, the invite page, the invite service and pending invite, the auth and
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
+  the page column, the app's route table (`app.routes.spec.ts`),
   the shared button's `tertiary` variant, the photo viewer, the review service's calls, the profile screen, the 404 page, the toast, the dashboard's join-code box and course visibility choice, the course's Games page, the lesson screen's landing on Exercises, the lesson's exercise cards and the teacher's review above them, the exercise attempt's save queue, its photos and when a mark shows, the lesson submissions tab, the answer card, the lesson detail's delete dialog, the exercise editor's Fast Create sheet and leave question, the course material
   screen's reorder and delete dialogs and its failed first load, the enrolment screen's paging and
   failed first load, the cursor pager, the enrollment service's paged read, the attachment service's calls, the photo name rule and the photo shrinking (with a real HEIC through `heic-to`), the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the Submissions page with a lesson's By student and By question and one student's review, the race service's calls,
@@ -54,7 +55,9 @@ each game's in `../contracts/`.
   `empty-fast` (the same after pressing the list's Fast Create), `title-failed` (a refused rename with its Retry) and
   `notice` (a refused delete: its sentence on the page with Dismiss).
   With `--census` it also writes beside each picture a JSON file of the styles of the page's text and typing boxes
-  (`scripts/type-census.mjs`).
+  (`scripts/type-census.mjs`). With `--layout` it also writes `<picture name>.layout.json` and fails when a moment has
+  no question column or empty card, or one is wider than the reading width or narrower than both that and its cell;
+  centring is not checked.
 - `node scripts/fisher-home.mjs <folder> [first|second]`, after `npm run build`, saves pictures of Tangerine Fisher's
   home as a teacher sees it the same way, each moment at 1600 by 900 and at a phone's 800 by 450 held sideways: `first`
   (the quizzes on page 1 with the chevron pager, and the finished games list at its top: 12 loaded, 6 in view, the scroll
@@ -62,18 +65,23 @@ each game's in `../contracts/`.
   with wheel events through the DevTools Protocol, so the next batch has loaded). It waits for the fixtures to
   answer the paged requests plus a short settle time, and fails on any `/api/` call it has no fixture for.
 - `node scripts/screens.mjs <folder> [moment ...]`, after `npm run build`, saves pictures of the course and teacher
-  screens the same way, each moment at 1440 by 900 and at a phone's 390 by 844 (`<moment>-<desktop|phone>.png`, 34 files
-  for the 17 moments): `login` (nobody signed in), `dashboard`, `profile`, `lesson-summary`, `lesson-exercises`,
+  screens the same way, each moment at 1440 by 900 and at a phone's 390 by 844 (`<moment>-<desktop|phone>.png`, 40 files
+  for the 20 moments): `login` (nobody signed in), `dashboard`, `profile`, `lesson-summary`, `lesson-exercises`,
   `lesson-submissions`, `lesson-submissions-sheet` (the first exercise opened and its first question pressed, so the
   side sheet of hand-ins is open), `attempt` (an exercise attempt whose first exercise is multiple choice),
   `manage-material`, `manage-enrollment`, `manage-lesson`, `manage-editor`, `manage-game-questions`, `manage-submissions`, `manage-submissions-students` (one lesson's two
   lists of students), `manage-submissions-student` (one student's review) and `manage-submissions-questions` (one lesson's
-  By question, its first question chosen); the last two are taller than the other pictures. The fixtures are
+  By question, its first question chosen), `course-home` (the "select a lesson" state of a course with no lesson yet, seen
+  as a student), `course-games` (the Games page) and `manage-fisher-quizzes`; `manage-submissions-student` and `manage-submissions-questions` are taller than the other pictures. The fixtures are
   one course, one module, one lesson with three exercises (multiple choice, text answer, open answer) and four students
-  with hand-ins, two of them still a draft, shaped from `src/app/shared/models/` (`lesson-exercises` and `attempt` are seen as a student); a new call on one of these screens needs a
+  with hand-ins, two of them still a draft, shaped from `src/app/shared/models/` (`lesson-exercises`, `attempt`, `course-home` and `course-games` are seen as a student); a new call on one of these screens needs a
   fixture in the script. A moment waits for a text of its data, plus a settle time. The Google sign-in script is blocked
   like any other host, so `login` shows no Google button. With `--census` it also writes beside each picture a JSON file
-  of the styles of the page's text and typing boxes (`scripts/type-census.mjs`).
+  of the styles of the page's text and typing boxes (`scripts/type-census.mjs`). With `--layout` it measures each page
+  column (`scripts/layout-census.mjs`) at both sizes, writing `<moment>-<desktop|phone>.layout.json`, and again in a 1920
+  by 1080 window (`<moment>-wide.layout.json`, no picture). It exits 1 when a column is off centre, lacks the page's
+  gutter, is not the width its name says or names another than its moment's (`WIDTHS` in the script), or when a moment
+  other than `login` and `attempt` has no column.
 
 ## Deploy
 
@@ -95,7 +103,7 @@ before changing that folder.
 | `app/components/home/` | The dashboard |
 | `app/components/course/` | Student course screens, the exercise attempt and the Games page |
 | `app/components/course-teacher/` | Teacher manage screens and the exercise editor |
-| `app/components/layout/` | The navbar |
+| `app/components/layout/` | The navbar and the bare frame (no sidebar) |
 | `app/components/profile/` | Own profile |
 | `app/games/lightning-kart/` | The Lightning Kart game (Phaser 3) and its Angular host |
 | `app/games/tangerine-fisher/` | The Tangerine Fisher game (Phaser 3) and its Angular host |
@@ -119,6 +127,13 @@ have moved to a module `CLAUDE.md`.
 - A full-screen screen, with no sidebar and no navbar, needs two things: its route declared
   before the layout route, and a pattern in `hiddenRoutePatterns` in
   `src/app/app.component.ts` (or, for a fixed path, an entry in `hiddenRoutes` there).
+- A screen with no sidebar that should still get the page column goes inside the bare frame
+  (`app/components/layout/bare-layout/`).
+- A route with an empty path and children is accepted even when no child matches, if nothing of
+  the address is left. So among the manage routes the redirect to `material` stays first,
+  above every pathless frame, and the top-level bare frame has a child for the empty address.
+- A screen names its page width on its route (`data.pageWidth`), never in its stylesheet. The
+  rule and its exceptions: `src/assets/design-system/CLAUDE.md`.
 - A game keeps the sidebar and hides only the navbar. Its route stays under the layout
   route; the `games/<slug>` pattern in `hiddenRoutePatterns` hides the navbar and the
   layout's `inGame` gives back the navbar's height. Both match `games/<slug>` only: another

@@ -1,0 +1,36 @@
+@use 'breakpoint' as *;
+
+// The number is the content's width; the gutters sit outside it.
+:root {
+  --page-width-form: 560px;
+  --page-width-reading: 800px;
+  --page-width-wide: 1120px;
+  --page-gutter: var(--spacing-xl);
+
+  @media (max-width: $mobile-large-breakpoint) {
+    --page-gutter: var(--spacing-md);
+  }
+}
+
+.page-column {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+  padding-block: var(--spacing-lg);
+}
+
+.page-column--form {
+  max-width: calc(var(--page-width-form) + 2 * var(--page-gutter));
+}
+
+.page-column--reading {
+  max-width: calc(var(--page-width-reading) + 2 * var(--page-gutter));
+}
+
+.page-column--wide {
+  max-width: calc(var(--page-width-wide) + 2 * var(--page-gutter));
+}
+
+.page-column--fill {
+  height: 100%;
+}

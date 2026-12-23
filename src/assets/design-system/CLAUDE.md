@@ -7,7 +7,7 @@ no other document lists them.
 
 `src/styles.scss` uses `_design.scss`, which loads in this order: theme
 (`theme/_theme_index.scss`, which uses `theme/theme-mint.scss`), `ui-style/ui-style-default.scss`,
-`tokens/_token.scss` (mixins only), `_typography.scss`, `_component.scss` (button, input),
+`tokens/_token.scss` (mixins only), `_layout.scss`, `_typography.scss`, `_component.scss` (button, input),
 `_form.scss`. Nothing loads `_color.scss`.
 
 ## Rules
@@ -19,8 +19,8 @@ no other document lists them.
 - The top bar's colours are the nine `--nav-bar-*` tokens of the navigation-bar mixin that
   `theme-mint.scss` includes (now `navigation-bar-theme-by-page-color`). The teal bar is one
   include away: `navigation-bar-theme-by-primary-color-reverse`.
-- A token exists only if it is defined in `theme/theme-mint.scss`, `tokens/_token.scss` or
-  the `:root` block of `_typography.scss`. Check before using one.
+- A token exists only if it is defined in `theme/theme-mint.scss`, `tokens/_token.scss`,
+  `_layout.scss` or the `:root` block of `_typography.scss`. Check before using one.
 - Components use `var(--token)` directly. The only Sass file a component may import is
   `_breakpoint.scss` (variables only), by relative path. Importing `typography`,
   `component`, `form` or `design` copies global CSS into that component's stylesheet and
@@ -68,6 +68,22 @@ no other document lists them.
 - A heading over 16px form labels or over 14px child rows takes `text-title-medium`, not
   `text-title-small`.
 
+## Page width
+
+- The three widths are `--page-width-form`, `--page-width-reading` and `--page-width-wide`,
+  and the side margin is `--page-gutter`. A width is the content's; the gutters sit outside it.
+- The global class `page-column`, with `--form`, `--reading` or `--wide`, centres that column
+  in its parent and pads it; `page-column--fill` gives it the parent's height. Beside a sidebar
+  the parent is the content area, so nothing centres on the window.
+- A screen in a frame never sets its own page width, auto margin or outer padding. Its route
+  names `data.pageWidth` (`form`, `reading`, `wide` or `none`; missing means wide), plus
+  `pageFill: true` when it scrolls inside itself and needs the frame's height. The frame wraps
+  its outlet in `lib-page-column`.
+- The exceptions: games (`none`); the exercise attempt, which has its own layout and whose
+  column takes `--page-width-reading`; and the Fisher quiz editor, which keeps the whole
+  window. Its question column and empty card take `--page-width-reading` and carry
+  `data-page-width`, which `scripts/fisher-editor.mjs --layout` reads.
+
 ## Design principles
 
 1. **Unified surface.** A sidebar and the background that holds its content share one
@@ -79,7 +95,7 @@ no other document lists them.
    (`--z-index-drawer`, 400) above a backdrop, and a visible hamburger toggle must appear. A two-column screen with no
    toggle on mobile is a bug.
 3. **Breathing room.** Content padding is at least `--spacing-lg` (24px), and never below
-   `--spacing-md` (16px) on mobile. Centred content uses `max-width` with auto margins.
+   `--spacing-md` (16px) on mobile. The frame centres a screen (see Page width).
 4. **Elevation over borders.** Distinguish with `--shadow-sm`, `--shadow-md` or
    `--shadow-lg`; a card on the page ground uses `--shadow-md`. Borders are for form inputs,
    table rows and dividers inside one column.

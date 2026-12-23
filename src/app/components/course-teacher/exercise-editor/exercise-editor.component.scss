@@ -1,13 +1,6 @@
 @use '../../../../assets/design-system/breakpoint' as bp;
 
 // ── Layout ──────────────────────────────────────────────────────
-.editor-page {
-  min-height: 100vh;
-  padding: var(--spacing-xl) var(--spacing-md);
-}
-
-.editor-container { max-width: 800px; margin: 0 auto; }
-
 .editor-breadcrumb { display: block; margin-bottom: var(--spacing-sm); }
 
 // ── Page header ─────────────────────────────────────────────────
@@ -211,7 +204,6 @@
 
 // ── Responsive ──────────────────────────────────────────────────
 @media (max-width: bp.$mobile-large-breakpoint) {
-  .editor-page { padding: var(--spacing-md); }
   .page-header { flex-direction: column; align-items: flex-start; }
   .header-actions { width: 100%; justify-content: flex-end; }
   .question-card--edit { padding: var(--spacing-md); }

@@ -3,19 +3,26 @@
 // signed in), so a change to the look can be compared before and after.
 //
 //   npm run build
-//   node scripts/screens.mjs <output folder> [moment ...] [--census]
+//   node scripts/screens.mjs <output folder> [moment ...] [--census] [--layout]
 //
 // --census also writes <picture name>.json beside each picture: the styles of its text and typing boxes (scripts/type-census.mjs).
+// --layout also writes <picture name>.layout.json: each page column's gaps and width (scripts/layout-census.mjs), and
+// <moment>-wide.layout.json: the same in a 1920 by 1080 window, with no picture (at 1440 a wide column beside a sidebar
+// fills its area, so it cannot be seen off centre). It fails the run, one line per broken rule, when a column is off
+// centre, lacks the page's gutter, is not the width its name says or names another than its moment's (WIDTHS), or when a
+// moment other than login and attempt has no column.
 //
 // Moments (routes in src/app/app.routes.ts): login, dashboard, profile, lesson-summary, lesson-exercises,
 // lesson-submissions, lesson-submissions-sheet (the first exercise opened and its first question pressed, so the side
 // sheet of hand-ins is open), attempt (an exercise attempt whose first exercise is multiple choice), manage-material,
 // manage-enrollment, manage-lesson (lesson detail), manage-editor (exercise editor), manage-game-questions,
 // manage-submissions (the lessons with hand-ins), manage-submissions-students (one lesson, By student),
-// manage-submissions-student (one student's lesson: the review and the answers) and manage-submissions-questions (one
-// lesson, By question, its first question, a multiple choice one, chosen).
-// lesson-exercises and attempt are seen as a student (`learner`), the rest as the teacher.
-// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 34 files for the 17 moments.
+// manage-submissions-student (one student's lesson: the review and the answers), manage-submissions-questions (one
+// lesson, By question, its first question, a multiple choice one, chosen), course-home (the course's home as a student
+// sees it while the course has no lesson yet, else the app goes on to the first lesson), course-games (the Games page)
+// and manage-fisher-quizzes (Tangerine Fisher's quiz list).
+// lesson-exercises, attempt, course-home and course-games are seen as a student (`learner`), the rest as the teacher.
+// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 40 files for the 20 moments.
 // manage-submissions-student and manage-submissions-questions are taller (their `height`), so the whole screen is in one
 // picture: the manage area scrolls inside the window.
 //
@@ -35,6 +42,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TYPE_CENSUS } from './type-census.mjs';
+import { LAYOUT_CENSUS, checkLayout } from './layout-census.mjs';
 
 const COURSE = 'crs_pic';
 const LESSON = 'les_pic';
@@ -59,15 +67,27 @@ const MOMENTS = {
   'manage-lesson': { route: `${M}/material/lesson/${LESSON}`, text: 'Reflection essay' },
   'manage-editor': { route: `${M}/exercise/ex_mc/edit?lessonId=${LESSON}`, text: 'Who is the main character' },
   'manage-game-questions': { route: `${M}/game-questions`, text: 'What is the capital of France' },
+  'course-home': { route: `/course/${COURSE}`, text: 'Select a lesson from the sidebar', learner: true, noLessons: true },
+  'course-games': { route: `/course/${COURSE}/games`, text: 'Pick a game to play', learner: true },
+  'manage-fisher-quizzes': { route: `${M}/fisher-quizzes`, text: 'Animals and their homes' },
 };
 const SIZES = [
   { name: 'desktop', width: 1440, height: 900, mobile: false },
   { name: 'phone', width: 390, height: 844, mobile: true },
 ];
 const CENSUS = process.argv.includes('--census');
-const [OUT, ...ASKED] = process.argv.slice(2).filter(a => a !== '--census');
+const LAYOUT = process.argv.includes('--layout');
+// --layout's second window, measured only
+const WIDE = { name: 'wide', width: 1920, height: 1080, mobile: false };
+// moments --layout allows to have no page column
+const NO_COLUMN = new Set(['login', 'attempt']);
+// the width each other moment's column must name; a moment not listed is wide
+const WIDTHS = {
+  profile: 'form', 'manage-lesson': 'reading', 'manage-editor': 'reading',
+};
+const [OUT, ...ASKED] = process.argv.slice(2).filter(a => a !== '--census' && a !== '--layout');
 if (!OUT || ASKED.some(m => !(m in MOMENTS))) {
-  console.error(`usage: node scripts/screens.mjs <output folder> [${Object.keys(MOMENTS).join('|')} ...] [--census]`);
+  console.error(`usage: node scripts/screens.mjs <output folder> [${Object.keys(MOMENTS).join('|')} ...] [--census] [--layout]`);
   process.exit(2);
 }
 const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
@@ -76,6 +96,7 @@ const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
 
 const answered = []; // /api/ requests answered from fixtures
+const offLayout = []; // --layout's broken rules
 const unknown = []; // /api/ requests with no fixture
 const blocked = [];
 const passedThrough = [];
@@ -116,6 +137,8 @@ const KEY = [1, 0, 0];
 const question = (exId, i, content, meta) => ({ id: `q_${exId}_${i}`, exerciseId: exId, content, orderIndex: i, meta, visibility: 'VISIBLE', createdAt: T0, updatedAt: T0 });
 // set per moment: who is signed in, the course's teacher or one of its students
 let learner = false;
+// set per moment: the course has its module but no lesson in it
+let noLessons = false;
 // a student's view of the multiple choice questions: options carry the text only
 const mcQuestionsStudent = () => MC_CONTENT.map((c, i) => question('ex_mc', i, c, { options: OPTIONS[i].map(text => ({ text })) }));
 // the editor's view: options carry the right answer
@@ -223,6 +246,10 @@ const GAME_QUESTIONS = [
   ['Which word is a verb?', ['Table', 'Quickly', 'Run'], 2],
 ].map(([content, options, correctIndex], i) => ({ id: `gq_${i}`, courseId: COURSE, moduleId: 'mod_pic', content, options, correctIndex, orderIndex: i, createdAt: T0, updatedAt: T0 }));
 
+const FISHER_QUIZZES = [
+  ['Animals and their homes', 8], ['Verbs in the past', 12], ['Story words', 1],
+].map(([title, questionCount], i) => ({ id: `fq_${i}`, title, questionCount, updatedAt: T0 - i * DAY }));
+
 // ---- the student's side: Linh, the first student, who has handed in all three exercises and been reviewed
 const LEARNER_ME = { ...STUDENTS[0], username: 'linh', role: 'USER', emailVerified: true, googleConnected: false };
 const me = () => (learner ? LEARNER_ME : ME);
@@ -277,8 +304,12 @@ function fixture(method, path, query) {
   if (method !== 'GET') return null;
   if (exact('/api/v1/users/me')) return ok(me());
   if (exact('/api/v1/users/me/courses')) return ok({ created: [COURSE_BODY], enrolled: [OTHER_COURSE] });
-  if (exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: {} });
   if (exact(`/api/v1/courses/${COURSE}`)) return ok(courseBody());
+  // a negative token: the client neither reads nor writes its cached syllabus, so no other moment's one gets in or out
+  if (noLessons && exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: { SYLLABUS: -1 } });
+  if (noLessons && exact(`/api/v1/courses/${COURSE}/syllabus`)) return ok({ course: courseBody(), modules: [{ ...MODULE, lessonCount: 0, submissionCount: 0, lessons: [] }] });
+  if (exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: {} });
+  if (exact(`/api/v1/courses/${COURSE}/games/tangerine-fisher/quizzes`)) return ok({ items: FISHER_QUIZZES, nextCursor: null });
   if (exact(`/api/v1/courses/${COURSE}/syllabus`)) return ok({ course: courseBody(), modules: [{ ...MODULE, lessons: [lessonBody()] }] });
   if (exact(`/api/v1/courses/${COURSE}/modules`)) return ok([MODULE]);
   if (exact('/api/v1/modules/mod_pic')) return ok(MODULE);
@@ -392,7 +423,8 @@ async function main() {
     }
     server.close();
     server.closeAllConnections?.();
-    rmSync(profile, { recursive: true, force: true });
+    // the browser can still be writing here: a leftover folder must not fail the run or hide its error
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (err) { console.warn(`left ${profile}: ${err.message}`); }
   };
   process.on('SIGINT', () => stop().then(() => process.exit(130)));
   process.on('SIGTERM', () => stop().then(() => process.exit(143)));
@@ -483,11 +515,23 @@ async function main() {
     };
     const hasText = text => `document.body.innerText.includes(${JSON.stringify(text)})`;
 
+    // writes <name>-<size>.layout.json and keeps the broken rules
+    const measure = async (name, size) => {
+      const report = await value(LAYOUT_CENSUS);
+      writeFileSync(resolve(OUT, `${name}-${size.name}.layout.json`), JSON.stringify(report, null, 2));
+      const excepted = NO_COLUMN.has(name);
+      for (const failure of checkLayout(report, { excepted, named: excepted ? undefined : WIDTHS[name] ?? 'wide' })) {
+        offLayout.push(failure);
+        console.error(`layout: ${name} ${size.name}: ${failure}`);
+      }
+    };
+
     for (const size of SIZES) {
       for (const name of ASKED.length ? ASKED : Object.keys(MOMENTS)) {
         const moment = MOMENTS[name];
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: moment.height?.[size.name] ?? size.height, deviceScaleFactor: 1, mobile: size.mobile });
         learner = moment.learner === true;
+        noLessons = moment.noLessons === true;
         if (sessionId) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sessionId });
         sessionId = null;
         if (moment.signedIn === false) {
@@ -512,6 +556,14 @@ async function main() {
         const file = resolve(OUT, `${name}-${size.name}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
         if (CENSUS) writeFileSync(resolve(OUT, `${name}-${size.name}.json`), JSON.stringify(await value(TYPE_CENSUS), null, 2));
+        if (LAYOUT) {
+          await measure(name, size);
+          if (size.name === 'desktop') {
+            await cdp.send('Emulation.setDeviceMetricsOverride', { width: WIDE.width, height: WIDE.height, deviceScaleFactor: 1, mobile: WIDE.mobile });
+            await sleep(500);
+            await measure(name, WIDE);
+          }
+        }
         console.log(`saved ${file}`);
       }
     }
@@ -525,6 +577,7 @@ async function main() {
     console.log(`hosts that answered: ${[...responseHosts].join(', ') || '(none)'}`);
     if (leaked.length) throw new Error(`a request reached a non-local host: ${leaked.join(', ')}`);
     if (unknown.length) throw new Error(`/api/ call(s) with no fixture: ${[...new Set(unknown)].join(', ')}`);
+    if (offLayout.length) throw new Error(`${offLayout.length} layout failure(s)`);
   } finally {
     await stop();
   }

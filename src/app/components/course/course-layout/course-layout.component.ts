@@ -15,6 +15,7 @@ import {
   ButtonComponent,
   ProgressBarComponent,
   SkeletonComponent,
+  PageColumnComponent,
 } from '../../../shared/components';
 import { ToastService } from '../../../shared/components/toast/toast.component';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
@@ -38,6 +39,7 @@ interface ModuleWithLessons {
     ButtonComponent,
     ProgressBarComponent,
     SkeletonComponent,
+    PageColumnComponent,
   ],
   templateUrl: './course-layout.component.html',
   styleUrl: './course-layout.component.scss',

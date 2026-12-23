@@ -27,7 +27,7 @@
 
 // Page container
 .page-container {
-  max-width: 800px;
+  max-width: var(--page-width-reading);
   margin: 0 auto;
   padding: 24px 32px 48px;
 }

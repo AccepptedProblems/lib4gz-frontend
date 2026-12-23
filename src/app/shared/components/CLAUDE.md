@@ -14,6 +14,9 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
   emits `(buttonClick)`, and `type` defaults to `button`, so a form needs `type="submit"`.
   Four variants: `primary`, `secondary`, `destructive`, `tertiary` (quiet text button).
 - A status is a `lib-badge`, a filter is a `lib-chip`.
+- `lib-page-column` is for a frame, around its `<router-outlet />`, never for a screen. It reads
+  `data.pageWidth` and `data.pageFill` of the deepest active route and sets the `page-column`
+  classes and `data-page-width` on itself; `none` makes it `display: contents`.
 - Toasts: `<lib-toast />` is mounted once in `src/app/app.component.html`. A screen injects
   `ToastService` and never renders the component.
   An error toast starts no timer and stays until dismissed; the other variants vanish after 4
@@ -45,4 +48,4 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 
 ## Verify
 
-Only `button`, `otp-input`, `photo-viewer` and `toast` have specs.
+Only `button`, `otp-input`, `page-column`, `photo-viewer` and `toast` have specs.

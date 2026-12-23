@@ -125,8 +125,11 @@ front page button that open it (a game itself lives under `app/games/`).
   sanitizer. Whatever HTML the server returns is rendered.
 - Load errors on the lesson, the exercises tab and the submissions tab are swallowed and
   show a blank or "No exercises". Only the summary tab shows an error line.
-- The layout height is the viewport minus a literal 64px navbar. `course-lesson` centres its
-  column with a literal 312px (280 sidebar plus 32 padding).
+- The layout height is the viewport minus a literal 64px navbar.
+- The lesson route carries `pageWidth: 'wide'` and `pageFill: true`. Its title and tab bar
+  stay put through a chain of `height: 100%` from the layout's content area down (the page
+  column, `course-lesson`'s `:host`, `.lesson-content`); `pageFill` is what keeps the column's
+  link. Game routes carry `none`, so the column does not break a game's height.
 - A locked course blocks lesson clicks in the sidebar. Nothing in the client blocks a direct
   lesson URL; the server refuses the data.
 - On the submissions tab an `OPEN_ANSWER` card opens the drawer on its built-in question; it has no question list. The
