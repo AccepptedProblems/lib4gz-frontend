@@ -22,10 +22,10 @@ import { ButtonComponent } from '../button/button.component';
           @if (icon()) {
             <span class="material-icons dialog__icon" [class]="iconClass()">{{ icon() }}</span>
           }
-          <h3 class="text-title-medium dialog__title">{{ title() }}</h3>
+          <h3 class="text-headline-small dialog__title">{{ title() }}</h3>
         </div>
 
-        <div class="dialog__body text-body-medium">
+        <div class="dialog__body text-body-large">
           <ng-content />
         </div>
 

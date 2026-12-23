@@ -1,0 +1,40 @@
+@if (screenState() === 'loading') {
+  <div class="submissions" role="status" aria-label="Loading submissions...">
+    <lib-skeleton width="40%" height="28px" />
+    <lib-skeleton width="100%" height="120px" variant="rect" />
+  </div>
+} @else if (screenState() === 'error') {
+  <div class="submissions">
+    <p class="submissions__error" role="alert">{{ errorMessage() }}</p>
+    <lib-button variant="secondary" (buttonClick)="load()">Retry</lib-button>
+  </div>
+} @else {
+  <div class="submissions">
+    <h2 class="text-headline-medium submissions__title">Submissions</h2>
+
+    @if (lessons().length === 0) {
+      <p class="text-body-large submissions__muted">No hand-ins yet.</p>
+    } @else {
+      <ul class="lesson-list">
+        @for (lesson of lessons(); track lesson.lessonId) {
+          <li>
+            <a class="lesson-row" [routerLink]="['/course', courseId(), 'manage', 'submissions', 'lesson', lesson.lessonId]">
+              <span class="lesson-row__main">
+                <span class="text-body-medium submissions__muted">{{ lesson.moduleTitle }}</span>
+                <span class="text-title-medium lesson-row__name">{{ lesson.lessonTitle }}</span>
+              </span>
+              <span class="lesson-row__side">
+                @if (lesson.toReview > 0) {
+                  <lib-badge variant="primary">{{ lesson.toReview }} to review</lib-badge>
+                } @else {
+                  <lib-badge variant="success">All reviewed</lib-badge>
+                }
+                <span class="text-body-medium submissions__muted">{{ lesson.handedIn }} handed in</span>
+              </span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+}

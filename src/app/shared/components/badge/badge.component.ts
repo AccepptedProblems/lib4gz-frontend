@@ -7,7 +7,7 @@ export type BadgeVariant = 'primary' | 'success' | 'warning' | 'error' | 'neutra
   standalone: true,
   template: `
     <span
-      class="badge"
+      class="badge text-label-large"
       [class]="variant()"
       [attr.aria-label]="ariaLabel()"
     >

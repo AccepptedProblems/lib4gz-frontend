@@ -29,9 +29,9 @@ each game's in `../contracts/`.
   lists folders whose code changed without their doc.
 - Specs cover the app shell and where it hides the navbar, the auth, cache and sign-up flow services, the sign-in screen, the invite page, the invite service and pending invite, the auth and
   registration guards, the token and error interceptors, `apiErrorMessage`, the Fast Create parser, the code input,
-  the shared button's `tertiary` and `warning` variants, the profile screen, the 404 page, the toast, the dashboard's join-code box and course visibility choice, the course's Games page, the lesson screen's landing on Exercises, the lesson's exercise card buttons, the exercise attempt's save queue and its photos, the lesson submissions tab, the lesson detail's delete dialog, the exercise editor's Fast Create sheet and leave question, the course material
+  the shared button's `tertiary` variant, the photo viewer, the review service's calls, the profile screen, the 404 page, the toast, the dashboard's join-code box and course visibility choice, the course's Games page, the lesson screen's landing on Exercises, the lesson's exercise cards and the teacher's review above them, the exercise attempt's save queue, its photos and when a mark shows, the lesson submissions tab, the answer card, the lesson detail's delete dialog, the exercise editor's Fast Create sheet and leave question, the course material
   screen's reorder and delete dialogs and its failed first load, the enrolment screen's paging and
-  failed first load, the cursor pager, the enrollment service's paged read, the attachment service's calls, the photo name rule and the photo shrinking (with a real HEIC through `heic-to`), the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the race service's calls,
+  failed first load, the cursor pager, the enrollment service's paged read, the attachment service's calls, the photo name rule and the photo shrinking (with a real HEIC through `heic-to`), the game questions page, the quiz list and quiz editor pages of Tangerine Fisher (the editor's parts, its call queue, checks and paste reader), the manage layout's sidebar, the Submissions page with a lesson's By student and By question and one student's review, the race service's calls,
   the game host's calls, Tangerine Fisher's service, host calls, home, lobby, round and ranking screens (Phaser on the Canvas renderer), the race track geometry, the race engine, the mode 7 view and the
   race scene (WebGL launcher only), the game's scene flow (Phaser on the Canvas renderer), every
   character and kart drawing, Tangerine Fisher's drawings and its contact sheet switch. The rest of
@@ -53,6 +53,8 @@ each game's in `../contracts/`.
   quiz with a paste typed in the centre box, so its Add and Clear show),
   `empty-fast` (the same after pressing the list's Fast Create), `title-failed` (a refused rename with its Retry) and
   `notice` (a refused delete: its sentence on the page with Dismiss).
+  With `--census` it also writes beside each picture a JSON file of the styles of the page's text and typing boxes
+  (`scripts/type-census.mjs`).
 - `node scripts/fisher-home.mjs <folder> [first|second]`, after `npm run build`, saves pictures of Tangerine Fisher's
   home as a teacher sees it the same way, each moment at 1600 by 900 and at a phone's 800 by 450 held sideways: `first`
   (the quizzes on page 1 with the chevron pager, and the finished games list at its top: 12 loaded, 6 in view, the scroll
@@ -60,15 +62,18 @@ each game's in `../contracts/`.
   with wheel events through the DevTools Protocol, so the next batch has loaded). It waits for the fixtures to
   answer the paged requests plus a short settle time, and fails on any `/api/` call it has no fixture for.
 - `node scripts/screens.mjs <folder> [moment ...]`, after `npm run build`, saves pictures of the course and teacher
-  screens the same way, each moment at 1440 by 900 and at a phone's 390 by 844 (`<moment>-<desktop|phone>.png`, 26 files
-  for the 13 moments): `login` (nobody signed in), `dashboard`, `profile`, `lesson-summary`, `lesson-exercises`,
+  screens the same way, each moment at 1440 by 900 and at a phone's 390 by 844 (`<moment>-<desktop|phone>.png`, 34 files
+  for the 17 moments): `login` (nobody signed in), `dashboard`, `profile`, `lesson-summary`, `lesson-exercises`,
   `lesson-submissions`, `lesson-submissions-sheet` (the first exercise opened and its first question pressed, so the
   side sheet of hand-ins is open), `attempt` (an exercise attempt whose first exercise is multiple choice),
-  `manage-material`, `manage-enrollment`, `manage-lesson`, `manage-editor` and `manage-game-questions`. The fixtures are
+  `manage-material`, `manage-enrollment`, `manage-lesson`, `manage-editor`, `manage-game-questions`, `manage-submissions`, `manage-submissions-students` (one lesson's two
+  lists of students), `manage-submissions-student` (one student's review) and `manage-submissions-questions` (one lesson's
+  By question, its first question chosen); the last two are taller than the other pictures. The fixtures are
   one course, one module, one lesson with three exercises (multiple choice, text answer, open answer) and four students
-  with hand-ins in mixed statuses, shaped from `src/app/shared/models/`; a new call on one of these screens needs a
+  with hand-ins, two of them still a draft, shaped from `src/app/shared/models/` (`lesson-exercises` and `attempt` are seen as a student); a new call on one of these screens needs a
   fixture in the script. A moment waits for a text of its data, plus a settle time. The Google sign-in script is blocked
-  like any other host, so `login` shows no Google button.
+  like any other host, so `login` shows no Google button. With `--census` it also writes beside each picture a JSON file
+  of the styles of the page's text and typing boxes (`scripts/type-census.mjs`).
 
 ## Deploy
 

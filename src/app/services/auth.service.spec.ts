@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { AuthService } from './auth.service';
+import { AuthService, SIGNED_OUT } from './auth.service';
 import { environment } from '../../environments/environment';
 import { GoogleSignInResponse, LoginResponse, UserResponse, UserRole } from '../shared/models';
 import {
@@ -418,6 +418,19 @@ describe('AuthService', () => {
       req.flush({}, SERVER_ERROR);
 
       SESSION_KEYS.forEach(key => expect(localStorage.getItem(key)).withContext(key).toBeNull());
+    });
+
+    it('tells its listeners at once on a logout and on a refresh refused with a 401', () => {
+      signedIn();
+      const service = createService();
+      const heard = jasmine.createSpy('signed out');
+      TestBed.inject(SIGNED_OUT).subscribe(heard);
+
+      service.refreshSession().subscribe({ error: () => {} });
+      httpMock.expectOne(refreshUrl).flush({}, UNAUTHORIZED);
+      expect(heard).toHaveBeenCalledTimes(1);
+      service.logout();
+      expect(heard).toHaveBeenCalledTimes(2);
     });
 
     it('logout without a refresh token sends nothing', () => {

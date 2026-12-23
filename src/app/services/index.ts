@@ -15,3 +15,4 @@ export * from './course-cache.service';
 export * from './race.service';
 export * from './fisher.service';
 export * from './invite.service';
+export * from './review.service';

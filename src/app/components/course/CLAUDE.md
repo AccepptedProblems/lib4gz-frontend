@@ -54,6 +54,11 @@ front page button that open it (a game itself lives under `app/games/`).
   flight, "Not saved" with a Retry button while a save is failing, "Saved" when the last
   save that answered succeeded and nothing is dirty, and nothing otherwise. The Cancel
   dialog reads "Leave without saving?" while a save is failing.
+- A mark on the attempt belongs to the text it was given for. Every place that writes an
+  answer hides that answer's mark when the text differs, and only a save's answer shows it
+  again, if the text is still the one that save sent. A photo sent or removed hides the
+  exercise's marks until the page is loaded again, whatever a later save answers and even if
+  the photo call fails. The teacher's comment stays through all of it.
 - Submit saves drafts first, then submits only the exercises that have a submission and are
   not locked. The progress marks after a submit still count a locked exercise as done.
 - The attempt keeps each exercise's submission state as it was when the page loaded
@@ -92,6 +97,19 @@ front page button that open it (a game itself lives under `app/games/`).
   read always goes to the network: each row carries the reader's own `mySubmissionStatus`, and the
   list is cached under EXERCISE, which a save or submit never moves (a draft save moves no token,
   a submit only SUBMISSION). A teacher's own status on that list can be stale.
+- `app-review-answer` (`review-answer/`) is the one place a teacher marks or comments on an answer. Its host decides
+  `canMark`: the hand-in is `SUBMITTED` or `APPROVED` and `hasAnswer` (`review-answer/has-answer.ts`) is true. On
+  `answerChange` the host replaces its copy of that answer; on `stale` it reads the answer and its photos again,
+  past the cache.
+- Marks go out only through `AnswerMarksService`: one request at a time for each answer, then the last press made
+  meanwhile. It outlives the card, so a press waiting when the card goes away is still sent. The outputs reach a host
+  only while its card shows that answer. At sign-out (`SIGNED_OUT`) every waiting press and everything held is
+  dropped, and the late reply to a request sent before it changes no state; a mark that failed still shows its toast.
+- A press carries the `answeredAt` of the answer on screen when it was made, never a later one. When a comment's
+  reply shows that the student changed the answer, the card keeps the comment only and emits `stale`: the new
+  `answeredAt` comes with the host's read, together with the new text and photos.
+- Two copies of an answer are ordered by `answeredAt`, then `updatedAt`, and the older one is ignored. This needs the
+  server's mark and comment replies to carry the `updatedAt` of their own write.
 - The Games page (`games`) and every game (`games/<slug>`) are children of the layout beside
   `course-home`, so a game injects the layout for the course id and the modules. The
   layout's `gamesActive` marks the sidebar row on both; its `inGame` is true only inside a
@@ -105,8 +123,6 @@ front page button that open it (a game itself lives under `app/games/`).
 
 - The summary is bound with `[innerHTML]` through `LinkifyPipe`, which bypasses Angular's
   sanitizer. Whatever HTML the server returns is rendered.
-- The attempt screen reads `question.meta.options` as strings. The exercise editor saves
-  them as `{ text, isCorrect }` objects. The two disagree today.
 - Load errors on the lesson, the exercises tab and the submissions tab are swallowed and
   show a blank or "No exercises". Only the summary tab shows an error line.
 - The layout height is the viewport minus a literal 64px navbar. `course-lesson` centres its
@@ -114,8 +130,9 @@ front page button that open it (a game itself lives under `app/games/`).
 - A locked course blocks lesson clicks in the sidebar. Nothing in the client blocks a direct
   lesson URL; the server refuses the data.
 - On the submissions tab an `OPEN_ANSWER` card opens the drawer on its built-in question; it has no question list. The
-  first thumbnail that fails to load reads the lesson's submissions once more without the cache (`listByLesson` with no
-  `courseId`), once per lesson loaded; the cache keeps the old links.
+  first photo that fails to load reads the lesson's submissions once more without the cache (`listByLesson` with no
+  `courseId`), once per lesson loaded; the cache keeps the old links. The card's `stale` does the same read every time. A re-read that fails says so in a
+  toast.
 - Only MULTIPLE_CHOICE, TEXT_ANSWER and OPEN_ANSWER exercises render an answer input.
 - Photo thumbnails use the attachment's view link, which works for 6 hours; a page left open
   longer shows broken thumbnails until it is reloaded.
@@ -131,7 +148,12 @@ leaving an approved exercise out, the handed-in line, no Submit when all are app
 Open answer tab (the one draft save before the first upload, uploads outside the queue and two
 at a time, the limit, refusals and Retry, Remove and the time limit on a preparing photo,
 Submit during an upload, leaving the page, the
-locked and photos-off tabs, the answered count).
-`lesson-submissions/lesson-submissions.component.spec.ts`: an Open answer card and its direct drawer (also opened again by one click after it was closed), the thumbnails (link, new tab, lazy, fixed size), the one re-read after a failed photo, never a second, and an answer for a lesson already left dropped.
-`lesson-exercises/lesson-exercises.component.spec.ts`: the card button's label for each state, and against the real cache a student's list read again from the server after a submit, a first save and a failed submit, and a teacher's served from the cache. No other screen here has a spec: the sidebar
+locked and photos-off tabs, the answered count) and the options and teacher remarks (option shapes, Right and Wrong
+badges, the comment as text with its line breaks, under an open answer's photos, on an approved exercise), and when a mark shows (`when a mark shows`: hidden by a change, a late or failed save answer,
+two saves queued, across two exercises, changed back, Fast Fill, photos).
+`lesson-submissions/lesson-submissions.component.spec.ts`: an Open answer card and its direct drawer (also opened again by one click after it was closed), which entries get mark buttons, a saved mark kept when the drawer is opened again, the one re-read after a failed photo, never a second, the reads after a changed answer (cache-free, the running one cancelled, a failed one said in a toast), and an answer for a lesson already left dropped.
+`review-answer/review-answer.component.spec.ts`: the order of marks, a comment crossing a mark, sign-out, and the answer card (text, photos and viewer, mark buttons, comment editor, focus).
+`review-answer/has-answer.spec.ts`: which answers can be marked.
+`lesson-exercises/lesson-exercises.component.spec.ts`: the card button's label for each state, and against the real cache a student's list read again from the server after a submit, a first save and a failed submit, and a teacher's served from the cache, `myMarks` and the review asked for a student only, the marks and comments on
+the meta line, and the review card (absent, failed, or answering after the lesson changed). No other screen here has a spec: the sidebar
 row, the front page button and the old `race` address's redirect are checked by using them.

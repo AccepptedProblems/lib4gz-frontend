@@ -10,14 +10,14 @@
   </div>
 } @else {
   <div class="quizzes">
-    <h2 class="text-title-large quizzes__title">Fisher Quizzes</h2>
-    <p class="text-body-medium quizzes__muted">
+    <h2 class="text-headline-medium quizzes__title">Fisher Quizzes</h2>
+    <p class="text-body-large quizzes__muted">
       A quiz is a set of questions for a live game of Tangerine Fisher.
       <a [routerLink]="['/course', courseId(), 'games', 'tangerine-fisher']">Back to the game</a>
     </p>
 
     <div class="create">
-      <label class="text-label-large" for="new-title">New quiz</label>
+      <label class="text-title-medium" for="new-title">New quiz</label>
       <div class="create__row">
         <input id="new-title" type="text" class="small-input create__input" placeholder="Quiz title" autocomplete="off"
           [value]="newTitle()" [disabled]="busy()" [attr.aria-invalid]="titleError() ? 'true' : null"
@@ -37,7 +37,7 @@
     }
 
     @if (quizzes().length === 0) {
-      <p class="text-body-medium quizzes__muted">
+      <p class="text-body-large quizzes__muted">
         No quizzes yet. Create one above, then fill it with questions to play live with your class.
       </p>
     } @else {
@@ -45,8 +45,8 @@
         @for (quiz of quizzes(); track quiz.id) {
           <li class="quiz-list__item">
             <a class="quiz-list__open" [routerLink]="['/course', courseId(), 'manage', 'fisher-quizzes', quiz.id]">
-              <span class="quiz-list__name">{{ quiz.title }}</span>
-              <span class="quiz-list__meta text-body-small">
+              <span class="quiz-list__name text-title-medium">{{ quiz.title }}</span>
+              <span class="quiz-list__meta text-body-medium">
                 {{ quiz.questionCount === 1 ? '1 question' : quiz.questionCount + ' questions' }}
                 · {{ quiz.updatedAt | date: 'mediumDate' }}
               </span>
@@ -62,7 +62,7 @@
 
     @if (hasPrevious() || hasNext()) {
       <nav class="pager" aria-label="Quiz pages">
-        <span class="text-body-small quizzes__muted">Page {{ pageNumber() }}</span>
+        <span class="text-body-medium quizzes__muted">Page {{ pageNumber() }}</span>
         <div class="pager__buttons">
           <lib-button variant="secondary" size="sm" [disabled]="!hasPrevious() || refreshing()" (buttonClick)="previousPage()">Previous</lib-button>
           <lib-button variant="secondary" size="sm" [disabled]="!hasNext() || refreshing()" (buttonClick)="nextPage()">Next</lib-button>

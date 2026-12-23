@@ -7,7 +7,7 @@ export type ChipVariant = 'default' | 'success' | 'warning' | 'error' | 'neutral
   standalone: true,
   template: `
     <button
-      class="chip"
+      class="chip text-body-medium"
       [class.selected]="selected()"
       [class]="'variant-' + variant()"
       [attr.aria-selected]="selected()"
@@ -16,7 +16,7 @@ export type ChipVariant = 'default' | 'success' | 'warning' | 'error' | 'neutral
     >
       <span class="chip__label">{{ label() }}</span>
       @if (count() !== null && count()! > 0) {
-        <span class="chip__count">{{ count() }}</span>
+        <span class="chip__count text-label-medium">{{ count() }}</span>
       }
     </button>
   `,

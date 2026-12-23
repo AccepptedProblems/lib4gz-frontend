@@ -50,8 +50,9 @@
   border: none;
   cursor: pointer;
   color: var(--text-secondary-color, #646464);
-  font-weight: 500;
-  font-size: 14px;
+  font-size: var(--body-large-size);
+  line-height: var(--body-large-height);
+  font-weight: var(--body-large-weight);
   border-bottom: 2px solid transparent;
   transition: all 200ms ease;
   white-space: nowrap;
@@ -65,6 +66,7 @@
   &--active {
     color: var(--primary-color-700);
     border-bottom-color: var(--primary-color-600, #00897b);
+    font-weight: var(--title-medium-weight);
   }
 }
 
@@ -99,8 +101,6 @@
   border: none;
   border-radius: var(--radius-md);
   color: var(--text-secondary-color);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
   cursor: pointer;
   transition: color var(--duration-normal) var(--easing-ease), background var(--duration-normal) var(--easing-ease);
 
@@ -124,5 +124,5 @@
 
 @media (max-width: bp.$mobile-large-breakpoint) {
   .lesson-content { padding: 16px }
-  .tab-button { padding: 8px 14px; font-size: 13px }
+  .tab-button { padding: 8px 14px }
 }

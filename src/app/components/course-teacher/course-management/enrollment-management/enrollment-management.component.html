@@ -74,14 +74,14 @@
       <p class="text-body-medium page-error" role="alert">{{ pageError() }}</p>
     }
     <div class="table-wrapper" [attr.aria-busy]="refreshing()">
-      <table class="data-table">
+      <table class="data-table text-body-large">
         <thead>
           <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Role</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="col-date">Joined</th>
-            <th scope="col" class="col-actions"></th>
+            <th scope="col" class="text-title-medium">Name</th>
+            <th scope="col" class="text-title-medium">Role</th>
+            <th scope="col" class="text-title-medium">Status</th>
+            <th scope="col" class="text-title-medium col-date">Joined</th>
+            <th scope="col" class="text-title-medium col-actions"></th>
           </tr>
         </thead>
         <tbody>
@@ -89,7 +89,7 @@
             <tr>
               <td>
                 {{ enrollment.user.name }}
-                <span class="text-body-small user-email">{{ enrollment.user.email }}</span>
+                <span class="text-body-medium user-email">{{ enrollment.user.email }}</span>
               </td>
               <td>
                 <lib-badge [variant]="getRoleBadgeVariant(enrollment.role)">
@@ -170,7 +170,7 @@
 
     <!-- Pagination -->
     <div class="pagination">
-      <span class="text-body-small text-secondary">Page {{ pageNumber() }}</span>
+      <span class="text-body-medium text-secondary">Page {{ pageNumber() }}</span>
       <div class="pagination__controls">
         <button
           class="pagination-btn"
@@ -223,6 +223,6 @@
   (cancel)="cancelDelete()"
 >
   <p>Are you sure you want to remove <strong>{{ deleteEnrollmentName() }}</strong>?</p>
-  <p class="text-body-small warning-text">They lose access to the course and stay in the list as Inactive. They cannot come back by link or join code until you approve them.</p>
+  <p class="text-title-small warning-text">They lose access to the course and stay in the list as Inactive. They cannot come back by link or join code until you approve them.</p>
 </lib-dialog>
 }

@@ -117,61 +117,61 @@
 
   --headline-medium-size: var(--font-size-xl);
   --headline-medium-height: 36px;
-  --headline-medium-weight: var(--font-weight-regular);
+  --headline-medium-weight: var(--font-weight-semibold);
   --headline-medium-tracking: 0px;
 
   --headline-small-size: var(--font-size-l);
-  --headline-small-height: 32px;
-  --headline-small-weight: var(--font-weight-regular);
+  --headline-small-height: 28px;
+  --headline-small-weight: var(--font-weight-semibold);
   --headline-small-tracking: 0px;
 
   /* Title Typography */
-  --title-large-size: 23px;
-  --title-large-height: 28px;
+  --title-large-size: var(--font-size-m);
+  --title-large-height: 24px;
   --title-large-weight: var(--font-weight-semibold);
   --title-large-tracking: 0px;
 
   --title-medium-size: var(--font-size-s);
   --title-medium-height: 24px;
   --title-medium-weight: var(--font-weight-semibold);
-  --title-medium-tracking: 0.15px;
+  --title-medium-tracking: 0px;
 
   --title-small-size: var(--font-size-xs);
   --title-small-height: 20px;
   --title-small-weight: var(--font-weight-semibold);
-  --title-small-tracking: 0.1px;
+  --title-small-tracking: 0px;
 
   /* Body Typography */
   --body-large-size: var(--font-size-s);
   --body-large-height: 24px;
   --body-large-weight: var(--font-weight-regular);
-  --body-large-tracking: 0.5px;
+  --body-large-tracking: 0px;
 
-  --body-medium-size: var(--font-size-s);
+  --body-medium-size: var(--font-size-xs);
   --body-medium-height: 20px;
   --body-medium-weight: var(--font-weight-regular);
-  --body-medium-tracking: 0.25px;
+  --body-medium-tracking: 0px;
 
-  --body-small-size: var(--font-size-xs);
+  --body-small-size: var(--font-size-xxs);
   --body-small-height: 18px;
-  --body-small-weight: var(--font-weight-bold);
-  --body-small-tracking: 0.4px;
+  --body-small-weight: var(--font-weight-regular);
+  --body-small-tracking: 0px;
 
   /* Label Typography */
   --label-large-size: 14px;
-  --label-large-height: 20px;
-  --label-large-weight: var(--font-weight-medium);
-  --label-large-tracking: 0.1px;
+  --label-large-height: 18px;
+  --label-large-weight: var(--font-weight-semibold);
+  --label-large-tracking: 0px;
 
   --label-medium-size: 12px;
-  --label-medium-height: 16px;
-  --label-medium-weight: var(--font-weight-medium);
-  --label-medium-tracking: 0.5px;
+  --label-medium-height: 18px;
+  --label-medium-weight: var(--font-weight-semibold);
+  --label-medium-tracking: 0px;
 
-  --label-small-size: 11px;
-  --label-small-height: 16px;
-  --label-small-weight: var(--font-weight-medium);
-  --label-small-tracking: 0.5px;
+  --label-small-size: 12px;
+  --label-small-height: 18px;
+  --label-small-weight: var(--font-weight-semibold);
+  --label-small-tracking: 0px;
 }
 
 /* Global box-model reset — border-box prevents overflow when padding
@@ -184,10 +184,22 @@
 /* Global font inheritance - ensures consistent font across the entire app */
 body {
   font-family: var(--font-family);
+  color: var(--text-primary-color);
+  font-size: 16px;
+  line-height: 1.5;
 }
 
 button, input, select, textarea {
   font-family: inherit;
+}
+
+input, select, textarea {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+input:enabled, select:enabled, textarea:enabled {
+  color: inherit;
 }
 
 /* Typography Mixins - Use these for extending typography styles */
@@ -397,25 +409,25 @@ button, input, select, textarea {
 
 /* HTML element mapping - using @include for better performance */
 h1 {
-  @include text-headline-large;
-  margin-top: 0;
-  margin-bottom: var(--spacing-md);
-}
-
-h2 {
   @include text-headline-medium;
   margin-top: 0;
   margin-bottom: var(--spacing-md);
 }
 
+h2 {
+  @include text-title-large;
+  margin-top: 0;
+  margin-bottom: var(--spacing-md);
+}
+
 h3 {
-  @include text-headline-small;
+  @include text-title-medium;
   margin-top: 0;
   margin-bottom: var(--spacing-md);
 }
 
 h4 {
-  @include text-title-large;
+  @include text-title-small;
   margin-top: 0;
   margin-bottom: var(--spacing-md);
 }
@@ -433,7 +445,7 @@ h6 {
 }
 
 p {
-  @include text-body-medium;
+  @include text-body-large;
   margin-top: 0;
   margin-bottom: var(--spacing-md);
 }
@@ -451,6 +463,9 @@ p {
 
     --display-small-size: 32px;
     --display-small-height: 40px;
+
+    --headline-medium-size: 24px;
+    --headline-medium-height: 28px;
   }
 }
 

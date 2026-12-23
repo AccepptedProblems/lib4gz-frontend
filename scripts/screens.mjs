@@ -3,20 +3,29 @@
 // signed in), so a change to the look can be compared before and after.
 //
 //   npm run build
-//   node scripts/screens.mjs <output folder> [moment ...]
+//   node scripts/screens.mjs <output folder> [moment ...] [--census]
+//
+// --census also writes <picture name>.json beside each picture: the styles of its text and typing boxes (scripts/type-census.mjs).
 //
 // Moments (routes in src/app/app.routes.ts): login, dashboard, profile, lesson-summary, lesson-exercises,
 // lesson-submissions, lesson-submissions-sheet (the first exercise opened and its first question pressed, so the side
 // sheet of hand-ins is open), attempt (an exercise attempt whose first exercise is multiple choice), manage-material,
-// manage-enrollment, manage-lesson (lesson detail), manage-editor (exercise editor) and manage-game-questions.
-// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png.
+// manage-enrollment, manage-lesson (lesson detail), manage-editor (exercise editor), manage-game-questions,
+// manage-submissions (the lessons with hand-ins), manage-submissions-students (one lesson, By student),
+// manage-submissions-student (one student's lesson: the review and the answers) and manage-submissions-questions (one
+// lesson, By question, its first question, a multiple choice one, chosen).
+// lesson-exercises and attempt are seen as a student (`learner`), the rest as the teacher.
+// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 34 files for the 17 moments.
+// manage-submissions-student and manage-submissions-questions are taller (their `height`), so the whole screen is in one
+// picture: the manage area scrolls inside the window.
 //
 // Fixtures: one course, one module, one lesson with three exercises (multiple choice, text answer, open answer) and four
-// students with hand-ins in mixed statuses. A moment is ready when a text of its fixtures shows on the page, plus a short
+// students with hand-ins, two of them still a draft. Every screen's answers, marks, comments, counts and photos come from
+// one table of who answered what, so the screens agree. A moment is ready when a text of its fixtures shows on the page, plus a short
 // settle time.
 //
 // It serves the existing build from dist/lib4gz-fe/browser on a local port, starts headless Brave (CHROME_BIN
-// overrides the path) with a throwaway profile, and drives it over the DevTools Protocol: a fake signed-in teacher,
+// overrides the path) with a throwaway profile, and drives it over the DevTools Protocol: a fake signed-in teacher or student,
 // every /api/ request answered here from small fixtures (the real backend is never reached; an /api/ call with no
 // fixture fails the run). It fails if a request leaves for any host but the two font hosts.
 import { spawn } from 'node:child_process';
@@ -25,22 +34,27 @@ import { mkdtempSync, mkdirSync, readFileSync, existsSync, statSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TYPE_CENSUS } from './type-census.mjs';
 
 const COURSE = 'crs_pic';
 const LESSON = 'les_pic';
 const L = `/course/${COURSE}/lesson/${LESSON}`;
 const M = `/course/${COURSE}/manage`;
-// route: where to go; text: shown once the screen has its data; steps: [selector to click, text or selector awaited after]
+// route: where to go; text: shown once the screen has its data; show: scrolled into view before the picture; steps: [selector to click, text or selector awaited after]
 const MOMENTS = {
   login: { route: '/login', text: 'Sign in', signedIn: false },
   dashboard: { route: '/', text: 'Math Club' },
   profile: { route: '/profile', text: '@mai' },
   'lesson-summary': { route: `${L}/summary`, text: 'A story has characters' },
-  'lesson-exercises': { route: `${L}/exercises`, text: 'Reading check' },
+  'lesson-exercises': { route: `${L}/exercises`, text: 'Reading check', learner: true },
   'lesson-submissions': { route: `${L}/submissions`, text: 'Reflection essay' },
   'lesson-submissions-sheet': { route: `${L}/submissions`, text: 'Reading check', steps: [['.exercise-card--clickable', '.question-item'], ['.question-item', '.submission-message']] },
-  attempt: { route: `${L}/attempt`, text: 'Who is the main character' },
+  attempt: { route: `${L}/attempt`, text: 'Who is the main character', learner: true, show: '.answer-review__comment' },
   'manage-material': { route: `${M}/material`, text: 'Reading a story' },
+  'manage-submissions': { route: `${M}/submissions`, text: 'handed in' },
+  'manage-submissions-students': { route: `${M}/submissions/lesson/${LESSON}`, text: 'exercises handed in' },
+  'manage-submissions-student': { route: `${M}/submissions/lesson/${LESSON}/student/usr_linh`, text: 'left to review', height: { desktop: 1800, phone: 2300 } },
+  'manage-submissions-questions': { route: `${M}/submissions/lesson/${LESSON}?view=questions`, text: 'Open hand-in', height: { desktop: 1200, phone: 1500 } },
   'manage-enrollment': { route: `${M}/enrollment`, text: 'Bao Le' },
   'manage-lesson': { route: `${M}/material/lesson/${LESSON}`, text: 'Reflection essay' },
   'manage-editor': { route: `${M}/exercise/ex_mc/edit?lessonId=${LESSON}`, text: 'Who is the main character' },
@@ -50,10 +64,10 @@ const SIZES = [
   { name: 'desktop', width: 1440, height: 900, mobile: false },
   { name: 'phone', width: 390, height: 844, mobile: true },
 ];
-const OUT = process.argv[2];
-const ASKED = process.argv.slice(3);
+const CENSUS = process.argv.includes('--census');
+const [OUT, ...ASKED] = process.argv.slice(2).filter(a => a !== '--census');
 if (!OUT || ASKED.some(m => !(m in MOMENTS))) {
-  console.error(`usage: node scripts/screens.mjs <output folder> [${Object.keys(MOMENTS).join('|')} ...]`);
+  console.error(`usage: node scripts/screens.mjs <output folder> [${Object.keys(MOMENTS).join('|')} ...] [--census]`);
   process.exit(2);
 }
 const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
@@ -81,9 +95,9 @@ const STUDENTS = [
 ];
 // one submission status per student, per exercise
 const STATUSES = {
-  ex_mc: ['APPROVED', 'SUBMITTED', 'NEEDS_REVISION', 'SUBMITTED'],
-  ex_text: ['SUBMITTED', 'APPROVED', 'DRAFT', 'SUBMITTED'],
-  ex_open: ['SUBMITTED', 'SUBMITTED', 'APPROVED', 'NEEDS_REVISION'],
+  ex_mc: ['SUBMITTED', 'SUBMITTED', 'SUBMITTED', 'SUBMITTED'],
+  ex_text: ['SUBMITTED', 'SUBMITTED', 'DRAFT', 'SUBMITTED'],
+  ex_open: ['SUBMITTED', 'DRAFT', 'SUBMITTED', 'SUBMITTED'],
 };
 
 const OPTIONS = [
@@ -94,15 +108,20 @@ const OPTIONS = [
 const MC_CONTENT = ['Who is the main character of the story?', 'What problem does the story begin with?', 'What lesson does the story teach?'];
 const TEXT_CONTENT = ['Write one sentence about the setting.', 'Name two things the main character wants.'];
 const OPEN_CONTENT = ['Write a short paragraph about a time you kept trying.'];
+const CONTENT = { ex_mc: MC_CONTENT, ex_text: TEXT_CONTENT, ex_open: OPEN_CONTENT };
+// the right option of each multiple choice question
+const KEY = [1, 0, 0];
 
 const question = (exId, i, content, meta) => ({ id: `q_${exId}_${i}`, exerciseId: exId, content, orderIndex: i, meta, visibility: 'VISIBLE', createdAt: T0, updatedAt: T0 });
-// a student's view of the multiple choice questions: options are plain strings
-const mcQuestionsStudent = () => MC_CONTENT.map((c, i) => question('ex_mc', i, c, { options: OPTIONS[i] }));
+// set per moment: who is signed in, the course's teacher or one of its students
+let learner = false;
+// a student's view of the multiple choice questions: options carry the text only
+const mcQuestionsStudent = () => MC_CONTENT.map((c, i) => question('ex_mc', i, c, { options: OPTIONS[i].map(text => ({ text })) }));
 // the editor's view: options carry the right answer
-const mcQuestionsEditor = () => MC_CONTENT.map((c, i) => question('ex_mc', i, c, { options: OPTIONS[i].map((text, k) => ({ text, isCorrect: k === (i === 2 ? 0 : 1 - (i % 2)) })) }));
+const mcQuestionsEditor = () => MC_CONTENT.map((c, i) => question('ex_mc', i, c, { options: OPTIONS[i].map((text, k) => ({ text, isCorrect: k === KEY[i] })) }));
 const textQuestions = () => TEXT_CONTENT.map((c, i) => question('ex_text', i, c, {}));
 const openQuestions = () => OPEN_CONTENT.map((c, i) => question('ex_open', i, c, {}));
-const QUESTIONS = { ex_mc: mcQuestionsStudent, ex_text: textQuestions, ex_open: openQuestions };
+const QUESTIONS = { ex_mc: () => (learner ? mcQuestionsStudent() : mcQuestionsEditor()), ex_text: textQuestions, ex_open: openQuestions };
 
 const EX = [
   { id: 'ex_mc', title: 'Reading check', type: 'MULTIPLE_CHOICE', orderIndex: 0, questionCount: 3, settings: {} },
@@ -113,27 +132,61 @@ const EX = [
   mySubmissionStatus: i === 0 ? 'DRAFT' : null, mySubmissionId: i === 0 ? 'sub_mine' : null, ...e,
 }));
 
-function answerText(exId, qi, s) {
-  if (exId === 'ex_mc') return OPTIONS[qi][(s + qi) % 3];
-  if (exId === 'ex_text') return ['The story happens in a small fishing village.', 'She wants to find her lost boat and to make new friends.'][qi];
-  return 'Last winter I wanted to learn the guitar. My fingers hurt and the songs sounded bad, but I practised every day and now I can play three songs.';
+// ---- the one story of who answered what: every screen's answers, marks, comments and counts come from here -----------
+// the option each student picked for the three multiple choice questions, students in the order of STUDENTS
+const MC_PICKS = [[1, 1, 0], [0, 0, 1], [2, 2, 0], [1, 0, 0]];
+const TEXT_ANSWERS = ['The story happens in a small fishing village.', 'She wants to find her lost boat and to make new friends.'];
+const OPEN_ANSWER = 'Last winter I wanted to learn the guitar. My fingers hurt and the songs sounded bad, but I practised every day and now I can play three songs.';
+// keys are <student>:<exercise>:<question>
+const COMMENTS = {
+  '0:ex_mc:1': 'Read the first page again.\nWhat did the fisherman lose?',
+  '0:ex_open:0': 'Lovely pictures. Which song do you like best?',
+  '1:ex_mc:0': 'Who does the story follow?',
+};
+// marks set by hand; multiple choice is marked by the key, except the one the teacher took back
+const TEACHER_MARKS = { '0:ex_text:1': 'RIGHT', '3:ex_text:0': 'RIGHT', '3:ex_text:1': 'WRONG', '3:ex_open:0': 'RIGHT' };
+const UNMARKED = '2:ex_mc:0';
+// photos are small drawings written into their addresses, so nothing is fetched
+const drawing = body => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320">${body}</svg>`)}`;
+const PHOTOS = {
+  '0:ex_open': [
+    drawing('<rect width="320" height="320" fill="#bfe3f5"/><circle cx="240" cy="80" r="40" fill="#f6c445"/><path d="M0 320 110 150 190 250 240 190 320 320Z" fill="#3f8f5b"/>'),
+    drawing('<rect width="320" height="320" fill="#f3e2c7"/><circle cx="160" cy="215" r="75" fill="#a0522d"/><circle cx="160" cy="130" r="50" fill="#a0522d"/><circle cx="160" cy="185" r="25" fill="#3b2414"/><rect x="148" y="20" width="24" height="100" fill="#3b2414"/>'),
+  ],
+};
+const photosOf = (s, exId) => (PHOTOS[`${s}:${exId}`] ?? []).map((url, i) => ({
+  id: `att_${s}_${exId}_${i}`, kind: 'IMAGE', contentType: 'image/svg+xml', sizeBytes: url.length, url, urlExpiresAt: Date.now() + 6 * 3600 * 1000, createdAt: T0,
+}));
+
+function answerOf(s, exId, qi) {
+  const key = `${s}:${exId}:${qi}`;
+  const byKey = exId === 'ex_mc' && key !== UNMARKED && STATUSES[exId][s] !== 'DRAFT';
+  const mark = byKey ? (MC_PICKS[s][qi] === KEY[qi] ? 'RIGHT' : 'WRONG') : TEACHER_MARKS[key] ?? null;
+  return {
+    id: `ans_${exId}_${s}_${qi}`, questionId: `q_${exId}_${qi}`, questionContent: CONTENT[exId][qi],
+    answer: exId === 'ex_mc' ? OPTIONS[qi][MC_PICKS[s][qi]] : exId === 'ex_text' ? TEXT_ANSWERS[qi] : OPEN_ANSWER,
+    teacherComment: COMMENTS[key] ?? null, mark, markSource: byKey ? 'KEY' : mark && 'TEACHER',
+    answeredAt: T0, createdAt: T0, updatedAt: T0,
+  };
 }
+const answersOf = (s, exId) => CONTENT[exId].map((_, qi) => answerOf(s, exId, qi));
+const handIn = (s, exId) => {
+  const status = STATUSES[exId][s];
+  return {
+    id: `sub_${exId}_${s}`, exerciseId: exId, user: STUDENTS[s], status, createdAt: T0 + s * DAY, updatedAt: T0 + s * DAY,
+    submittedAt: status === 'DRAFT' ? null : T0 + s * DAY, approvedAt: null, attachments: photosOf(s, exId), answers: answersOf(s, exId),
+  };
+};
+const handedIn = s => Object.keys(STATUSES).filter(exId => STATUSES[exId][s] !== 'DRAFT');
+// what a set of answers counts to
+const tallyOf = answers => ({
+  toMark: answers.filter(a => !a.mark).length, right: answers.filter(a => a.mark === 'RIGHT').length,
+  wrong: answers.filter(a => a.mark === 'WRONG').length, comments: answers.filter(a => a.teacherComment).length,
+});
 function submissionsOf(exId, withAnswers) {
-  const qs = QUESTIONS[exId]();
-  return STUDENTS.map((user, s) => {
-    const status = STATUSES[exId][s];
-    const sub = {
-      id: `sub_${exId}_${s}`, exerciseId: exId, user, status, createdAt: T0 + s * DAY, updatedAt: T0 + s * DAY,
-      submittedAt: status === 'DRAFT' ? null : T0 + s * DAY, approvedAt: status === 'APPROVED' ? T0 + s * DAY + 3600000 : null,
-    };
-    if (withAnswers) {
-      sub.attachments = [];
-      sub.answers = qs.map((q, qi) => ({
-        id: `ans_${exId}_${s}_${qi}`, questionId: q.id, questionContent: q.content, answer: answerText(exId, qi, s),
-        teacherComment: status === 'NEEDS_REVISION' && qi === 0 ? 'Please look at the text again.' : null, createdAt: T0, updatedAt: T0,
-      }));
-    }
-    return sub;
+  return STUDENTS.map((_, s) => {
+    const { attachments, answers, ...sub } = handIn(s, exId);
+    return withAnswers ? { ...sub, attachments, answers } : sub;
   });
 }
 
@@ -169,30 +222,83 @@ const GAME_QUESTIONS = [
   ['Which word is a verb?', ['Table', 'Quickly', 'Run'], 2],
 ].map(([content, options, correctIndex], i) => ({ id: `gq_${i}`, courseId: COURSE, moduleId: 'mod_pic', content, options, correctIndex, orderIndex: i, createdAt: T0, updatedAt: T0 }));
 
+// ---- the student's side: Linh, the first student, who has handed in all three exercises and been reviewed
+const LEARNER_ME = { ...STUDENTS[0], username: 'linh', role: 'USER', emailVerified: true, googleConnected: false };
+const me = () => (learner ? LEARNER_ME : ME);
+// she has handed in every exercise, so the lesson is complete from the first read (else the app celebrates over the picture)
+const courseBody = () => (learner ? {
+  ...COURSE_BODY, myEnrollment: { id: 'enr_0', role: 'LEARNER', status: 'ACTIVE', joinedAt: T0 },
+  progress: { ...COURSE_BODY.progress, completedLessons: 1 },
+} : COURSE_BODY);
+const lessonBody = () => (learner ? { ...LESSON_BASE, completed: true, completedExerciseCount: 3 } : LESSON_BASE);
+const exercisesBody = () => (learner ? EX.map(e => ({ ...e, mySubmissionStatus: STATUSES[e.id][0], mySubmissionId: `sub_${e.id}_0` })) : EX);
+const REVIEW = {
+  lessonId: LESSON, userId: STUDENTS[0].id, writtenBy: teacher, updatedAt: T0,
+  content: 'Good work, Linh. You followed the story well and you picked the main character at once.\n\nNext time, read the beginning twice before you choose what the problem is.',
+};
+
+// ---- reviewing: By student's two lists and Linh's lesson -------------------------------------------------------------
+const reviewRow = s => ({
+  user: STUDENTS[s], exercisesHandedIn: handedIn(s).length, exerciseCount: 3,
+  ...tallyOf(handedIn(s).flatMap(exId => answersOf(s, exId))),
+});
+const reviewLists = () => {
+  const rows = STUDENTS.map((_, s) => reviewRow(s));
+  return { toReview: rows.filter(r => r.toMark > 0), reviewed: rows.filter(r => r.toMark === 0) };
+};
+const studentReview = () => ({
+  user: STUDENTS[0], toReview: reviewLists().toReview.length, previousUserId: null, nextUserId: STUDENTS[1].id, review: REVIEW,
+  exercises: EX.map(e => ({ id: e.id, title: e.title, type: e.type, orderIndex: e.orderIndex, questions: QUESTIONS[e.id](), submission: handIn(0, e.id) })),
+});
+
+// By question: every question with its numbers over the students who handed it in, and their answers to the first one
+const handedInBy = exId => STUDENTS.map((_, s) => s).filter(s => STATUSES[exId][s] !== 'DRAFT');
+const reviewQuestions = () => ({
+  exercises: EX.map(e => ({
+    id: e.id, title: e.title, type: e.type, orderIndex: e.orderIndex,
+    questions: QUESTIONS[e.id]().map((q, qi) => {
+      const answers = handedInBy(e.id).map(s => answerOf(s, e.id, qi));
+      const { toMark, comments } = tallyOf(answers);
+      const tally = e.id !== 'ex_mc' ? null : q.meta.options.map(o => ({ text: o.text, count: answers.filter(a => a.answer === o.text).length }));
+      return { question: q, answers: answers.length, toMark, comments, tally };
+    }),
+  })),
+});
+const reviewAnswers = () => handedInBy('ex_mc').map(s => ({
+  user: STUDENTS[s], submissionId: `sub_ex_mc_${s}`, attachments: [], answer: answerOf(s, 'ex_mc', 0),
+}));
+
 const ok = body => ({ status: 200, body });
 
 function fixture(method, path, query) {
   const exact = p => path === p;
   if (method === 'POST' && /^\/api\/v1\/lessons\/[^/]+\/visit$/.test(path)) return { status: 204, body: '' };
   if (method !== 'GET') return null;
-  if (exact('/api/v1/users/me')) return ok(ME);
+  if (exact('/api/v1/users/me')) return ok(me());
   if (exact('/api/v1/users/me/courses')) return ok({ created: [COURSE_BODY], enrolled: [OTHER_COURSE] });
   if (exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: {} });
-  if (exact(`/api/v1/courses/${COURSE}`)) return ok(COURSE_BODY);
-  if (exact(`/api/v1/courses/${COURSE}/syllabus`)) return ok({ course: COURSE_BODY, modules: [{ ...MODULE, lessons: [LESSON_BASE] }] });
+  if (exact(`/api/v1/courses/${COURSE}`)) return ok(courseBody());
+  if (exact(`/api/v1/courses/${COURSE}/syllabus`)) return ok({ course: courseBody(), modules: [{ ...MODULE, lessons: [lessonBody()] }] });
   if (exact(`/api/v1/courses/${COURSE}/modules`)) return ok([MODULE]);
   if (exact('/api/v1/modules/mod_pic')) return ok(MODULE);
-  if (exact('/api/v1/modules/mod_pic/lessons')) return ok([LESSON_BASE]);
-  if (exact(`/api/v1/lessons/${LESSON}`)) return ok({ ...LESSON_BASE, module: { id: MODULE.id, title: MODULE.title, orderIndex: 0 }, summary: SUMMARY, exercises: EX });
+  if (exact('/api/v1/modules/mod_pic/lessons')) return ok([lessonBody()]);
+  if (exact(`/api/v1/lessons/${LESSON}`)) return ok({ ...lessonBody(), module: { id: MODULE.id, title: MODULE.title, orderIndex: 0 }, summary: SUMMARY, exercises: exercisesBody() });
   if (exact(`/api/v1/lessons/${LESSON}/summary`)) return ok(SUMMARY);
   if (exact(`/api/v1/lessons/${LESSON}/exercises`)) {
     const expand = (query.get('expand') || '').split(',');
+    if (expand.includes('myMarks')) {
+      return ok(EX.map(e => {
+        const { right, wrong, comments } = tallyOf(answersOf(0, e.id));
+        return { ...e, mySubmissionStatus: STATUSES[e.id][0], myRightCount: right, myMarkedCount: right + wrong, myCommentCount: comments };
+      }));
+    }
     if (!expand.includes('questions')) return ok(EX);
     return ok(EX.map(e => ({
       ...e, questions: QUESTIONS[e.id](),
-      mySubmission: e.id === 'ex_mc' ? { id: 'sub_mine', exerciseId: 'ex_mc', user: teacher, status: 'DRAFT', createdAt: T0, updatedAt: T0, submittedAt: null, approvedAt: null, attachments: [], answers: [{ id: 'ans_mine', questionId: 'q_ex_mc_0', questionContent: MC_CONTENT[0], answer: OPTIONS[0][1], teacherComment: null, createdAt: T0, updatedAt: T0 }] } : null,
+      mySubmission: learner ? handIn(0, e.id) : e.id === 'ex_mc' ? { id: 'sub_mine', exerciseId: 'ex_mc', user: teacher, status: 'DRAFT', createdAt: T0, updatedAt: T0, submittedAt: null, approvedAt: null, attachments: [], answers: [{ id: 'ans_mine', questionId: 'q_ex_mc_0', questionContent: MC_CONTENT[0], answer: OPTIONS[0][1], teacherComment: null, mark: null, markSource: null, answeredAt: T0, createdAt: T0, updatedAt: T0 }] } : null,
     })));
   }
+  if (exact(`/api/v1/lessons/${LESSON}/reviews/me`)) return ok(REVIEW);
   if (exact(`/api/v1/lessons/${LESSON}/submissions`)) {
     return ok({ exercises: EX.map(e => ({ id: e.id, title: e.title, type: e.type, orderIndex: e.orderIndex, questions: QUESTIONS[e.id](), submissions: submissionsOf(e.id, true) })) });
   }
@@ -203,6 +309,11 @@ function fixture(method, path, query) {
   m = path.match(/^\/api\/v1\/exercises\/(ex_[a-z]+)\/submissions$/);
   if (m) return ok(submissionsOf(m[1], false));
   if (exact(`/api/v1/courses/${COURSE}/enrollments`)) return ok({ items: ENROLLMENTS, nextCursor: null });
+  if (exact(`/api/v1/courses/${COURSE}/review/lessons`)) return ok({ toReview: 3, lessons: [{ lessonId: LESSON, lessonTitle: 'Reading a story', moduleTitle: MODULE.title, handedIn: 4, toReview: 3, notHandedIn: 1 }] });
+  if (exact(`/api/v1/lessons/${LESSON}/review/students`)) return ok({ items: reviewLists()[query.get('list')], nextCursor: null });
+  if (exact(`/api/v1/lessons/${LESSON}/review/students/usr_linh`)) return ok(studentReview());
+  if (exact(`/api/v1/lessons/${LESSON}/review/questions`)) return ok(reviewQuestions());
+  if (exact('/api/v1/questions/q_ex_mc_0/review/answers')) return ok({ items: reviewAnswers(), nextCursor: null });
   if (exact(`/api/v1/courses/${COURSE}/game-questions/counts`)) return ok({ total: GAME_QUESTIONS.length, modules: [{ moduleId: 'mod_pic', count: GAME_QUESTIONS.length }] });
   if (exact(`/api/v1/courses/${COURSE}/game-questions`)) return ok({ items: GAME_QUESTIONS, nextCursor: null });
   return null;
@@ -353,11 +464,12 @@ async function main() {
     await cdp.send('Network.enable');
     await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     const farFuture = Date.now() + 24 * 3600 * 1000;
-    const session = {
+    // user_id keys the client's cache: without it one moment's person could be shown the other's cached course
+    const session = () => ({
       access_token: 'pic-access', token_expiry: String(farFuture), refresh_token: 'pic-refresh', refresh_token_expiry: String(farFuture),
-      user: JSON.stringify(ME), user_name: 'Cô Mai', user_role: 'TEACHER',
-    };
-    const sessionScript = `if (location.origin === ${JSON.stringify(origin)}) { const s = ${JSON.stringify(session)}; for (const k in s) localStorage.setItem(k, s[k]); }`;
+      user: JSON.stringify(me()), user_id: me().id, user_name: me().name, user_role: me().role,
+    });
+    const sessionScript = () => `if (location.origin === ${JSON.stringify(origin)}) { const s = ${JSON.stringify(session())}; for (const k in s) localStorage.setItem(k, s[k]); }`;
     let sessionId = null;
     const value = async expression => (await cdp.send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
     const waitFor = async (expression, what) => {
@@ -371,9 +483,10 @@ async function main() {
     const hasText = text => `document.body.innerText.includes(${JSON.stringify(text)})`;
 
     for (const size of SIZES) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: size.mobile });
       for (const name of ASKED.length ? ASKED : Object.keys(MOMENTS)) {
         const moment = MOMENTS[name];
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: moment.height?.[size.name] ?? size.height, deviceScaleFactor: 1, mobile: size.mobile });
+        learner = moment.learner === true;
         if (sessionId) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sessionId });
         sessionId = null;
         if (moment.signedIn === false) {
@@ -381,7 +494,7 @@ async function main() {
           await sleep(500);
           await value('localStorage.clear()');
         } else {
-          sessionId = (await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: sessionScript })).identifier;
+          sessionId = (await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: sessionScript() })).identifier;
         }
         await cdp.send('Page.navigate', { url: `${origin}${moment.route}` });
         await waitFor(hasText(moment.text), `"${moment.text}" on ${name}`);
@@ -391,10 +504,13 @@ async function main() {
           await value(`document.querySelector(${JSON.stringify(clickSel)}).click()`);
           await waitFor(`!!document.querySelector(${JSON.stringify(awaited)})`, awaited);
         }
+        // brought to the middle, clear of the sticky header and footer
+        if (moment.show) await value(`document.querySelector(${JSON.stringify(moment.show)}).scrollIntoView({ block: 'center' })`);
         await sleep(1000); // fonts, icons and transitions
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         const file = resolve(OUT, `${name}-${size.name}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
+        if (CENSUS) writeFileSync(resolve(OUT, `${name}-${size.name}.json`), JSON.stringify(await value(TYPE_CENSUS), null, 2));
         console.log(`saved ${file}`);
       }
     }

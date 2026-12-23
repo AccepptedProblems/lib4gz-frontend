@@ -85,13 +85,13 @@
         } @else {
           <h1 class="text-title-large text-primary sidebar__course-name">{{ course.title }}</h1>
           @if (course.description) {
-            <p class="text-body-medium text-secondary sidebar__description">
+            <p class="text-body-medium sidebar__description">
               {{ course.description }}
             </p>
           }
           @if (course.code) {
             <div class="join-code">
-              <span class="text-label-medium join-code__label">Join code</span>
+              <span class="text-body-medium join-code__label">Join code</span>
               <span class="text-title-medium join-code__value">{{ course.code }}</span>
               <button type="button" class="join-code__copy" aria-label="Copy join code" (click)="copyJoinCode(course.code)">
                 <span class="material-icons" aria-hidden="true">content_copy</span>
@@ -126,7 +126,7 @@
             <span class="material-icons nav-item__icon">{{ item.icon }}</span>
             <span class="text-title-medium nav-item__label">{{ item.label }}</span>
             @if (item.badge != null && item.badge > 0) {
-              <span class="nav-item__badge">{{ item.badge }}</span>
+              <span class="text-label-medium nav-item__badge">{{ item.badge }}</span>
             }
           </button>
         }

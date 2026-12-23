@@ -12,8 +12,7 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 - `lib-button`: its colours and sizes come from the global
   `src/assets/design-system/components/_button.scss`, not from `button.component.scss`. It
   emits `(buttonClick)`, and `type` defaults to `button`, so a form needs `type="submit"`.
-  Five variants: `primary`, `secondary`, `destructive`, `tertiary` (quiet text button),
-  `warning` (orange outline, for a cautious action).
+  Four variants: `primary`, `secondary`, `destructive`, `tertiary` (quiet text button).
 - A status is a `lib-badge`, a filter is a `lib-chip`.
 - Toasts: `<lib-toast />` is mounted once in `src/app/app.component.html`. A screen injects
   `ToastService` and never renders the component.
@@ -25,6 +24,10 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 - `lib-side-sheet` lays out the children of the one projected `sideSheetFooter` block as a
   right-aligned row with the footer's gap. Put the footer's buttons directly inside that
   block.
+- `lib-photo-viewer`: the parent owns `open` and `index`. It hears Esc and the arrow keys on
+  itself and stops them, so a side sheet or dialog underneath stays open. Focus returns to the
+  opener through `cdkTrapFocusAutoCapture`. Host it outside `lib-dialog`'s panel, whose
+  `transform` would confine it to the panel; inside a side sheet it still fills the window.
 - `lib-input` works only as a form control (`ngModel` or a form control). `label` is
   required and `error` is a string the parent supplies.
 
@@ -42,4 +45,4 @@ Owns: the `lib-` components every screen reuses. `../pipes/` follows the same ru
 
 ## Verify
 
-Only `button`, `otp-input` and `toast` have specs.
+Only `button`, `otp-input`, `photo-viewer` and `toast` have specs.

@@ -1,10 +1,10 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { ActivatedRoute, Router, RouterOutlet, NavigationEnd } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
-import { filter } from 'rxjs/operators';
+import { Subject, firstValueFrom, of } from 'rxjs';
+import { catchError, filter, map, switchMap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { CourseService, InviteService } from '../../../services';
+import { CourseService, InviteService, ReviewService } from '../../../services';
 import { CourseResponse } from '../../../shared/models';
 import {
   ButtonComponent,
@@ -44,6 +44,7 @@ export class ManageLayoutComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly courseService = inject(CourseService);
   private readonly inviteService = inject(InviteService);
+  private readonly reviewService = inject(ReviewService);
   private readonly toast = inject(ToastService);
 
   courseId = signal('');
@@ -69,19 +70,35 @@ export class ManageLayoutComponent implements OnInit {
     this.course()?.pendingEnrollmentCount ?? 0
   );
 
+  /** Students to review, added up over the lessons; 0 also while unknown. */
+  toReview = signal(0);
+  private readonly readToReview$ = new Subject<void>();
+
   navItems = computed<SidebarNavItem[]>(() => [
     { id: 'material', label: 'Course Material', icon: 'menu_book', badge: null, routePath: 'material' },
+    { id: 'submissions', label: 'Submissions', icon: 'rate_review', badge: this.toReview() || null, routePath: 'submissions' },
     { id: 'enrollment', label: 'Enrollment', icon: 'group', badge: this.pendingEnrollmentCount() || null, routePath: 'enrollment' },
     { id: 'race', label: 'Game Questions', icon: 'quiz', badge: null, routePath: 'game-questions' },
     { id: 'fisher', label: 'Fisher Quizzes', icon: 'phishing', badge: null, routePath: 'fisher-quizzes' },
   ]);
 
   ngOnInit(): void {
+    // switchMap drops the answer of an older read when a newer one has started.
+    this.readToReview$.pipe(
+      switchMap(() => this.reviewService.lessons(this.courseId()).pipe(
+        map(response => response.toReview),
+        catchError(() => of(0)),
+      )),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(count => this.toReview.set(count));
+
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const id = params.get('id');
       if (id && id !== this.courseId()) {
         this.courseId.set(id);
         this.loadInitialData(id);
+        this.toReview.set(0);
+        this.readToReview$.next();
       }
     });
 
@@ -91,6 +108,7 @@ export class ManageLayoutComponent implements OnInit {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(e => {
       this.updateActiveView(e.urlAfterRedirects);
+      if (this.activeView() === 'submissions') this.readToReview$.next();
     });
 
     this.updateActiveView(this.router.url);

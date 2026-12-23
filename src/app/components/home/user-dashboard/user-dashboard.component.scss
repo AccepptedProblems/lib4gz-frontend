@@ -14,14 +14,14 @@
 .dashboard { max-width: 1200px; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-md); }
 .welcome-message { margin: 0 0 var(--spacing-lg); }
 .search-wrapper {
-  position: relative; width: 280px; flex-shrink: 0;
+  position: relative; width: 320px; flex-shrink: 0;
   .search-icon {
     position: absolute; left: var(--spacing-sm); top: 50%; transform: translateY(-50%);
     font-size: 20px; color: var(--neutral-color-5); pointer-events: none;
   }
   .search-input {
     width: 100%; height: 40px; padding: 0 var(--spacing-xl); border: 1px solid var(--input-border-color);
-    border-radius: var(--radius-md); font-size: var(--font-size-xs); outline: none;
+    border-radius: var(--radius-md); outline: none;
     transition: border-color var(--duration-normal) var(--easing-ease), box-shadow var(--duration-normal) var(--easing-ease);
     &:focus { border-color: var(--input-border-color-focus); }
     &::placeholder { color: var(--neutral-color-7); }
@@ -64,11 +64,11 @@
 .tab-spacer { flex: 1; }
 .tab-button {
   padding: var(--spacing-sm) var(--spacing-md); background: none; border: none; border-bottom: 2px solid transparent;
-  margin-bottom: -2px; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
+  margin-bottom: -2px; font-size: var(--body-large-size); line-height: var(--body-large-height); font-weight: var(--body-large-weight);
   color: var(--text-secondary-color); cursor: pointer; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   &:hover { color: var(--text-primary-color); }
-  &.active { color: var(--primary-color-700); border-bottom-color: var(--primary-color); }
-  .tab-count { margin-left: var(--spacing-xs); font-size: var(--font-size-xxs); color: var(--neutral-color-5); }
+  &.active { color: var(--primary-color-700); border-bottom-color: var(--primary-color); font-weight: var(--title-medium-weight); }
+  .tab-count { margin-left: var(--spacing-xs); color: var(--neutral-color-5); }
 }
 // Continue-learning resume card
 .resume-card { margin-bottom: var(--spacing-lg); }
@@ -82,7 +82,7 @@
   .material-icons { font-size: 28px; }
 }
 .resume-card__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--spacing-xxs); }
-.resume-card__eyebrow { color: var(--primary-color-700); text-transform: uppercase; letter-spacing: 1px; }
+.resume-card__eyebrow { color: var(--primary-color-700); text-transform: uppercase; letter-spacing: 0.5px; }
 .resume-card__course, .resume-card__lesson { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resume-card__course { margin: 0; }
 .resume-card__lesson { color: var(--text-secondary-color); }
@@ -101,7 +101,7 @@
 .card-thumbnail { aspect-ratio: 4/3; background: var(--primary-color-100); display: flex; align-items: center; justify-content: center; position: relative; }
 .thumbnail-initials {
   color: rgba(255, 255, 255, .92); font-size: var(--font-size-xxxl);
-  font-weight: var(--font-weight-medium); letter-spacing: 2px;
+  font-weight: var(--font-weight-semibold);
 }
 .thumbnail-code {
   position: absolute; bottom: var(--spacing-sm); right: var(--spacing-sm);
@@ -113,10 +113,10 @@
 .card-progress { margin-bottom: var(--spacing-sm); }
 .card-meta { display: flex; align-items: center; gap: var(--spacing-sm); }
 .role-badge {
-  padding: var(--spacing-xxs) var(--spacing-sm); border-radius: var(--radius-full); background: var(--primary-color-100); color: var(--primary-color-800); font-size: var(--font-size-xxs);
+  padding: var(--spacing-xxs) var(--spacing-sm); border-radius: var(--radius-full); background: var(--primary-color-100); color: var(--primary-color-800);
   &.teacher { background: var(--warning-color-bg, var(--neutral-color-1)); color: var(--warning-color); }
 }
-.meta-info { color: var(--text-secondary-color); font-size: var(--font-size-xxs); }
+.meta-info { color: var(--text-secondary-color); }
 
 // Skeleton cards — aspect ratios match real cards
 .skeleton-card {
@@ -135,7 +135,7 @@
 }
 .form-select {
   height: 40px; padding: 0 12px; border: 1px solid var(--input-border-color);
-  border-radius: var(--radius-md); font-size: var(--font-size-xs); outline: none; background: var(--neutral-color-0);
+  border-radius: var(--radius-md); outline: none; background: var(--neutral-color-0);
   &:focus { border-color: var(--input-border-color-focus); }
 }
 .create-error {
@@ -160,7 +160,7 @@
 }
 .apply-feedback {
   margin: 0; padding: var(--spacing-xs) var(--spacing-md); border-radius: var(--radius-sm);
-  font-size: var(--font-size-xxs); display: inline-block;
+  display: inline-block;
   &--success { color: var(--success-text-color); background: var(--success-bg, var(--primary-color-50)); }
   &--error { color: var(--error-color); background: var(--error-bg, var(--neutral-color-2)); }
 }

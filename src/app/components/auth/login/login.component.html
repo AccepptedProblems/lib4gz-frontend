@@ -6,7 +6,7 @@
   <div class="login-form-container">
     <div class="login-form-wrapper">
       <h2 class="text-headline-medium login-heading">Welcome back</h2>
-      <p class="text-body-medium login-caption">Sign in to continue learning on Lib4GZ</p>
+      <p class="text-body-large login-caption">Sign in to continue learning on Lib4GZ</p>
 
       <form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
         <div class="form-row">
@@ -34,7 +34,7 @@
         </div>
 
         @if (errorMessage()) {
-          <div class="login-error" role="alert">
+          <div class="login-error text-body-medium" role="alert">
             {{ errorMessage() }}
           </div>
         }
@@ -50,10 +50,10 @@
         </lib-button>
       </form>
 
-      <div class="auth-divider text-body-small">or</div>
+      <div class="auth-divider text-body-medium">or</div>
       <app-google-sign-in text="signin_with" (credential)="onGoogle($event)" />
 
-      <p class="login-register-link text-body-medium">
+      <p class="login-register-link text-body-large">
         Don't have an account? <a routerLink="/register">Create one</a>
       </p>
     </div>

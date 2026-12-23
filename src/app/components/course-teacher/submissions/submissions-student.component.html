@@ -1,0 +1,82 @@
+<div class="student-review">
+  <a class="student-review__back text-body-medium" [routerLink]="['/course', courseId(), 'manage', 'submissions', 'lesson', lessonId()]">
+    <span class="material-icons" aria-hidden="true">arrow_back</span> Back to the list
+  </a>
+
+  @if (screenState() === 'loading') {
+    <div class="student-review__stack" role="status" aria-label="Loading the student's work...">
+      <lib-skeleton width="40%" height="28px" />
+      <lib-skeleton width="100%" height="160px" variant="rect" />
+    </div>
+  } @else if (screenState() === 'error') {
+    <p class="student-review__error" role="alert">{{ errorMessage() }}</p>
+    <lib-button variant="secondary" (buttonClick)="load()">Retry</lib-button>
+  } @else {
+    @if (data(); as data) {
+      <header class="student-review__head">
+        <div class="student-review__who">
+          <h2 class="text-headline-medium student-review__title">{{ data.user.name }}</h2>
+          <span class="text-body-medium student-review__muted">{{ data.toReview }} left to review</span>
+        </div>
+        <div class="student-review__steps">
+          <lib-button variant="secondary" size="sm" [disabled]="!data.previousUserId" (buttonClick)="go(data.previousUserId)">Previous</lib-button>
+          <lib-button variant="secondary" size="sm" [disabled]="!data.nextUserId" (buttonClick)="go(data.nextUserId)">Next</lib-button>
+        </div>
+      </header>
+
+      <section class="student-review__card student-review__stack review-box">
+        <lib-textarea
+          label="Review of this lesson"
+          [minRows]="3"
+          [value]="draft()"
+          (valueChange)="draft.set($event)"
+          [disabled]="saving()"
+          [error]="tooLong() ? 'A review can hold at most 5,000 characters.' : null"
+        />
+        <div class="review-box__foot">
+          @if (data.review; as review) {
+            <span class="text-body-medium student-review__muted review-box__by">
+              Written by {{ review.writtenBy.name }}, {{ review.updatedAt | date: 'MMM d, y, h:mm a' }}
+            </span>
+          }
+          <lib-button class="review-box__save" variant="primary" size="sm" [isLoading]="saving()" [disabled]="!changed() || tooLong()" (buttonClick)="saveReview()">Save</lib-button>
+        </div>
+      </section>
+
+      @for (exercise of exercises(); track exercise.id) {
+        <section class="student-review__stack exercise">
+          <div class="exercise__head">
+            <h3 class="text-title-large student-review__title">{{ exercise.title }}</h3>
+            @if (!exercise.handedIn) {
+              <lib-badge variant="neutral">Not handed in</lib-badge>
+            }
+          </div>
+          <div class="student-review__card">
+            @for (question of exercise.questions; track question.id; let i = $index) {
+              <div class="question">
+                @if (question.content) {
+                  <p class="text-body-large question__text">{{ exercise.questions.length > 1 ? i + 1 + '. ' : '' }}{{ question.content }}</p>
+                }
+                @if (rightAnswer(exercise.type, question); as key) {
+                  <p class="text-body-medium question__key">Right answer: {{ key }}</p>
+                }
+                @if (exercise.shown) {
+                  @let answer = answerOf(exercise, question.id);
+                  <app-review-answer
+                    [answer]="answer"
+                    [photos]="exercise.submission?.attachments ?? []"
+                    [studentName]="data.user.name"
+                    [canMark]="canMark(exercise, answer)"
+                    (answerChange)="onAnswerChange($event)"
+                    (stale)="readAgain()"
+                    (photoError)="onPhotoError()"
+                  />
+                }
+              </div>
+            }
+          </div>
+        </section>
+      }
+    }
+  }
+</div>

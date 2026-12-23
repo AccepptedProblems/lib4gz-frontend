@@ -8,4 +8,4 @@
 .game-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-sm) }
 .game-card__icon { font-size: 40px; color: var(--primary-color-700) }
 .game-card__name, .game-card__blurb { margin: 0 }
-.game-card__blurb { flex: 1 }
+.game-card__blurb { flex: 1; color: var(--text-secondary-color) }

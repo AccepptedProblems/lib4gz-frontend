@@ -30,11 +30,12 @@ export class ExerciseService {
   }
 
   /**
-   * `expand` supports `questions`, `mySubmission`. Used by Exercise Attempt and Lesson
-   * Exercises tab to load everything in one round-trip.
+   * `expand` asks for more in the same round-trip: Exercise Attempt for `questions` and
+   * `mySubmission`, a student's Lesson Exercises tab for `myMarks` (counts over the caller's
+   * handed-in answers).
    *
-   * Only the plain (no-expand) shape is cached — the Exercise Attempt payload embeds
-   * the caller's draft submission and stays network-only.
+   * Only the plain (no-expand) shape is cached. An expanded payload carries the caller's own
+   * work and stays network-only.
    */
   listByLesson(lessonId: string, options?: ExerciseListOptions): Observable<ExerciseResponse[]> {
     let params = new HttpParams();

@@ -67,7 +67,7 @@
         <h1 class="text-title-large text-primary sidebar__course-name">{{ course.title }}</h1>
 
         @if (course.description) {
-          <p class="text-body-medium text-secondary sidebar__description">
+          <p class="text-body-medium sidebar__description">
             {{ course.description }}
           </p>
         }
@@ -130,7 +130,7 @@
               <span class="material-icons module-chevron" [class.rotated]="mwl.expanded">
                 chevron_right
               </span>
-              <span class="text-title-medium module-title">{{ i + 1 }}. {{ mwl.module.title }}</span>
+              <span class="text-body-medium module-title">{{ i + 1 }}. {{ mwl.module.title }}</span>
               @if (showProgress() && moduleGradableCount(mwl) > 0) {
                 <span
                   class="text-label-medium module-count"
@@ -180,7 +180,7 @@
                       <div class="lesson-info">
                         <span class="text-body-medium lesson-title">{{ i + 1 }}.{{ j + 1 }} {{ lesson.title }}</span>
                         @if (lesson.hasSummary || (lesson.exerciseCount ?? 0) > 0) {
-                          <span class="text-label-medium lesson-meta">
+                          <span class="text-body-medium lesson-meta">
                             @if (lesson.hasSummary) {
                               <span class="lesson-meta__part">
                                 <span class="material-icons lesson-meta__icon" aria-hidden="true">description</span>

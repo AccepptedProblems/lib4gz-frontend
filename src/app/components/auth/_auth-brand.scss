@@ -21,8 +21,8 @@
 
   .brand-name {
     font-size: var(--font-size-xl);
-    font-weight: var(--font-weight-medium);
-    letter-spacing: 0.5px;
+    font-weight: var(--font-weight-bold);
+    line-height: var(--headline-medium-height);
   }
 
   .mock-card {
@@ -83,7 +83,5 @@
     margin: 0;
     text-align: center;
     color: var(--primary-color-800);
-    font-size: var(--font-size-s);
-    line-height: 1.5;
   }
 }

@@ -827,6 +827,128 @@ describe('ExerciseAttemptComponent handed-in and approved work', () => {
   }));
 });
 
+describe('ExerciseAttemptComponent options and teacher remarks', () => {
+  let fixture: ComponentFixture<ExerciseAttemptComponent>;
+  let component: ExerciseAttemptComponent;
+  let httpMock: HttpTestingController;
+  let el: HTMLElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ExerciseAttemptComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({ id: 'crs_1', lessonId: 'les_1' })),
+            queryParamMap: of(convertToParamMap({})),
+          },
+        },
+      ],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  /** Opens the screen on the given exercises. Call inside fakeAsync. */
+  function load(exercises: ExerciseResponse[]): void {
+    fixture = TestBed.createComponent(ExerciseAttemptComponent);
+    component = fixture.componentInstance;
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    httpMock.expectOne(req => req.url === `${API}/lessons/les_1/exercises`).flush(exercises);
+    httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
+    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
+    fixture.detectChanges();
+  }
+
+  const choice = (options: unknown[]): ExerciseResponse => exercise(
+    'ex_1', 0, [{ ...question('q1', 'ex_1', 0), meta: { options } }], submission('sub_1', 'ex_1'), ExerciseType.MULTIPLE_CHOICE,
+  );
+
+  /** A submission whose answers carry the given marks and comments. */
+  function remarked(
+    remarks: Record<string, { mark?: 'RIGHT' | 'WRONG'; teacherComment?: string }>,
+    status: SubmissionStatus = SubmissionStatus.SUBMITTED,
+  ): SubmissionResponse {
+    const sub = submission('sub_1', 'ex_1', Object.fromEntries(Object.keys(remarks).map(id => [id, 'mine'])), status);
+    return { ...sub, answers: sub.answers!.map(a => ({ ...a, ...remarks[a.questionId] })) };
+  }
+
+  const optionTexts = () => Array.from(el.querySelectorAll('.mc-option-text')).map(o => o.textContent?.trim());
+  const reviews = () => Array.from(el.querySelectorAll('.answer-review'));
+  const badge = (review: Element) => review.querySelector('lib-badge')?.textContent?.trim() ?? null;
+
+  for (const [shape, options] of [
+    ['{ text }', [{ text: 'yes' }, { text: 'no' }]],
+    ['{ text, isCorrect }', [{ text: 'yes', isCorrect: true }, { text: 'no', isCorrect: false }]],
+  ] as const) {
+    it(`shows options given as ${shape} and saves the picked text`, fakeAsync(() => {
+      load([choice([...options])]);
+      expect(optionTexts()).toEqual(['yes', 'no']);
+      el.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
+      tick(2000);
+      const save = httpMock.expectOne(saveUrl('ex_1'));
+      expect(body(save)).toEqual({ q1: 'no' });
+      save.flush(submission('sub_1', 'ex_1'));
+    }));
+  }
+
+  it('shows a plain string option as itself and leaves out what has no text', fakeAsync(() => {
+    load([choice(['plain', null, {}, { text: 3 }, { text: 'kept' }])]);
+    expect(optionTexts()).toEqual(['plain', 'kept']);
+  }));
+
+  it('shows a Right mark, a Wrong mark and a comment as text with its line break, and nothing where there is neither', fakeAsync(() => {
+    load([exercise(
+      'ex_1', 0,
+      [question('q1', 'ex_1', 0), question('q2', 'ex_1', 1), question('q3', 'ex_1', 2), question('q4', 'ex_1', 3)],
+      remarked({ q1: { mark: 'RIGHT' }, q2: { mark: 'WRONG' }, q3: { teacherComment: 'First <b>line</b>\nSecond' }, q4: { teacherComment: '  ' } }),
+    )]);
+    const cards = Array.from(el.querySelectorAll('.question-card'));
+    expect(cards.map(c => c.querySelectorAll('.answer-review').length)).toEqual([1, 1, 1, 0]);
+    expect(reviews().map(badge)).toEqual(['Right', 'Wrong', null]);
+    const comment = el.querySelector<HTMLElement>('.answer-review__comment')!;
+    expect(comment.textContent).toBe('First <b>line</b>\nSecond');
+    expect(comment.querySelector('b')).toBeNull();
+    expect(getComputedStyle(comment).whiteSpace).toBe('pre-wrap');
+    expect(reviews()[2].textContent).toContain("Your teacher's comment");
+  }));
+
+  it('keeps the comment after the answer changes', fakeAsync(() => {
+    load([exercise('ex_1', 0, [question('q1', 'ex_1', 0)], remarked({ q1: { teacherComment: 'Look again.' } }))]);
+    component.onTextChange('q1', 'changed');
+    fixture.detectChanges();
+    expect(el.querySelector('.answer-review__comment')?.textContent).toBe('Look again.');
+    tick(2000);
+    httpMock.expectOne(saveUrl('ex_1')).flush(submission('sub_1', 'ex_1'));
+    fixture.detectChanges();
+    expect(el.querySelector('.answer-review__comment')?.textContent).toBe('Look again.');
+  }));
+
+  it('shows an open answer\'s mark and comment under its photos', fakeAsync(() => {
+    const sub = remarked({ qa: { mark: 'RIGHT', teacherComment: 'Nice.' } });
+    sub.attachments = [{ id: 'p1', url: 'data:,' } as unknown as AttachmentResponse];
+    load([exercise('ex_1', 0, [question('qa', 'ex_1', 0)], sub, ExerciseType.OPEN_ANSWER)]);
+    expect(reviews().length).toBe(1);
+    expect(badge(reviews()[0])).toBe('Right');
+    expect(el.querySelector('.answer-review__comment')?.textContent).toBe('Nice.');
+    expect(el.querySelector('.photos')!.compareDocumentPosition(reviews()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }));
+
+  it('shows the mark and comment on an approved exercise', fakeAsync(() => {
+    load([exercise('ex_1', 0, [question('q1', 'ex_1', 0)],
+      remarked({ q1: { mark: 'WRONG', teacherComment: 'See the text.' } }, SubmissionStatus.APPROVED))]);
+    expect(el.querySelector<HTMLTextAreaElement>('textarea')!.disabled).toBeTrue();
+    expect(badge(reviews()[0])).toBe('Wrong');
+    expect(el.querySelector('.answer-review__comment')?.textContent).toBe('See the text.');
+  }));
+});
+
 describe('ExerciseAttemptComponent open answer and photos', () => {
   const NOT_A_PHOTO = 'This file is not a photo. Only photos can be uploaded.';
   const uploadUrl = (exerciseId: string) => `${API}/exercises/${exerciseId}/attachments`;
@@ -1380,4 +1502,291 @@ describe('ExerciseAttemptComponent open answer and photos', () => {
     uploaded(upload, 'att_a', 'sub_3');
     expect(component.answeredCount()).toBe(4);
   }));
+});
+
+describe('ExerciseAttemptComponent when a mark shows', () => {
+  type Mark = 'RIGHT' | 'WRONG' | null;
+  const isUpload = (req: { method: string; url: string }) => req.method === 'POST' && req.url.endsWith('/attachments');
+  const isRemoval = (req: { method: string }) => req.method === 'DELETE';
+  const fail = (req: TestRequest) =>
+    req.flush({ errors: [{ reason: 'Server error' }] }, { status: 500, statusText: 'Server Error' });
+
+  let fixture: ComponentFixture<ExerciseAttemptComponent>;
+  let component: ExerciseAttemptComponent;
+  let httpMock: HttpTestingController;
+  let el: HTMLElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ExerciseAttemptComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({ id: 'crs_1', lessonId: 'les_1' })),
+            queryParamMap: of(convertToParamMap({})),
+          },
+        },
+      ],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+    spyOn(TestBed.inject(ToastService), 'error');
+  });
+
+  afterEach(() => httpMock.verify());
+
+  /** Handed-in work: questionId -> [text, mark]. Every request below is answered by hand, after the page has moved on. */
+  function marked(id: string, exerciseId: string, answers: Record<string, [string | null, Mark]>): SubmissionResponse {
+    const texts = Object.fromEntries(Object.entries(answers).map(([q, [text]]) => [q, text as string]));
+    const sub = submission(id, exerciseId, texts, SubmissionStatus.SUBMITTED);
+    return { ...sub, answers: sub.answers!.map(a => ({ ...a, mark: answers[a.questionId][1] })) };
+  }
+
+  function load(exercises: ExerciseResponse[]): void {
+    fixture = TestBed.createComponent(ExerciseAttemptComponent);
+    component = fixture.componentInstance;
+    el = fixture.nativeElement;
+    (component as unknown as { shrink: unknown }).shrink = () => Promise.resolve(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    fixture.detectChanges();
+    httpMock.expectOne(req => req.url === `${API}/lessons/les_1/exercises`).flush(exercises);
+    httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
+    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
+    fixture.detectChanges();
+  }
+
+  /** ex_1 (q1 'a' Right, q2 'b' Wrong) and ex_2 (q3 'c' Right), both handed in. */
+  function loadTwo(): void {
+    load([
+      exercise('ex_1', 0, [question('q1', 'ex_1', 0), question('q2', 'ex_1', 1)],
+        marked('sub_1', 'ex_1', { q1: ['a', 'RIGHT'], q2: ['b', 'WRONG'] })),
+      exercise('ex_2', 1, [question('q3', 'ex_2', 0)], marked('sub_2', 'ex_2', { q3: ['c', 'RIGHT'] })),
+    ]);
+  }
+
+  /** The badge under each question of the open tab, as drawn. */
+  const badges = () => {
+    fixture.detectChanges();
+    return Array.from(el.querySelectorAll('.question-card')).map(c => c.querySelector('lib-badge')?.textContent?.trim() ?? null);
+  };
+  const save1 = () => httpMock.expectOne(saveUrl('ex_1'));
+  const save2 = () => httpMock.expectOne(saveUrl('ex_2'));
+
+  it('hides the mark of the changed answer alone, at once, and shows the new mark when the save answers', fakeAsync(() => {
+    loadTwo();
+    expect(badges()).toEqual(['Right', 'Wrong']);
+    component.onTextChange('q2', 'bb');
+    expect(badges()).toEqual(['Right', null]);
+    tick(2000);
+    const save = save1();
+    expect(badges()).toEqual(['Right', null]);
+    save.flush(marked('sub_1', 'ex_1', { q1: ['a', 'RIGHT'], q2: ['bb', 'RIGHT'] }));
+    expect(badges()).toEqual(['Right', 'Right']);
+  }));
+
+  it('shows no mark when the save answers that the changed answer has none', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'aa');
+    tick(2000);
+    save1().flush(marked('sub_1', 'ex_1', { q1: ['aa', null], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual([null, 'Wrong']);
+  }));
+
+  it('a late save answer brings back no mark for a text changed since; the next save\'s answer does', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'x');
+    tick(2000);
+    const first = save1();
+    component.onTextChange('q1', 'xy');
+    tick(2000); // a second save is queued behind the first
+    first.flush(marked('sub_1', 'ex_1', { q1: ['x', 'RIGHT'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual([null, 'Wrong']);
+
+    const second = save1();
+    expect(body(second)).toEqual({ q1: 'xy', q2: 'b' });
+    second.flush(marked('sub_1', 'ex_1', { q1: ['xy', 'WRONG'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual(['Wrong', 'Wrong']);
+  }));
+
+  it('a late save answer hides nothing it should not: an unchanged question beside a changed one takes its mark', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'x');
+    tick(2000);
+    const first = save1();
+    component.onTextChange('q1', 'xy');
+    first.flush(marked('sub_1', 'ex_1', { q1: ['x', 'WRONG'], q2: ['b', 'RIGHT'] }));
+    expect(badges()).toEqual([null, 'Right']);
+    tick(2000);
+    save1().flush(marked('sub_1', 'ex_1', { q1: ['xy', null], q2: ['b', 'RIGHT'] }));
+    expect(badges()).toEqual([null, 'Right']);
+  }));
+
+  it('leaving an exercise with its save in flight, editing another and coming back keeps every mark with its own text', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'x');
+    tick(2000);
+    const first = save1();
+    component.onTextChange('q1', 'xy');
+    component.switchExerciseTab(1);
+    expect(badges()).toEqual(['Right']);
+    component.onTextChange('q3', 'z');
+    expect(badges()).toEqual([null]);
+    tick(500);
+    component.switchExerciseTab(0);
+    component.onTextChange('q1', 'xyz');
+
+    first.flush(marked('sub_1', 'ex_1', { q1: ['x', 'RIGHT'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual([null, 'Wrong']);
+    const second = save1(); // the switch away from ex_1
+    expect(body(second)).toEqual({ q1: 'xyz', q2: 'b' });
+    component.onTextChange('q1', 'xyz!');
+    second.flush(marked('sub_1', 'ex_1', { q1: ['xyz', 'RIGHT'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual([null, 'Wrong']);
+
+    // ex_2's save answers while ex_1 is open: its mark waits on its own tab, and ex_1's stay.
+    const other = save2();
+    expect(body(other)).toEqual({ q3: 'z' });
+    other.flush(marked('sub_2', 'ex_2', { q3: ['z', 'WRONG'] }));
+    expect(badges()).toEqual([null, 'Wrong']);
+    expect(component.getMark('q3')).toBe('WRONG');
+
+    tick(2000);
+    const last = save1();
+    expect(body(last)).toEqual({ q1: 'xyz!', q2: 'b' });
+    last.flush(marked('sub_1', 'ex_1', { q1: ['xyz!', 'RIGHT'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual(['Right', 'Wrong']);
+  }));
+
+  it('a failed save leaves the changed answer\'s mark hidden and the others shown, until Retry answers', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'x');
+    tick(2000);
+    fail(save1());
+    expect(badges()).toEqual([null, 'Wrong']);
+    component.retrySave();
+    save1().flush(marked('sub_1', 'ex_1', { q1: ['x', 'RIGHT'], q2: ['b', 'WRONG'] }));
+    save2().flush(marked('sub_2', 'ex_2', { q3: ['c', 'RIGHT'] })); // Retry saves every exercise
+    expect(badges()).toEqual(['Right', 'Wrong']);
+  }));
+
+  it('an answer changed and changed back before the save leaves stays hidden until that save answers', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'ab');
+    component.onTextChange('q1', 'a');
+    expect(badges()).toEqual([null, 'Wrong']);
+    tick(2000);
+    const save = save1();
+    expect(body(save)).toEqual({ q1: 'a', q2: 'b' });
+    expect(badges()).toEqual([null, 'Wrong']);
+    save.flush(marked('sub_1', 'ex_1', { q1: ['a', 'RIGHT'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual(['Right', 'Wrong']);
+  }));
+
+  it('changed back while a save is in flight, the mark waits for the save that sends the text now shown', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'ab');
+    tick(2000);
+    const first = save1();
+    component.onTextChange('q1', 'a');
+    first.flush(marked('sub_1', 'ex_1', { q1: ['ab', 'WRONG'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual([null, 'Wrong']);
+    tick(2000);
+    save1().flush(marked('sub_1', 'ex_1', { q1: ['a', 'RIGHT'], q2: ['b', 'WRONG'] }));
+    expect(badges()).toEqual(['Right', 'Wrong']);
+  }));
+
+  it('takes no mark for a question the save did not send, and keeps one the answer leaves out', fakeAsync(() => {
+    loadTwo();
+    component.onTextChange('q1', 'x');
+    tick(2000);
+    // q3 was not sent; q2 is missing from the answer.
+    save1().flush(marked('sub_1', 'ex_1', { q1: ['x', 'RIGHT'], q3: ['c', 'WRONG'] }));
+    expect(badges()).toEqual(['Right', 'Wrong']);
+    expect(component.getMark('q3')).toBe('RIGHT');
+  }));
+
+  it('a multiple-choice student may try again until it is right', fakeAsync(() => {
+    load([exercise('ex_1', 0, [{ ...question('q1', 'ex_1', 0), meta: { options: [{ text: 'yes' }, { text: 'no' }] } }],
+      marked('sub_1', 'ex_1', { q1: ['yes', 'WRONG'] }), ExerciseType.MULTIPLE_CHOICE)]);
+    expect(badges()).toEqual(['Wrong']);
+    el.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
+    expect(badges()).toEqual([null]);
+    tick(2000);
+    save1().flush(marked('sub_1', 'ex_1', { q1: ['no', 'RIGHT'] }));
+    expect(badges()).toEqual(['Right']);
+  }));
+
+  it('Fast Fill hides the marks of the answers it changes and keeps those it repeats', fakeAsync(() => {
+    loadTwo();
+    component.parsedAnswers.set(['a', 'new']);
+    component.confirmFastFill();
+    expect(badges()).toEqual(['Right', null]);
+    tick(2000);
+    save1().flush(marked('sub_1', 'ex_1', { q1: ['a', 'RIGHT'], q2: ['new', null] }));
+    expect(badges()).toEqual(['Right', null]);
+  }));
+
+  describe('and photos', () => {
+    const badge = () => {
+      fixture.detectChanges();
+      return el.querySelector('lib-badge')?.textContent?.trim() ?? null;
+    };
+
+    /** ex_1: an open answer 'mine', Right, with photo p1. ex_2 as in loadTwo. */
+    function loadOpen(): void {
+      const open = exercise('ex_1', 0, [question('qa', 'ex_1', 0)], {
+        ...marked('sub_1', 'ex_1', { qa: ['mine', 'RIGHT'] }),
+        attachments: [{ id: 'p1', url: 'data:,', createdAt: 0 } as unknown as AttachmentResponse],
+      }, ExerciseType.OPEN_ANSWER);
+      open.settings = { allowPhotos: true };
+      load([open, exercise('ex_2', 1, [question('q3', 'ex_2', 0)], marked('sub_2', 'ex_2', { q3: ['c', 'RIGHT'] }))]);
+    }
+
+    /** Saves a new text; the server answers with the mark it is given. */
+    function saveText(text: string, mark: Mark): void {
+      component.onTextChange('qa', text);
+      tick(2000);
+      save1().flush(marked('sub_1', 'ex_1', { qa: [text, mark] }));
+    }
+
+    it('an added photo hides the mark while it uploads, and no save shows one again', fakeAsync(() => {
+      loadOpen();
+      expect(badge()).toBe('Right');
+      component.addPhotos([new File(['picked'], 'a.jpg', { type: 'image/jpeg' })]);
+      expect(badge()).toBe('Right'); // nothing has been sent yet
+      tick();
+      const upload = httpMock.expectOne(isUpload);
+      expect(badge()).toBeNull();
+      upload.flush({ submissionId: 'sub_1', attachment: { id: 'p2', url: 'data:,', createdAt: 1 } });
+      expect(badge()).toBeNull();
+      saveText('mine too', 'RIGHT');
+      expect(badge()).toBeNull();
+      expect(component.getMark('q3')).toBe('RIGHT');
+    }));
+
+    it('a save in flight when a photo is added does not bring the mark back', fakeAsync(() => {
+      loadOpen();
+      component.onTextChange('qa', 'longer');
+      tick(2000);
+      const save = save1();
+      component.addPhotos([new File(['picked'], 'a.jpg', { type: 'image/jpeg' })]);
+      tick();
+      httpMock.expectOne(isUpload).flush({ submissionId: 'sub_1', attachment: { id: 'p2', url: 'data:,', createdAt: 1 } });
+      save.flush(marked('sub_1', 'ex_1', { qa: ['longer', 'RIGHT'] }));
+      expect(badge()).toBeNull();
+    }));
+
+    it('a removed photo hides the mark at once, even when the server then refuses', fakeAsync(() => {
+      loadOpen();
+      component.removePhoto('ex_1', component.activePhotos()[0]);
+      expect(badge()).toBeNull();
+      fail(httpMock.expectOne(isRemoval));
+      expect(component.activePhotos().length).toBe(1);
+      expect(badge()).toBeNull();
+      saveText('changed', 'RIGHT');
+      expect(badge()).toBeNull();
+    }));
+  });
 });

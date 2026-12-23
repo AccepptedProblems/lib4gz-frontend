@@ -3,7 +3,7 @@
 // Single theme applied directly to :root
 :root {
   // Typography
-  --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   // Primary Colors (Mint/Teal) — overrides base blue in _color.scss
   --primary-color-900: #004d40;

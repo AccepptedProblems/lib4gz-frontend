@@ -1,0 +1,107 @@
+@if (text(); as answerText) {
+  <p class="review-answer__text text-body-large">{{ answerText }}</p>
+} @else {
+  <em class="review-answer__empty text-body-large">(no answer)</em>
+}
+
+@if (photos().length) {
+  <div class="review-answer__photos">
+    @for (photo of photos(); track photo.id; let i = $index) {
+      <button
+        type="button"
+        class="review-answer__photo"
+        [attr.aria-label]="'Open photo ' + (i + 1) + ' from ' + studentName()"
+        (click)="openPhotoId.set(photo.id)"
+      >
+        <img
+          [src]="photo.url"
+          width="160"
+          height="160"
+          loading="lazy"
+          [alt]="'Photo ' + (i + 1) + ' from ' + studentName()"
+          (error)="photoError.emit()"
+        />
+      </button>
+    }
+  </div>
+}
+
+@if (canMark()) {
+  <div class="review-answer__actions">
+    <div class="review-answer__marks" role="group" [attr.aria-label]="'Mark for ' + studentName()">
+      <button
+        type="button"
+        class="review-answer__mark review-answer__mark--right"
+        aria-label="Right"
+        title="Right"
+        [attr.aria-pressed]="mark() === 'RIGHT'"
+        (click)="press('RIGHT')"
+      >
+        <span class="material-icons" aria-hidden="true">check</span>
+      </button>
+      <button
+        type="button"
+        class="review-answer__mark review-answer__mark--wrong"
+        aria-label="Wrong"
+        title="Wrong"
+        [attr.aria-pressed]="mark() === 'WRONG'"
+        (click)="press('WRONG')"
+      >
+        <span class="material-icons" aria-hidden="true">close</span>
+      </button>
+    </div>
+    @if (markedByKey()) {
+      <span class="review-answer__key text-body-medium">Marked by the answer key</span>
+    }
+    @if (!comment() && !editing()) {
+      <lib-button class="review-answer__opener review-answer__add" variant="tertiary" size="sm" (buttonClick)="editComment()">
+        Add comment
+      </lib-button>
+    }
+  </div>
+}
+
+@if (canMark() && editing()) {
+  <div class="review-answer__editor" tabindex="-1" role="group" [attr.aria-label]="'Comment for ' + studentName()" (keydown.escape)="escapeEditor($event)">
+    <lib-textarea
+      size="small"
+      [minRows]="2"
+      [label]="'Comment for ' + studentName()"
+      [value]="draft()"
+      (valueChange)="draft.set($event)"
+      [disabled]="savingComment()"
+    />
+    <div class="review-answer__editor-actions">
+      <lib-button variant="secondary" size="sm" [disabled]="savingComment()" (buttonClick)="cancelComment()">Cancel</lib-button>
+      <lib-button variant="primary" size="sm" [isLoading]="savingComment()" (buttonClick)="saveComment()">Save</lib-button>
+    </div>
+  </div>
+} @else {
+  @if (comment(); as note) {
+    <div class="review-answer__note">
+      <div class="review-answer__note-head">
+        <span class="review-answer__note-title text-title-small">Comment</span>
+        @if (canMark()) {
+          <lib-button
+            class="review-answer__opener review-answer__edit"
+            variant="tertiary"
+            size="sm"
+            [ariaLabel]="'Edit comment for ' + studentName()"
+            (buttonClick)="editComment()"
+          >
+            Edit
+          </lib-button>
+        }
+      </div>
+      <p class="review-answer__note-text text-body-large">{{ note }}</p>
+    </div>
+  }
+}
+
+<lib-photo-viewer
+  [photos]="viewerPhotos()"
+  [index]="viewerIndex()"
+  [open]="viewerIndex() >= 0"
+  (indexChange)="openPhotoId.set(photos()[$event].id)"
+  (close)="openPhotoId.set(null)"
+/>

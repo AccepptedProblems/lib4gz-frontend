@@ -28,7 +28,7 @@
         </lib-button>
       </div>
     } @else {
-      <h2 class="text-title-large text-primary lesson-detail__title">
+      <h2 class="text-headline-medium text-primary lesson-detail__title">
         {{ lesson()!.title }}
       </h2>
       <button
@@ -40,7 +40,7 @@
         <span class="material-icons">edit</span>
       </button>
       @if (moduleTitle()) {
-        <span class="text-body-small text-secondary lesson-detail__module-badge">
+        <span class="text-body-medium lesson-detail__module-badge">
           {{ moduleTitle() }}
         </span>
       }
@@ -50,7 +50,7 @@
   <!-- Summary Section -->
   <div class="lesson-detail__section">
     <div class="lesson-detail__section-header">
-      <h3 class="text-title-small text-primary">Summary</h3>
+      <h3 class="text-title-large text-primary">Summary</h3>
       @if (editingSummary()) {
         <lib-button variant="primary" size="sm" [isLoading]="savingSummary()" (buttonClick)="saveSummary()">
           Save
@@ -73,7 +73,7 @@
           ariaLabel="Lesson summary"
         />
       } @else if (summary()?.content) {
-        <p class="text-body-medium text-secondary summary-preview" [innerHTML]="summary()!.content | linkify"></p>
+        <p class="text-body-large text-secondary summary-preview" [innerHTML]="summary()!.content | linkify"></p>
       } @else {
         <p class="text-body-medium text-secondary">No summary yet.</p>
       }
@@ -83,7 +83,7 @@
   <!-- Exercises Section -->
   <div class="lesson-detail__section">
     <div class="lesson-detail__section-header">
-      <h3 class="text-title-small text-primary">Exercises</h3>
+      <h3 class="text-title-large text-primary">Exercises</h3>
       <lib-button variant="primary" size="sm" (buttonClick)="navigateToExerciseEditor()">
         + Add Exercise
       </lib-button>
@@ -101,10 +101,10 @@
       <div class="exercise-list">
         @for (exercise of exercises(); track exercise.id) {
           <div class="exercise-item">
-            <span class="exercise-item__title text-body-medium">{{ exercise.title }}</span>
+            <span class="exercise-item__title text-title-medium">{{ exercise.title }}</span>
             <lib-badge variant="neutral">{{ getExerciseTypeLabel(exercise.type) }}</lib-badge>
             @if (exercise.type !== ExerciseType.OPEN_ANSWER) {
-              <span class="exercise-item__meta text-body-small text-secondary">{{ exercise.questionCount ?? '—' }} questions</span>
+              <span class="exercise-item__meta text-body-medium">{{ exercise.questionCount ?? '—' }} questions</span>
             }
             <div class="exercise-item__actions">
               <button
@@ -153,7 +153,7 @@
     @if (deletePhotosText()) {
       <p>{{ deletePhotosText() }}</p>
     }
-    <p class="text-body-small warning-text">{{ noUndoWarning }}</p>
+    <p class="text-title-small warning-text">{{ noUndoWarning }}</p>
   </div>
 </lib-dialog>
 }

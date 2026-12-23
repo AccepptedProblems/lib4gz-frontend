@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { defer, firstValueFrom, of } from 'rxjs';
-import { openDB } from 'idb';
+import { IDBPDatabase, deleteDB, openDB } from 'idb';
 import { CourseCacheService } from './course-cache.service';
 import { environment } from '../../environments/environment';
 import { CacheResourceType } from '../shared/models';
@@ -43,14 +43,25 @@ async function eventually(condition: () => Promise<boolean>, timeoutMs = 3000): 
   throw new Error('eventually(): condition not met within timeout');
 }
 
+/** Fails instead of hanging when `promise` does not settle in time. */
+async function within<T>(promise: Promise<T>, what: string, ms = 3000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}: nothing after ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 describe('CourseCacheService', () => {
   let service: CourseCacheService;
   let httpMock: HttpTestingController;
+  /** Connections a spec holds as "another tab". */
+  let otherTabs: IDBPDatabase[];
 
   // Fire-and-forget IndexedDB writes land after the observable completes;
   // tests poll the store instead of racing them.
   async function storeEntries(): Promise<{ count: number; tokenOf: (keyPart: string) => number | undefined }> {
-    const db = await openDB(service.dbName, 1);
+    const db = await openDB(service.dbName);
     // The service may not have opened its DB at all (e.g. pure-fallback paths);
     // then this open created an empty DB with no store — treat as zero entries.
     const all = db.objectStoreNames.contains('responses') ? await db.getAll('responses') : [];
@@ -72,7 +83,32 @@ describe('CourseCacheService', () => {
     );
   }
 
+  const LESSON_KEY = `usr_spec:${COURSE_ID}:LESSON:lesson:les_1`;
+
+  /** A tab of the version 1 app: it holds its connection and ignores `versionchange`. */
+  async function openOldTab(): Promise<IDBPDatabase> {
+    const db = await openDB(service.dbName, 1, {
+      upgrade(db) {
+        db.createObjectStore('responses', { keyPath: 'key' })
+          .put({ key: LESSON_KEY, token: 5, data: { id: 'from version 1' } });
+      },
+    });
+    otherTabs.push(db);
+    return db;
+  }
+
+  /** Reads until one is answered without the network, which needs an entry written and read back. */
+  async function cacheWorks(): Promise<void> {
+    const { fetch$, calls } = trackedFetch({ id: 'les_1' });
+    await eventually(async () => {
+      const before = calls();
+      expect(await within(cachedGet(fetch$), 'cachedGet')).toEqual({ id: 'les_1' });
+      return calls() === before;
+    });
+  }
+
   beforeEach(() => {
+    otherTabs = [];
     localStorage.setItem('user_id', 'usr_spec');
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -83,8 +119,13 @@ describe('CourseCacheService', () => {
     httpMock = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     localStorage.removeItem('user_id');
+    otherTabs.forEach(db => db.close());
+    // A blocked delete still runs once the last connection goes; do not wait for it.
+    await new Promise<void>((resolve, reject) => {
+      deleteDB(service.dbName, { blocked: () => resolve() }).then(resolve, reject);
+    });
     httpMock.verify();
   });
 
@@ -232,5 +273,90 @@ describe('CourseCacheService', () => {
 
     await service.clearAll();
     expect((await storeEntries()).count).toBe(0);
+  });
+
+  describe('with other tabs on the same database', () => {
+    it('a version 1 tab blocks the open: reads answer from the network, on one open request', async () => {
+      await openOldTab();
+      const open = spyOn(indexedDB, 'open').and.callThrough();
+      const { fetch$, calls } = trackedFetch({ id: 'les_1' });
+
+      const first = cachedGet(fetch$);
+      httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+      expect(await within(first, 'first cachedGet')).toEqual({ id: 'les_1' });
+      expect(await within(cachedGet(fetch$), 'second cachedGet')).toEqual({ id: 'les_1' });
+      await within(service.clearAll(), 'clearAll');
+
+      expect(calls()).toBe(2);
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('the version 1 tab closes: the cache works here without a reload or a second open', async () => {
+      const old = await openOldTab();
+      const open = spyOn(indexedDB, 'open').and.callThrough();
+      const { fetch$ } = trackedFetch({ id: 'les_1' });
+      const first = cachedGet(fetch$);
+      httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+      await within(first, 'cachedGet');
+
+      old.close();
+      await cacheWorks();
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('queued behind another blocked tab, with no blocked event: reads answer and a sign-out wipe runs later', async () => {
+      const old = await openOldTab();
+      let blocked!: () => void;
+      const isBlocked = new Promise<void>(resolve => (blocked = resolve));
+      // This tab upgrades first and leaves an entry, so the service's own open upgrades nothing.
+      const secondTab = openDB(service.dbName, 2, {
+        blocked: () => blocked(),
+        upgrade(db) {
+          db.deleteObjectStore('responses');
+          db.createObjectStore('responses', { keyPath: 'key' }).put({ key: 'usr_gone:entry', token: 1 });
+        },
+      });
+      await within(isBlocked, 'the second tab');
+
+      const { fetch$ } = trackedFetch({ id: 'les_1' });
+      const first = cachedGet(fetch$);
+      httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+      expect(await within(first, 'cachedGet')).toEqual({ id: 'les_1' });
+      await within(service.clearAll(), 'clearAll');
+
+      old.close();
+      otherTabs.push(await within(secondTab, 'the second tab'));
+      await eventually(async () => (await storeEntries()).count === 0);
+    });
+
+    it('a newer version opens: this tab lets go and still answers from the network', async () => {
+      const { fetch$, calls } = trackedFetch({ id: 'les_1' });
+      const first = cachedGet(fetch$);
+      httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+      await first;
+      await eventually(async () => (await storeEntries()).count === 1);
+
+      otherTabs.push(await within(openDB(service.dbName, 3), 'the newer open'));
+
+      expect(await within(cachedGet(fetch$), 'cachedGet')).toEqual({ id: 'les_1' });
+      expect(await within(cachedGet(fetch$), 'cachedGet')).toEqual({ id: 'les_1' });
+      expect(calls()).toBe(3);
+      await within(service.clearAll(), 'clearAll');
+    });
+
+    it('the browser drops the connection: the next read opens a new one', async () => {
+      const open = spyOn(indexedDB, 'open').and.callThrough();
+      const { fetch$ } = trackedFetch({ id: 'les_1' });
+      const first = cachedGet(fetch$);
+      httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+      await first;
+
+      // A page cannot make the browser do this, so close and send the event it would send.
+      const connection = open.calls.first().returnValue.result;
+      connection.close();
+      connection.dispatchEvent(new Event('close'));
+
+      await cacheWorks();
+    });
   });
 });

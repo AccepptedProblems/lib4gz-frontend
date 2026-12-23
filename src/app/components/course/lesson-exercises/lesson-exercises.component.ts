@@ -2,12 +2,13 @@ import { Component, inject, signal, computed, DestroyRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, filter } from 'rxjs';
-import { ExerciseService, ProgressService } from '../../../services';
+import { ExerciseService, ProgressService, ReviewService } from '../../../services';
 import {
   ExerciseResponse,
   LessonResponse,
   ExerciseType,
   SubmissionStatus,
+  LessonReviewResponse,
 } from '../../../shared/models';
 import {
   ButtonComponent,
@@ -35,10 +36,13 @@ export class LessonExercisesComponent {
   private readonly router = inject(Router);
   private readonly exerciseService = inject(ExerciseService);
   private readonly progressService = inject(ProgressService);
+  private readonly reviewService = inject(ReviewService);
   private readonly destroyRef = inject(DestroyRef);
 
   exercises = signal<ExerciseResponse[]>([]);
   loading = signal(false);
+  /** The teacher's review of this lesson, for a student. */
+  review = signal<LessonReviewResponse | null>(null);
 
   sortedExercises = computed(() =>
     [...this.exercises()].sort((a, b) => a.orderIndex - b.orderIndex)
@@ -91,8 +95,19 @@ export class LessonExercisesComponent {
     }
   }
 
-  /** The card's meta line: an Open answer exercise has no question count. */
+  /** The card's meta line, then what the teacher gave back. `myMarks` counts come on a student's read only. */
   getExerciseMeta(exercise: ExerciseResponse): string {
+    let meta = this.getExerciseSummary(exercise);
+    if ((exercise.myMarkedCount ?? 0) > 0) {
+      meta += ` · ${exercise.myRightCount ?? 0} of ${exercise.questionCount ?? 0} right`;
+    }
+    const comments = exercise.myCommentCount ?? 0;
+    if (comments > 0) meta += ` · ${comments} ${comments === 1 ? 'comment' : 'comments'}`;
+    return meta;
+  }
+
+  /** An Open answer exercise has no question count. */
+  private getExerciseSummary(exercise: ExerciseResponse): string {
     const label = this.getExerciseTypeLabel(exercise.type);
     if (exercise.type === ExerciseType.OPEN_ANSWER) {
       return exercise.settings?.['allowPhotos'] === true ? `${label} · photos allowed` : label;
@@ -125,10 +140,12 @@ export class LessonExercisesComponent {
 
   /**
    * Single round-trip via `GET /v1/lessons/{id}/exercises`. Each row already carries
-   * `mySubmissionStatus` — no per-row fan-out. Network-only for a student.
+   * `mySubmissionStatus` — no per-row fan-out. Network-only for a student, who also gets
+   * the mark and comment counts and, beside the list, the teacher's review.
    */
   private loadFor(lesson: LessonResponse): void {
     this.exercises.set([]);
+    this.review.set(null);
 
     if ((lesson.exerciseCount ?? 0) === 0) {
       this.loading.set(false);
@@ -140,8 +157,10 @@ export class LessonExercisesComponent {
     // EXERCISE, which a draft save or a submit never moves (a draft moves no token, a
     // submit only SUBMISSION). A teacher still reads through the cache, so a teacher's
     // own status on this list can be stale.
-    const courseId = this.parent.isTeacher() ? this.parent.courseId() : undefined;
-    this.exerciseService.listByLesson(lesson.id, { courseId }).subscribe({
+    const isTeacher = this.parent.isTeacher();
+    const options = isTeacher ? { courseId: this.parent.courseId() } : { expand: ['myMarks' as const] };
+    if (!isTeacher) this.loadReview(lesson.id);
+    this.exerciseService.listByLesson(lesson.id, options).subscribe({
       next: exs => {
         this.exercises.set(exs);
         this.loading.set(false);
@@ -149,6 +168,18 @@ export class LessonExercisesComponent {
       },
       error: () => this.loading.set(false),
     });
+  }
+
+  /** Beside the list, never before it. A failed read shows no review. */
+  private loadReview(lessonId: string): void {
+    this.reviewService.myReview(lessonId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: review => {
+          if (this.parent.lesson()?.id === lessonId) this.review.set(review);
+        },
+        error: () => undefined,
+      });
   }
 
   /**

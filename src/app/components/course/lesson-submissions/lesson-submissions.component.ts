@@ -1,6 +1,6 @@
 import { Component, inject, signal, computed, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { distinctUntilChanged, filter } from 'rxjs';
+import { Subscription, distinctUntilChanged, filter } from 'rxjs';
 import { SubmissionService } from '../../../services';
 import {
   ExerciseSubmissionsGroup,
@@ -17,7 +17,11 @@ import {
   EmptyStateComponent,
   SideSheetComponent,
   SkeletonComponent,
+  ToastService,
 } from '../../../shared/components';
+import { apiErrorMessage } from '../../../shared/utils/api-error';
+import { ReviewAnswerComponent } from '../review-answer/review-answer.component';
+import { hasAnswer } from '../review-answer/has-answer';
 import { BadgeVariant } from '../../../shared/components/badge/badge.component';
 import { CourseLessonComponent } from '../course-lesson/course-lesson.component';
 
@@ -33,6 +37,7 @@ import { CourseLessonComponent } from '../course-lesson/course-lesson.component'
   imports: [
     BadgeComponent,
     EmptyStateComponent,
+    ReviewAnswerComponent,
     SideSheetComponent,
     SkeletonComponent,
   ],
@@ -42,6 +47,7 @@ import { CourseLessonComponent } from '../course-lesson/course-lesson.component'
 export class LessonSubmissionsComponent {
   private readonly parent = inject(CourseLessonComponent);
   private readonly submissionService = inject(SubmissionService);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   isTeacher = computed(() => this.parent.isTeacher());
@@ -54,6 +60,7 @@ export class LessonSubmissionsComponent {
 
   /** The one cache-free re-read a stay on this lesson gets after a photo link fails. */
   private reread = false;
+  private rereading?: Subscription;
 
   drawerOpen = signal(false);
   drawerQuestionId = signal<string | null>(null);
@@ -110,22 +117,54 @@ export class LessonSubmissionsComponent {
   /**
    * A view link lasts 6 hours and the tab's data may be cached longer. The first photo that
    * fails to load triggers one read without the cache, kept for the rest of this stay on the
-   * page: fresh links that fail too cause no second read. The drawer stays open meanwhile.
+   * page: fresh links that fail too cause no second read.
    */
   onPhotoError(): void {
-    const lesson = this.parent.lesson();
-    if (this.reread || !lesson) return;
+    if (this.reread || !this.parent.lesson()) return;
     this.reread = true;
-    const lessonId = lesson.id;
-    this.submissionService.listByLesson(lessonId, { expand: ['answers', 'questions'] })
+    this.readAgain();
+  }
+
+  /**
+   * The lesson's submissions without the cache. The drawer stays open meanwhile. A read still
+   * running is cancelled, so an older answer cannot land after a newer one.
+   */
+  readAgain(): void {
+    const lessonId = this.parent.lesson()?.id;
+    if (!lessonId) return;
+    this.rereading?.unsubscribe();
+    this.rereading = this.submissionService.listByLesson(lessonId, { expand: ['answers', 'questions'] })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        // An answer for a lesson the teacher has since left must not replace the new one.
+        // An answer for a lesson the teacher has since left must not replace the new one, and its failure says nothing.
         next: ({ exercises }) => {
           if (this.parent.lesson()?.id === lessonId) this.exerciseGroups.set(exercises);
         },
-        error: () => {},
+        error: (err: unknown) => {
+          if (this.parent.lesson()?.id !== lessonId) return;
+          this.toast.error(apiErrorMessage(err, 'The latest answer could not be loaded.'));
+        },
       });
+  }
+
+  /** Only a handed-in answer with something in it can be marked. */
+  canMark(sub: SubmissionResponse): boolean {
+    if (sub.status !== SubmissionStatus.SUBMITTED && sub.status !== SubmissionStatus.APPROVED) return false;
+    const exercise = this.exerciseGroups().find(g => g.id === this.drawerExerciseId());
+    return !!exercise && hasAnswer(exercise.type, this.getAnswerForQuestion(sub), sub.attachments);
+  }
+
+  /** The answer the server saved takes the place of ours. Every other object stays as it was. */
+  onAnswerChange(saved: StudentAnswerResponse): void {
+    this.exerciseGroups.update(groups => groups.map(group => {
+      if (!group.submissions.some(s => s.answers?.some(a => a.id === saved.id))) return group;
+      return {
+        ...group,
+        submissions: group.submissions.map(sub => sub.answers?.some(a => a.id === saved.id)
+          ? { ...sub, answers: sub.answers.map(a => a.id === saved.id ? saved : a) }
+          : sub),
+      };
+    }));
   }
 
   questionsFor(exerciseId: string): QuestionResponse[] {

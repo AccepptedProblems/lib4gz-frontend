@@ -15,6 +15,8 @@
       border: 1px solid var(--input-border-color);
       background: var(--neutral-color-0);
       outline: none;
+      font-size: var(--body-large-size);
+      line-height: var(--body-large-height);
       transition:
         border-color var(--duration-normal) var(--easing-ease-in-out),
         box-shadow var(--duration-normal) var(--easing-ease-in-out);
@@ -37,6 +39,9 @@
       left: 10px;
       color: var(--neutral-color-7);
       pointer-events: none;
+      font-size: var(--body-large-size);
+      line-height: var(--body-large-height);
+      font-weight: var(--body-large-weight);
       transition:
         top var(--duration-normal) var(--easing-ease-in-out),
         font-size var(--duration-normal) var(--easing-ease-in-out),
@@ -66,7 +71,8 @@
   &.normal.floating .input-field label {
     top: 0;
     transform: translateY(-50%);
-    font-size: 0.75rem;
+    font-size: var(--body-small-size);
+    line-height: var(--body-small-height);
     background-color: var(--neutral-color-0);
     padding: 0 4px;
   }
@@ -77,20 +83,19 @@
       height: 34px;
       padding: 0 10px;
       border-radius: 10px;
-      font-size: 0.875rem;
     }
 
     label {
       top: 50%;
       transform: translateY(-50%);
-      font-size: 0.875rem;
     }
   }
 
   &.small.floating .input-field label {
     top: 0;
     transform: translateY(-50%);
-    font-size: 0.7rem;
+    font-size: var(--body-small-size);
+    line-height: var(--body-small-height);
     background-color: var(--neutral-color-0);
     padding: 0 4px;
   }
@@ -119,7 +124,6 @@
   .error-text {
     display: block;
     color: var(--error-color);
-    font-size: 0.75rem;
     margin-top: 4px;
     margin-left: var(--spacing-2);
   }
@@ -128,13 +132,5 @@
   &.disabled {
     opacity: var(--opacity-disabled);
     pointer-events: none;
-  }
-
-  // ── Prevent iOS zoom on focus ──
-  @media (max-width: 768px) {
-    &.normal .input-field input,
-    &.small .input-field input {
-      font-size: 16px;
-    }
   }
 }

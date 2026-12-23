@@ -1,6 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Observable, catchError, map, shareReplay, tap, throwError } from 'rxjs';
+import { Observable, Subject, catchError, map, shareReplay, tap, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { CourseCacheService } from './course-cache.service';
 import { accessTokenMsLeft, clearTokens, getAccessToken, getRefreshToken, storeTokens } from './token-store';
@@ -16,11 +16,21 @@ import {
   UserRole
 } from '../shared/models';
 
+/**
+ * Fires each time this tab clears its session. A root service that keeps something of the signed-in
+ * person listens here and drops it.
+ */
+export const SIGNED_OUT = new InjectionToken<Subject<void>>('signed out', {
+  providedIn: 'root',
+  factory: () => new Subject<void>(),
+});
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   // One-way dependency: the cache service reads localStorage directly, never AuthService.
   private readonly courseCache = inject(CourseCacheService);
+  private readonly signedOut = inject(SIGNED_OUT);
   private readonly baseUrl = `${environment.apiUrl}/v1/auth`;
   /** The refresh in flight, shared by every caller until it settles. */
   private refreshing: Observable<LoginResponse> | null = null;
@@ -191,6 +201,7 @@ export class AuthService {
     this.currentUser.set(null);
     // Shared-machine privacy: drop all cached course data for this user.
     this.courseCache.clearAll().catch(() => {});
+    this.signedOut.next();
   }
 }
 

@@ -22,7 +22,7 @@ export type EmptyStateTone = 'default' | 'error';
       }
 
       @if (message()) {
-        <p class="empty-state__message text-body-medium">{{ message() }}</p>
+        <p class="empty-state__message text-body-large">{{ message() }}</p>
       }
 
       <div class="empty-state__cta">

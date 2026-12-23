@@ -17,7 +17,7 @@
       <span class="material-icons" aria-hidden="true">arrow_back</span>
     </a>
     <div class="bar__title">
-      <input id="quiz-title" type="text" class="bar__input" autocomplete="off" aria-label="Quiz title" [value]="fieldTitle"
+      <input id="quiz-title" type="text" class="bar__input text-title-large" autocomplete="off" aria-label="Quiz title" [value]="fieldTitle"
         [attr.aria-invalid]="titleError() ? 'true' : null" [attr.aria-describedby]="titleError() ? 'title-error' : null"
         (input)="typeTitle($any($event.target).value)" (change)="commitTitle($any($event.target))" (keydown.enter)="$any($event.target).blur()" />
       @if (titleError()) {
@@ -28,14 +28,14 @@
       }
     </div>
     <div class="bar__meta">
-      <p class="bar__state text-body-small" [class.bar__state--warn]="saveState().includes('not saved')" aria-live="polite">
+      <p class="bar__state text-body-medium" [class.bar__state--warn]="saveState().includes('not saved')" aria-live="polite">
         <span class="material-icons" aria-hidden="true">{{ saveState() === 'Saved' ? 'cloud_done' : saveState().includes('not saved') ? 'error_outline' : 'cloud_upload' }}</span>
         <span class="bar__state-text">{{ saveState() }}</span>
       </p>
       @if (failedCount() > 1) {
         <lib-button class="bar__retry-all" variant="secondary" size="sm" (buttonClick)="retryAll()">Retry all</lib-button>
       }
-      <p class="bar__count text-body-small">{{ entries().length }} of {{ maxQuestions }}</p>
+      <p class="bar__count text-label-medium">{{ entries().length }} of {{ maxQuestions }}</p>
     </div>
     <lib-button variant="primary" size="md" (buttonClick)="done()">Done</lib-button>
   </header>
@@ -64,11 +64,11 @@
       <main class="work work--empty">
         <section class="empty" aria-labelledby="empty-title">
           <h2 id="empty-title" class="empty__title text-title-large">Add the first question</h2>
-          <p class="empty__lead text-body-medium">Paste questions from your own document, or start one by hand.</p>
+          <p class="empty__lead text-body-large">Paste questions from your own document, or start one by hand.</p>
           <app-fisher-fast-create class="empty__fast" [text]="pasteText()" [warnings]="pasteWarnings()" [status]="pasteStatus()"
             [placesLeft]="placesLeft()" [minRows]="8" (textChange)="setPaste($event)" (add)="addPasted()" (clear)="clearPaste()" />
           <div class="empty-add">
-            <p class="empty-add__label text-label-large">Or start by hand</p>
+            <p class="empty-add__label text-title-small">Or start by hand</p>
             <lib-button variant="secondary" size="md" (buttonClick)="add('choice')">Add a choice question</lib-button>
             <lib-button variant="secondary" size="md" (buttonClick)="add('fill')">Add a fill in the blank</lib-button>
             <lib-button variant="secondary" size="md" (buttonClick)="add('bank')">Copy from game questions</lib-button>
@@ -100,9 +100,9 @@
         {{ placesLeft() === 1 ? '1 place' : placesLeft() + ' places' }} left in this quiz. {{ picked().length }} picked.
       </p>
       @if (bankCounts().total === 0) {
-        <p class="text-body-medium picker__muted">The course has no game questions yet.</p>
+        <p class="text-body-large picker__muted">The course has no game questions yet.</p>
       } @else {
-        <label class="text-label-large" for="bank-module">Module</label>
+        <label class="text-title-medium" for="bank-module">Module</label>
         <div class="select-box-container select-box-container--compact">
           <select id="bank-module" class="select-box small-input" [value]="bankModuleId()" [disabled]="copying()"
             (change)="pickBankModule($any($event.target).value)">
@@ -127,11 +127,11 @@
                   <span class="picker__text">{{ b.content }}</span>
                 </label>
                 @if (reasonOf(b); as why) {
-                  <p class="picker__why text-body-small" [id]="'why-' + b.id">{{ why }}</p>
+                  <p class="picker__why text-body-medium" [id]="'why-' + b.id">{{ why }}</p>
                 }
               </li>
             } @empty {
-              <li class="picker__muted text-body-medium">This module has no game questions yet.</li>
+              <li class="picker__muted text-body-large">This module has no game questions yet.</li>
             }
           </ul>
           @if (bankNextCursor()) {

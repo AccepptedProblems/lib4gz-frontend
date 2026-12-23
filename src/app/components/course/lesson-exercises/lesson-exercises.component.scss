@@ -43,7 +43,15 @@
 
 .exercise-card__meta {
   margin: 0;
+  color: var(--text-secondary-color);
 }
+
+// the meta line wraps, never the button's label
+.exercise-card__footer lib-button { flex-shrink: 0 }
+
+.review-card { display: block; margin-bottom: 12px }
+.review-card__title { margin: 0 0 var(--spacing-sm) }
+.review-card__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
 
 @media (max-width: bp.$mobile-large-breakpoint) {
   .exercise-card { padding: 12px 16px }

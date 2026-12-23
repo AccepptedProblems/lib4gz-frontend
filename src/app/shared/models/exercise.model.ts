@@ -37,10 +37,14 @@ export interface ExerciseResponse {
   // Returned when GET /exercises/{id}?expand=submissionCount and the caller teaches the course:
   // student submissions, drafts included.
   submissionCount?: number | null;
+  // Returned when listed with `?expand=myMarks`: counts over the caller's handed-in answers.
+  myRightCount?: number | null;
+  myMarkedCount?: number | null;
+  myCommentCount?: number | null;
 }
 
 /**
  * Tokens accepted by `GET /lessons/{id}/exercises?expand=` and `GET /exercises/{id}?expand=`.
  * `submissionCount` works on the single exercise read only.
  */
-export type ExerciseExpand = 'questions' | 'mySubmission' | 'submissionCount';
+export type ExerciseExpand = 'questions' | 'mySubmission' | 'submissionCount' | 'myMarks';

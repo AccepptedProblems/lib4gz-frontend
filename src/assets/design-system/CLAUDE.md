@@ -34,8 +34,38 @@ no other document lists them.
   icons.
 - Media queries are `max-width` with the variables in `_breakpoint.scss`.
 - Type scale in templates: the global classes
-  `text-{display|headline|title|body|label}-{large|medium|small}`. Text colour is set in
-  SCSS with `var(--text-primary-color)` or `var(--text-secondary-color)`.
+  `text-{display|headline|title|body|label}-{large|medium|small}`. `body` sets the main text
+  colour; secondary text is set in SCSS with `var(--text-secondary-color)`.
+- Text sizes are 12, 14, 16, 20, 24 and 28. Weights are 400 and 600, with 700 for inline bold
+  and the wordmark. A new text style takes a `text-*` class or a role token (such as
+  `--body-large-size`), never a literal size, weight 500 or positive tracking; an uppercase
+  overline keeps 0.5px. Icons, avatar and course-cover initials, the "⚡" glyph and the
+  wordmark keep their own sizes.
+- The role of each class:
+  - `text-headline-medium`: page title, one step smaller on a phone.
+  - `text-headline-small`: dialog title.
+  - `text-title-large`: section heading, sidebar course title.
+  - `text-title-medium`: card title, row title, parent sidebar row, table header, form
+    `label` and `legend`, side sheet title.
+  - `text-title-small`: small heading.
+  - `text-body-large`: body text, question and answer text, answer option, tab, table cell.
+  - `text-body-medium`: meta line, child sidebar row, breadcrumb, chip.
+  - `text-body-small`: fine print, field error.
+  - `text-label-large`: badge.
+  - `text-label-medium`: counter, uppercase overline.
+  - `text-display-*`, `text-headline-large`: no role.
+- A `lib-button` or a plain action button carries no text class: the global rule gives 14/20
+  at 600, and `size="lg"` gives 16/24. A button with another role (tab, chip) takes that
+  role's class or tokens.
+- `lib-input` and `lib-textarea` style their own floating label, which is not a
+  `text-title-medium` form label.
+- Nesting: a parent row is 16 and a child row 14. A meta line under a 16 title takes 14 and
+  `--text-secondary-color`.
+- A selected tab or child row keeps its own class or tokens: of its text style only the weight
+  changes, to 600. Put that weight on the element that carries the text class, because the
+  class sets the weight.
+- A heading over 16px form labels or over 14px child rows takes `text-title-medium`, not
+  `text-title-small`.
 
 ## Design principles
 
@@ -70,7 +100,6 @@ no other document lists them.
   `--border-subtle`, `--border-strong`, `--shadow-xs`, `--shadow-xl`, `--spacing-2`,
   `--text-color`, and the template classes `text-primary` and `text-secondary`. Where a
   `var()` has a fallback, the fallback is what renders.
-- `.text-body-small` is bold.
 - `[data-ui="default"]` in `ui-style/ui-style-default.scss` never matches; nothing sets
   that attribute.
 - Each status colour (warning, success, error) has a single shade, except that warning and

@@ -2,7 +2,9 @@
 // Saves pictures of Tangerine Fisher's quiz editor: nine moments at three sizes.
 //
 //   npm run build
-//   node scripts/fisher-editor.mjs <output folder> [moment ...]
+//   node scripts/fisher-editor.mjs <output folder> [moment ...] [--census]
+//
+// --census also writes <picture name>.json beside each picture: the styles of its text and typing boxes (scripts/type-census.mjs).
 //
 // Moments: choice (a quiz of 12, a choice question chosen), fill (a fill question chosen), not-saved (one question
 // emptied, so it is unfinished and its faults show), menu (the Add menu open), fast (Fast Create's sheet after an Add
@@ -24,6 +26,7 @@ import { mkdtempSync, mkdirSync, readFileSync, existsSync, statSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TYPE_CENSUS } from './type-census.mjs';
 
 const MOMENTS = ['choice', 'fill', 'not-saved', 'menu', 'fast', 'empty', 'empty-fast', 'title-failed', 'notice'];
 const REFUSED_TITLE = 'Rivers and seas';
@@ -32,10 +35,10 @@ const SIZES = [
   { width: 800, height: 450, deviceScaleFactor: 2, mobile: true },
   { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
 ];
-const OUT = process.argv[2];
-const ASKED = process.argv.slice(3);
+const CENSUS = process.argv.includes('--census');
+const [OUT, ...ASKED] = process.argv.slice(2).filter(a => a !== '--census');
 if (!OUT || ASKED.some(m => !MOMENTS.includes(m))) {
-  console.error(`usage: node scripts/fisher-editor.mjs <output folder> [${MOMENTS.join('|')} ...]`);
+  console.error(`usage: node scripts/fisher-editor.mjs <output folder> [${MOMENTS.join('|')} ...] [--census]`);
   process.exit(2);
 }
 const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
@@ -309,6 +312,7 @@ async function main() {
         const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         const file = join(resolve(OUT), `${moment}-${size.width}x${size.height}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
+        if (CENSUS) writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify(await evaluate(TYPE_CENSUS), null, 2));
         const overflow = await evaluate('document.documentElement.scrollWidth > innerWidth');
         console.log(`saved ${file}${overflow ? '  (the page scrolls sideways)' : ''}`);
       }

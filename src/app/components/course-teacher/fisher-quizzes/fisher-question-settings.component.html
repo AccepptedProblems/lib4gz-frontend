@@ -1,14 +1,14 @@
 @let f = form();
-<h2 class="settings__title text-label-large">Settings</h2>
+<h2 class="settings__title text-title-medium">Settings</h2>
 
 <fieldset class="group">
-  <legend class="group__label text-label-large">Kind</legend>
+  <legend class="group__label text-title-medium">Kind</legend>
   <div class="kinds">
-    <label class="kind" [class.kind--on]="f.kind === 'choice'">
+    <label class="kind text-body-large" [class.kind--on]="f.kind === 'choice'">
       <input type="radio" name="question-kind" [checked]="f.kind === 'choice'" (change)="setKind('choice')" />
       <span class="material-icons" aria-hidden="true">grid_view</span>Choice
     </label>
-    <label class="kind" [class.kind--on]="f.kind === 'fill'">
+    <label class="kind text-body-large" [class.kind--on]="f.kind === 'fill'">
       <input type="radio" name="question-kind" [checked]="f.kind === 'fill'" (change)="setKind('fill')" />
       <span class="material-icons" aria-hidden="true">short_text</span>Fill in the blank
     </label>
@@ -16,14 +16,14 @@
 </fieldset>
 
 <fieldset class="group" [attr.aria-describedby]="secondsFault() ? 'fault-seconds' : null">
-  <legend class="group__label text-label-large">Time</legend>
+  <legend class="group__label text-title-medium">Time</legend>
   <div class="picks">
     @for (s of picks; track s) {
-      <button type="button" class="pick text-label-large" [attr.aria-pressed]="f.seconds.trim() === '' + s" (click)="setSeconds('' + s)">{{ s }} s</button>
+      <button type="button" class="pick" [attr.aria-pressed]="f.seconds.trim() === '' + s" (click)="setSeconds('' + s)">{{ s }} s</button>
     }
   </div>
   <div class="seconds">
-    <label class="text-body-small seconds__label" for="q-seconds">Seconds, {{ minSeconds }} to {{ maxSeconds }}</label>
+    <label class="text-title-medium seconds__label" for="q-seconds">Seconds, {{ minSeconds }} to {{ maxSeconds }}</label>
     <input id="q-seconds" type="number" class="small-input seconds__input" [min]="minSeconds" [max]="maxSeconds" step="1" inputmode="numeric"
       [value]="f.seconds" [attr.aria-invalid]="secondsFault() ? 'true' : null" (input)="setSeconds($any($event.target).value)" />
   </div>

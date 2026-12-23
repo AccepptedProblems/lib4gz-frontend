@@ -8,20 +8,20 @@
 }
 
 <section class="sheet" aria-labelledby="q-text-label">
-  <label id="q-text-label" class="sheet__label text-label-large" for="q-text">Question {{ number() }}</label>
+  <label id="q-text-label" class="sheet__label text-title-medium" for="q-text">Question {{ number() }}</label>
   <textarea id="q-text" class="sheet__text" rows="3" [value]="f.text"
     [placeholder]="f.kind === 'fill' ? 'Type the sentence, with ___ for the blank' : 'Type the question'"
     [attr.aria-invalid]="faultOf('text') ? 'true' : null" [attr.aria-describedby]="faultOf('text') ? 'fault-text' : (f.kind === 'fill' ? 'fill-hint' : null)"
     (input)="setText($any($event.target).value)"></textarea>
   @if (f.kind === 'fill') {
-    <p id="fill-hint" class="sheet__hint text-body-small">Mark the blank with ___</p>
+    <p id="fill-hint" class="sheet__hint text-body-medium">Mark the blank with ___</p>
   }
   @if (faultOf('text')) { <p id="fault-text" class="fault text-body-small">{{ faultOf('text') }}</p> }
 </section>
 
 @if (f.kind === 'choice') {
   <fieldset class="answers" [attr.aria-describedby]="faultOf('options') ? 'fault-options' : null">
-    <legend class="answers__legend text-label-large">Answers <span class="answers__aside text-body-small">Mark the right one</span></legend>
+    <legend class="answers__legend text-title-medium">Answers <span class="answers__aside text-body-medium">Mark the right one</span></legend>
     <div class="answers__grid">
       @for (o of f.options; track $index; let i = $index) {
         <div class="answer" [class.answer--right]="i === f.correctIndex">
@@ -29,8 +29,8 @@
             <label class="answer__mark">
               <input type="radio" name="right-answer" class="answer__radio" [checked]="i === f.correctIndex"
                 [attr.aria-label]="'Answer ' + (i + 1) + ' is right'" (change)="markRight(i)" />
-              <span class="answer__no" aria-hidden="true">{{ i + 1 }}</span>
-              <span class="answer__right text-body-small" aria-hidden="true">{{ i === f.correctIndex ? 'Right' : '' }}</span>
+              <span class="answer__no text-label-medium" aria-hidden="true">{{ i + 1 }}</span>
+              <span class="answer__right text-title-small" aria-hidden="true">{{ i === f.correctIndex ? 'Right' : '' }}</span>
             </label>
             @if (f.options.length > minOptions) {
               <button type="button" class="icon-btn" [attr.aria-label]="'Remove answer ' + (i + 1)" (click)="removeOption(i)">
@@ -44,7 +44,7 @@
       }
     </div>
     @if (f.options.length < maxOptions) {
-      <button type="button" class="answers__add text-label-large" (click)="addOption()">
+      <button type="button" class="answers__add" (click)="addOption()">
         <span class="material-icons" aria-hidden="true">add</span>Add answer
       </button>
     }
@@ -52,7 +52,7 @@
   </fieldset>
 } @else {
   <fieldset class="answers" [attr.aria-describedby]="faultOf('accepted') ? 'fault-accepted' : null">
-    <legend class="answers__legend text-label-large">Accepted answers <span class="answers__aside text-body-small">1 to {{ maxAccepted }}</span></legend>
+    <legend class="answers__legend text-title-medium">Accepted answers <span class="answers__aside text-body-medium">1 to {{ maxAccepted }}</span></legend>
     <div class="accepted">
       @for (a of f.accepted; track $index; let i = $index) {
         <div class="accepted__row">
@@ -66,7 +66,7 @@
         </div>
       }
       @if (f.accepted.length < maxAccepted) {
-        <button type="button" class="accepted__add text-label-large" (click)="addAccepted()">
+        <button type="button" class="accepted__add" (click)="addAccepted()">
           <span class="material-icons" aria-hidden="true">add</span>Add an accepted answer
         </button>
       }

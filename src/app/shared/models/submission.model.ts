@@ -1,6 +1,7 @@
 import { SubmissionStatus } from './enums';
 import { UserSummary } from './common.model';
 import { AttachmentResponse } from './attachment.model';
+import { AnswerMark, MarkSource } from './review.model';
 
 export interface AnswerRequest {
   questionId: string;
@@ -29,6 +30,10 @@ export interface StudentAnswerResponse {
   questionContent: string;
   answer: string | null;
   teacherComment: string | null;
+  mark: AnswerMark | null;
+  markSource: MarkSource | null;
+  /** When the text or photos last changed. */
+  answeredAt: number;
   createdAt: number;
   updatedAt: number;
 }

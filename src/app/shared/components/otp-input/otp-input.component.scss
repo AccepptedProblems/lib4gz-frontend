@@ -13,8 +13,9 @@
   height: 56px;
   padding: 0;
   text-align: center;
-  font-size: var(--font-size-xl, 24px);
-  font-weight: 500;
+  font-size: var(--headline-medium-size);
+  line-height: var(--headline-medium-height);
+  font-weight: var(--headline-medium-weight);
   color: var(--text-primary-color);
   background: var(--neutral-color-0);
   border: 1px solid var(--input-border-color);

@@ -1,0 +1,113 @@
+@if (state() === 'loading') {
+  <div class="stack" role="status" aria-label="Loading the questions...">
+    <lib-skeleton width="100%" height="160px" variant="rect" />
+  </div>
+} @else if (state() === 'error') {
+  <div class="stack">
+    <p class="error" role="alert">{{ errorMessage() }}</p>
+    <lib-button variant="secondary" (buttonClick)="load()">Retry</lib-button>
+  </div>
+} @else {
+  @if (chosen(); as chosen) {
+    <div class="split" [class.split--narrow]="narrow()">
+      @if (narrow()) {
+        <nav class="stepper" aria-label="Questions">
+          <lib-button class="stepper__previous" variant="secondary" size="sm" ariaLabel="Previous question" [disabled]="index() === 0" (buttonClick)="go(index() - 1)">
+            <span class="material-icons" aria-hidden="true">chevron_left</span>
+          </lib-button>
+          <span class="text-title-medium stepper__count">Question {{ index() + 1 }} of {{ total() }}</span>
+          <lib-button class="stepper__next" variant="secondary" size="sm" ariaLabel="Next question" [disabled]="index() === total() - 1" (buttonClick)="go(index() + 1)">
+            <span class="material-icons" aria-hidden="true">chevron_right</span>
+          </lib-button>
+        </nav>
+      } @else {
+        <nav class="list" aria-label="Questions">
+          @for (group of groups(); track group.id) {
+            <h3 class="text-title-medium muted list__title">{{ group.title }}</h3>
+            @for (entry of group.questions; track entry.question.id; let i = $index) {
+              <a
+                class="item"
+                [class.item--on]="entry.question.id === chosen.entry.question.id"
+                [attr.aria-current]="entry.question.id === chosen.entry.question.id ? 'true' : null"
+                [routerLink]="[]"
+                [queryParams]="{ q: entry.question.id }"
+                queryParamsHandling="merge"
+                [replaceUrl]="true"
+              >
+                <span class="text-body-medium item__text">{{ group.questions.length > 1 ? i + 1 + '. ' : '' }}{{ entry.question.content || group.title }}</span>
+                <span class="item__numbers">
+                  @if (entry.toMark > 0) {
+                    <lib-badge variant="primary">{{ entry.toMark }} to mark</lib-badge>
+                  } @else {
+                    <span class="text-body-medium muted">0 to mark</span>
+                  }
+                  <span class="text-body-medium muted">{{ entry.comments }} {{ entry.comments === 1 ? 'comment' : 'comments' }}</span>
+                </span>
+              </a>
+            }
+          }
+        </nav>
+      }
+
+      <div class="stack chosen">
+        <section class="card stack">
+          <span class="text-body-medium muted">{{ chosen.exercise.title }}</span>
+          <p class="text-body-large text">{{ chosen.number }}{{ chosen.entry.question.content || chosen.exercise.title }}</p>
+          @if (tally(); as lines) {
+            <ul class="tally" aria-label="Choices">
+              @for (line of lines; track $index) {
+                <li class="tally__line" [class.tally__line--right]="line.right">
+                  <span class="text-body-large text">{{ line.text }}</span>
+                  @if (line.right) {
+                    <lib-badge variant="success">Right answer</lib-badge>
+                  }
+                  <span class="text-body-medium muted tally__count">{{ line.count }}</span>
+                  <span class="tally__track" aria-hidden="true"><span class="tally__bar" [style.width.%]="line.share"></span></span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        @if (rowsState() === 'loading') {
+          <div role="status" aria-label="Loading the answers...">
+            <lib-skeleton width="100%" height="120px" variant="rect" />
+          </div>
+        } @else if (rowsState() === 'error') {
+          <p class="error" role="alert">{{ rowsError() }}</p>
+          <lib-button variant="secondary" (buttonClick)="open()">Retry</lib-button>
+        } @else {
+          @for (row of rows(); track row.answer.id) {
+            <article class="card stack answer">
+              <header class="answer__head">
+                <lib-avatar [src]="row.user.avatarUrl" [name]="row.user.name" size="sm" />
+                <span class="text-title-medium text answer__name">{{ row.user.name }}</span>
+                <a class="text-body-medium answer__open" [routerLink]="['/course', courseId(), 'manage', 'submissions', 'lesson', lessonId(), 'student', row.user.id]">
+                  Open hand-in
+                </a>
+              </header>
+              <app-review-answer
+                [answer]="row.answer"
+                [photos]="row.attachments"
+                [studentName]="row.user.name"
+                [canMark]="canMark(row)"
+                (answerChange)="onAnswerChange($event)"
+                (stale)="readAgain()"
+                (photoError)="onPhotoError()"
+              />
+            </article>
+          } @empty {
+            <p class="text-body-large muted">No answers yet.</p>
+          }
+          @if (nextCursor()) {
+            <div class="more">
+              <lib-button variant="secondary" [isLoading]="loadingMore()" [disabled]="rereading()" (buttonClick)="loadMore()">Load more</lib-button>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  } @else {
+    <lib-empty-state icon="quiz" message="This lesson has no questions." />
+  }
+}

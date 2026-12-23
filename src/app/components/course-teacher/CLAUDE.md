@@ -8,7 +8,9 @@ one that applies before changing a limit here.
 
 Live screens: `manage-layout/`, `course-material/`,
 `course-management/lesson-detail-management/`, `course-management/enrollment-management/`,
-`exercise-editor/`, `game-questions/` (the course's bank of questions for every game, a sidebar item of the
+`exercise-editor/`, `submissions/` (the lessons with hand-ins at `manage/submissions`, a sidebar row
+"Submissions"; one lesson's students at `submissions/lesson/<lessonId>`, with the tabs kept in `?view=` (`questions` is By question, anything else By student); one student's
+lesson at `.../student/<userId>`, which hosts the answer card of `components/course/review-answer/`), `game-questions/` (the course's bank of questions for every game, a sidebar item of the
 layout, routed at `manage/game-questions`; `manage/race-questions` redirects to it),
 `fisher-quizzes/` (Tangerine Fisher's quizzes: the list at `manage/fisher-quizzes`, a sidebar row "Fisher Quizzes",
 and one quiz's editor at `manage/fisher-quizzes` plus a quiz id, a full screen with no sidebar).
@@ -144,6 +146,9 @@ Editing them changes nothing on screen.
   holds text. Nothing is kept in local storage: a reload loses unsaved questions and an unsaved title.
 - Under 768 px every touch target of the editor is at least 44 by 44. The shared buttons are raised
   through `::ng-deep` in the editor's stylesheet.
+- The quiz editor has its own text sizes: the question box (`.sheet__text`) is
+  24/28, and 20/24 at 992 px and below; the title box is 20/24 at 600; the two buttons of the
+  list's strip under 768 px (`add__toggle`, `add__fast`) are 12/18 at 600 in a 96 px column.
 - Both kinds' answers stay in a question's form, so switching kind and back restores them; only the
   shown kind's fields are sent.
 - Removing a choice question's marked answer card leaves none marked, which stops the save. The mark
@@ -182,6 +187,28 @@ Editing them changes nothing on screen.
 
 ## Gotchas
 
+- The sidebar's Submissions number is the layout's own read of the course's review lessons, made when the layout starts and
+  again on each arrival at a `submissions` address, not when a mark is set. A failed read shows no number. The Submissions
+  page reads the same call itself.
+- The student review screen never reads again after a mark or a comment: it moves "left to review" itself, by its own
+  `needsMark` (handed in, has an answer, no mark, `answeredAt` above 0), which must stay the server's rule.
+- Its re-read (the card's `stale`, or once per student for a broken photo) keeps the review, the text typed in the
+  review box and, of each answer, the newer copy (`answeredAt`, then `updatedAt`).
+- Previous and Next keep the student screen and change its `userId`, so a save or a mark can answer after the teacher left
+  a student and came back. While a review save is out, that student's box shows the text sent and is locked while
+  that screen stays open. A save that
+  answers during the read of its student wins over that read's review; a read sent after the answer is taken as it is.
+  A first read takes from `AnswerMarksService.newest` any answer newer than its own, and moves "left to review" by it.
+- By question (`submissions/submissions-questions.component.ts`) asks for no student list; a switch back to By student
+  reads the lessons and both lists again.
+- Its "to mark" and comment numbers come from one read of the questions and then move on screen, by its own `needsMark`
+  (no mark, `answeredAt` above 0), which must stay the server's rule. Every copy of an answer, read or saved, goes
+  through `take`, which counts it against the copy last counted; a mark answered after its question was left arrives
+  through `AnswerMarksService.events`. The tally never moves.
+- Its re-read (`stale`, or once per chosen question for a broken photo) replaces the answers with the first page, and
+  Load more is locked meanwhile: the cursor held belongs to the old list. An answer the student has emptied is no longer
+  sent, so its question's numbers stay until the questions are read again.
+- Review text not yet saved is dropped without a question by Previous, Next and leaving the screen.
 - The sidebar's pending-requests badge is the layout's own number from the course read (`pendingCount`), loaded once. It does not
   change when the enrollment screen approves or rejects.
 - The exercise editor asks before every way out while its edits are not saved: the routes'
@@ -200,8 +227,18 @@ Editing them changes nothing on screen.
 
 ## Verify
 
-Eight screens have specs: the quiz list, the quiz editor, the manage layout, game questions, the
-exercise editor, course material, enrolment and the lesson detail's delete dialog. The quiz list's covers every call, each refusal, the title limit, Previous and Next, and the re-read after a delete. The quiz editor's
+Eleven screens have specs: the quiz list, the quiz editor, the manage layout, game questions, the
+exercise editor, course material, enrolment, the lesson detail's delete dialog and the Submissions page (`submissions/submissions-lessons.component.spec.ts`: rows,
+tags and links, no hand-ins, the failed first load and Retry). `submissions/submissions-lesson.component.spec.ts`: the two
+lists and their rows, the not-handed-in line, an empty list, `?view=`, each list's Previous and Next, a failed Next or
+Previous, an emptied page, a page read cancelled by a change of lesson, the failed first load. `submissions/submissions-questions.component.spec.ts`
+(widens the test page, which headless opens under 768 px): the list, `?q=`, the tally, Load more, the phone layout and
+its arrows, the numbers after a mark and a comment, a mark answered after its question was left, the newest copy from the
+marks service, both re-reads and a failed one, reads for a question already left, both Retries, no questions, a failed
+lessons read, the switch back to By student. `submissions/submissions-student.component.spec.ts`: the order of exercises, the right
+answer, drafts, Previous and Next, a read for a student already left, "left to review" after a mark, the re-reads, the
+review box (save, remove, the limit, a refusal, a save that answers after moving on), a review save and a mark each
+crossing a read of the same student, in both orders, and a 404. The quiz list's covers every call, each refusal, the title limit, Previous and Next, and the re-read after a delete. The quiz editor's
 (with its parts, the queue, the checks and the paste reader) covers the 800 ms delay, the order of calls, a change during a
 save, a failed save and its Retry, an unfinished question never sent, leaving and closing the tab, reorder with an unsaved
 question and its rollback, the real drag and the arrow keys, Duplicate, adding and removing answer cards, Delete saved and never saved, a delete racing its add
@@ -212,7 +249,7 @@ sent, no timer left), the notices and Dismiss, a copy failing after its sheet cl
 opened again, Retry all, the touch targets under 768 px, the empty quiz, each limit at and past its edge, and Fast Create
 (both kinds, each refusal, two and three options, the first line as text, the cut to four and at 50, the text before the first number kept on
 top, every pasted line accounted for after an Add, a paste kept exactly when nothing is added, text left in the box
-asking on leaving and on closing the tab, Clear, the prompt copied and its example parsing clean, a failed add in the middle). The manage layout's covers the sidebar rows and the active one.
+asking on leaving and on closing the tab, Clear, the prompt copied and its example parsing clean, a failed add in the middle). The manage layout's covers the sidebar rows and the active one, and the Submissions row's number: a failed read, the re-read on arrival, a switch of course, an older read overtaken.
 The game questions spec covers the paste, its refusals and the four-option
 cap, the module picker, the drawer's Done, the delete, the 404 cases, the calls locked while one
 is out and the failed first load. The exercise editor's covers the type box's shown kind (on a loaded edit of each kind, after a change by the page, picked by hand), the Open answer cases (create with the photo box ticked and unticked, the locked type box, the box counting as an unsaved edit for the leave question, an edit sending title and settings with no question call), Fast Create (the paste, the

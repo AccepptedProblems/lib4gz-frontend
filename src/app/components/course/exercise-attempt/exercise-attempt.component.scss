@@ -87,8 +87,6 @@
 .fast-fill-btn {
   margin-left: auto;
   padding: 6px 14px;
-  font-size: 13px;
-  font-weight: 500;
   background: var(--neutral-color-0);
   border: none;
   box-shadow: var(--shadow-md);
@@ -111,8 +109,9 @@
   border: none;
   cursor: pointer;
   color: var(--text-secondary-color, #646464);
-  font-weight: 500;
-  font-size: 14px;
+  font-size: var(--body-large-size);
+  line-height: var(--body-large-height);
+  font-weight: var(--body-large-weight);
   border-bottom: 2px solid transparent;
   transition: all 200ms ease;
   white-space: nowrap;
@@ -125,6 +124,7 @@
   &--active {
     color: var(--primary-color-700);
     border-bottom-color: var(--primary-color-600, #00897b);
+    font-weight: var(--title-medium-weight);
   }
 }
 
@@ -163,7 +163,6 @@
 }
 
 .question-number {
-  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--text-secondary-color, #646464);
@@ -219,6 +218,20 @@
   color: var(--text-primary-color, #333333);
 }
 
+// The teacher's mark and comment, lined up with the options and the textarea
+.answer-review {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-sm);
+}
+
+.answer-review__label { color: var(--text-secondary-color) }
+.answer-review__comment { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
+
+.mc-options + .answer-review { margin-left: 20px }
+
 // Sticky submit footer — mirrors the header actions at the bottom of long exercises
 .submit-footer {
   display: flex;
@@ -254,7 +267,7 @@
 
 .save-state--failed {
   color: var(--error-color-8, #c62828);
-  font-weight: 500;
+  font-weight: var(--title-small-weight);
 }
 
 // Open answer photos: every tile a fixed 112px box; a failed one spans two for its sentence
@@ -331,7 +344,7 @@
 
 .photo-input { display: none }
 .photo-state { color: var(--text-secondary-color) }
-.photo-state--failed { color: var(--error-color); font-weight: 600 }
+.photo-state--failed { color: var(--error-color) }
 .photo-error { margin: 0; color: var(--text-secondary-color) }
 .photo-actions { display: flex; gap: var(--spacing-sm); margin-top: auto }
 
@@ -397,9 +410,9 @@
     top: 53px; // mobile header height
   }
 
-  .exercise-tab { padding: 8px 14px; font-size: 13px }
+  .exercise-tab { padding: 8px 14px }
 
-  .fast-fill-btn { padding: 4px 10px; font-size: 12px }
+  .fast-fill-btn { padding: 4px 10px }
 
   .mc-option {
     min-height: 44px;
@@ -407,6 +420,7 @@
   }
 
   .mc-options { margin-left: 0 }
+  .mc-options + .answer-review { margin-left: 0 }
 
   .question-card { padding: 16px 0 }
 

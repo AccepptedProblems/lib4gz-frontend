@@ -32,7 +32,6 @@
   padding: 6px 10px;
   border: 1px solid var(--neutral-color-3, #e0e0e0);
   border-radius: 4px;
-  font-size: 14px;
   font-family: inherit;
   outline: none;
 }
@@ -140,7 +139,7 @@
 }
 
 .summary-icon { font-size: 16px; color: #2e7d32 }
-.lesson-prefix { font-size: 13px; color: #999; font-weight: 500; min-width: 24px }
+.lesson-prefix { color: #999; min-width: 24px }
 
 // Icon Buttons
 .icon-btn {

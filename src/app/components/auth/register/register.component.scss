@@ -57,12 +57,10 @@
 .register-error {
   color: var(--error-color);
   margin-bottom: var(--spacing-md);
-  font-size: var(--body-small-size);
-  font-weight: var(--body-small-weight);
 
   a {
     color: var(--primary-color-700);
-    font-weight: 500;
+    font-weight: var(--title-small-weight);
   }
 }
 
@@ -90,7 +88,7 @@
   a {
     color: var(--primary-color-700);
     text-decoration: none;
-    font-weight: 500;
+    font-weight: var(--title-small-weight);
 
     &:hover {
       text-decoration: underline;

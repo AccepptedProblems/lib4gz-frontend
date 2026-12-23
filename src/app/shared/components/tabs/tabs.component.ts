@@ -13,7 +13,7 @@ export interface TabItem {
     <div class="tabs" role="tablist" [attr.aria-label]="ariaLabel()">
       @for (tab of tabs(); track tab.id) {
         <button
-          class="tab"
+          class="tab text-body-large"
           [class.tab--active]="activeTab() === tab.id"
           role="tab"
           [attr.aria-selected]="activeTab() === tab.id"

@@ -41,6 +41,8 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
   refresh it never revokes the token that refresh sent: it revokes the stored token only
   when that differs. A refresh counts as in flight until it settles, before its callers
   hear of it.
+- Every clearing of the session fires `SIGNED_OUT` (in `auth.service.ts`) at once. A root service
+  outside this folder that keeps something of the signed-in person listens to it and drops it.
 - Every revoke posts to `/logout` through `AuthService.revokeOnServer` and ignores the result.
 - `refreshSession` stays `shareReplay({ bufferSize: 1, refCount: false })`: a refresh settles
   after every caller has unsubscribed.
@@ -80,6 +82,11 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
   busts; its other three calls do not.
 - Changing the shape of a cached response type needs a `DB_VERSION` bump. That drop is the
   only eviction besides logout.
+- After a `DB_VERSION` bump, a tab still on version 1 of the cache never lets go of its
+  connection. Until it closes, a tab on the new version runs without the cache.
+- Use the database only through `openDb()`, and treat its rejection as a cache miss. Never
+  await `openDB` directly: it can pend for as long as another tab stays open, and a queued
+  open gets no `blocked` event.
 - Cache entries are keyed by the `user_id` in localStorage and wiped on logout.
 - `AuthService` injects `CourseCacheService`, never the reverse. `MeService` must not inject
   `AuthService`. Either would be an import cycle.
@@ -104,5 +111,6 @@ owned items and draws left), `fisher.service.spec.ts` (every Tangerine Fisher ca
 body), `enrollment.service.spec.ts` (the paged read only), `attachment.service.spec.ts` (the upload's
 multipart part, name and path, its progress, and the remove call), `invite.service.spec.ts` (each
 invite call's method, path and body, and that only `accept` busts the cache),
-`pending-invite.spec.ts` (kept, taken once, a malformed value goes home). The other services
-have none.
+`pending-invite.spec.ts` (kept, taken once, a malformed value goes home), `review.service.spec.ts`
+(every review call's method, path and body, which calls bust the cache, and that a 204 is null).
+The other services have none.

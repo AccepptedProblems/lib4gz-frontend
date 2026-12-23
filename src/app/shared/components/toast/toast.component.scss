@@ -42,7 +42,7 @@
 }
 
 .toast__icon { font-size: 20px }
-.toast__text { font-size: 14px; font-weight: 500; flex: 1 }
+.toast__text { flex: 1 }
 
 .toast__action {
   flex-shrink: 0;
@@ -51,8 +51,6 @@
   border: 1px solid currentColor;
   border-radius: var(--radius-sm, 4px);
   color: inherit;
-  font-size: 13px;
-  font-weight: 600;
   cursor: pointer;
   transition: background var(--duration-fast, 100ms) ease;
 

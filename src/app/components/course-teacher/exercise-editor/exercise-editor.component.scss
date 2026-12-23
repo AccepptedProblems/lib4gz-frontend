@@ -127,7 +127,6 @@
   gap: var(--spacing-xs);
   padding: var(--spacing-xxs) var(--spacing-sm);
   border-radius: var(--radius-sm);
-  font-size: var(--font-size-xxs);
   color: var(--text-secondary-color);
   &.correct { color: var(--primary-color-700); background: var(--primary-color-50); }
 }
@@ -183,7 +182,7 @@
 
 // ── Default answers (exercise-level placeholders) ───────────────
 .default-answers-section { margin-top: var(--spacing-xs); }
-.default-answers-hint { color: var(--text-secondary-color); font-weight: normal; }
+.default-answers-hint { color: var(--text-secondary-color); }
 
 // ── Action buttons ──────────────────────────────────────────────
 .question-actions { display: flex; gap: var(--spacing-sm); justify-content: space-between; }

@@ -12,7 +12,9 @@ button {
   transition: transform var(--duration-normal) var(--easing-ease-in-out),
     background-color var(--duration-normal) var(--easing-ease-in-out);
   cursor: pointer;
-  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
 
   &:hover:not(:disabled) {
     transform: translateY(-2px);
@@ -68,17 +70,6 @@ button {
     }
   }
 
-  &.warning {
-    background-color: var(--neutral-color-0);
-    border: 1px solid var(--warning-text-color);
-    color: var(--warning-text-color);
-    --spinner-color: var(--warning-text-color);
-
-    &:hover:not(:disabled) {
-      background-color: #fbe9e7;
-    }
-  }
-
   &:disabled {
     background-color: var(--button-disabled-bg-color);
     color: var(--button-disabled-text-color);
@@ -105,6 +96,7 @@ button {
     min-height: 44px;
     padding: var(--spacing-sm) var(--spacing-lg);
     font-size: 1rem;
+    line-height: 24px;
     border-radius: var(--radius-lg);
   }
 

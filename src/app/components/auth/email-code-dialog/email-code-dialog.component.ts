@@ -26,7 +26,7 @@ import { DialogComponent, OtpInputComponent } from '../../../shared/components';
         Enter the 6-digit code we sent to <strong>{{ email() }}</strong>. You can paste it.
       </p>
       <lib-otp-input [formControl]="code" [error]="shownError()" (completed)="submit()" />
-      <p class="code-dialog__resend text-body-small">
+      <p class="code-dialog__resend text-body-medium">
         Didn't get it?
         <button
           type="button"
@@ -66,7 +66,6 @@ import { DialogComponent, OtpInputComponent } from '../../../shared/components';
       padding: 0;
       cursor: pointer;
       color: var(--primary-color-700);
-      font-weight: 500;
 
       &:hover:not(:disabled) { text-decoration: underline; }
 

@@ -64,7 +64,7 @@ export class ToastService {
       @for (msg of toastService.messages(); track msg.id) {
         <div class="toast" [class]="msg.variant" [attr.role]="msg.variant === 'error' ? 'alert' : 'status'" (click)="toastService.dismiss(msg.id)">
           <span class="material-icons toast__icon" aria-hidden="true">{{ icon(msg.variant) }}</span>
-          <span class="toast__text">{{ msg.text }}</span>
+          <span class="toast__text text-body-medium">{{ msg.text }}</span>
           @if (msg.action; as action) {
             <button
               class="toast__action"

@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ToastService } from '../../../shared/components/toast/toast.component';
@@ -24,6 +24,8 @@ describe('ManageLayoutComponent sidebar', () => {
             component: ManageLayoutComponent,
             children: [
               { path: 'material', component: StubComponent },
+              { path: 'submissions', component: StubComponent },
+              { path: 'submissions/lesson/:lessonId', component: StubComponent },
               { path: 'game-questions', component: StubComponent },
               { path: 'fisher-quizzes', component: StubComponent },
               { path: 'fisher-quizzes/:quizId', component: StubComponent },
@@ -35,7 +37,7 @@ describe('ManageLayoutComponent sidebar', () => {
     harness = await RouterTestingHarness.create();
   });
 
-  /** Opens `url` and answers the layout's two loads; returns the labels of the sidebar rows, active one marked. */
+  /** Opens `url` and answers the layout's course read; returns the labels of the sidebar rows, active one marked. */
   async function rows(url: string, pendingEnrollmentCount?: number): Promise<{ all: string[]; active: string[]; badge: string | null }> {
     const done = harness.navigateByUrl(url);
     await new Promise(r => setTimeout(r));
@@ -58,7 +60,7 @@ describe('ManageLayoutComponent sidebar', () => {
 
   it('has a Fisher Quizzes row after Game Questions, active on the list', async () => {
     const r = await rows('/course/crs_1/manage/fisher-quizzes');
-    expect(r.all).toEqual(['Course Material', 'Enrollment', 'Game Questions', 'Fisher Quizzes']);
+    expect(r.all).toEqual(['Course Material', 'Submissions', 'Enrollment', 'Game Questions', 'Fisher Quizzes']);
     expect(r.active).toEqual(['Fisher Quizzes']);
   });
 
@@ -252,6 +254,106 @@ describe('ManageLayoutComponent sidebar', () => {
       http.expectOne(r => r.url.endsWith('/courses/crs_1/invite-link')).flush({ token: 'tok_4' });
       await new Promise(r => setTimeout(r, 20));
       expect(error).toHaveBeenCalledWith('Could not copy. Your browser blocked clipboard access.');
+    });
+  });
+
+  describe('Submissions row', () => {
+    /** Answers every read of the lessons still out; returns how many there were. */
+    function answerLessons(toReview: number | 'fail'): number {
+      const reads = TestBed.inject(HttpTestingController)
+        .match(req => req.url.endsWith('/courses/crs_1/review/lessons'))
+        .filter(r => !r.cancelled);
+      reads.forEach(r => toReview === 'fail'
+        ? r.flush({ errors: [{ reason: 'x' }] }, { status: 500, statusText: 'x' })
+        : r.flush({ toReview, lessons: [] }));
+      harness.detectChanges();
+      return reads.length;
+    }
+
+    function badge(): string | null {
+      const items = Array.from<HTMLElement>(harness.routeNativeElement!.closest('body')!.querySelectorAll('.nav-item'));
+      const row = items.find(i => i.querySelector('.nav-item__label')!.textContent!.trim() === 'Submissions')!;
+      return row.querySelector('.nav-item__badge')?.textContent?.trim() ?? null;
+    }
+
+    it('comes after Course Material and shows the number to review, read when the layout starts', async () => {
+      const r = await rows('/course/crs_1/manage/material');
+      expect(r.all.slice(0, 2)).toEqual(['Course Material', 'Submissions']);
+      expect(answerLessons(5)).toBe(1);
+      expect(badge()).toBe('5');
+    });
+
+    it('shows no number at zero', async () => {
+      await rows('/course/crs_1/manage/material');
+      answerLessons(0);
+      expect(badge()).toBeNull();
+    });
+
+    it('shows no number and no error when the read fails', async () => {
+      const error = spyOn(TestBed.inject(ToastService), 'error');
+      await rows('/course/crs_1/manage/material');
+      answerLessons('fail');
+      expect(badge()).toBeNull();
+      expect(harness.routeNativeElement!.closest('body')!.querySelector('.error-container')).toBeNull();
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('is the active row and reads again on each arrival at a submissions address, not elsewhere', async () => {
+      const r = await rows('/course/crs_1/manage/material');
+      answerLessons(5);
+      expect(r.active).toEqual(['Course Material']);
+
+      await harness.navigateByUrl('/course/crs_1/manage/submissions');
+      expect(answerLessons(4)).toBe(1);
+      expect(badge()).toBe('4');
+      const active = harness.routeNativeElement!.closest('body')!.querySelector('.nav-item[aria-current="page"] .nav-item__label');
+      expect(active!.textContent!.trim()).toBe('Submissions');
+
+      await harness.navigateByUrl('/course/crs_1/manage/submissions/lesson/les_1');
+      expect(answerLessons('fail')).toBe(1);
+      expect(badge()).toBeNull();
+
+      await harness.navigateByUrl('/course/crs_1/manage/material');
+      expect(answerLessons(9)).toBe(0);
+    });
+
+    it('asks once when the layout starts at a submissions address', async () => {
+      await rows('/course/crs_1/manage/submissions');
+      expect(answerLessons(2)).toBe(1);
+      expect(badge()).toBe('2');
+    });
+
+    /** The open read of one course's lessons. */
+    function lessonsRead(courseId: string): TestRequest {
+      return TestBed.inject(HttpTestingController).expectOne(req => req.url.endsWith(`/courses/${courseId}/review/lessons`));
+    }
+
+    it('drops the number at once on another course, and only that course answers', async () => {
+      await rows('/course/crs_1/manage/material');
+      answerLessons(5);
+      await harness.navigateByUrl('/course/crs_1/manage/submissions');
+      const old = lessonsRead('crs_1');
+
+      await harness.navigateByUrl('/course/crs_2/manage/material');
+      expect(old.cancelled).toBeTrue();
+      const http = TestBed.inject(HttpTestingController);
+      http.expectOne(req => req.url.endsWith('/courses/crs_2')).flush({ id: 'crs_2', title: 'Other' });
+      harness.detectChanges();
+      expect(badge()).toBeNull();
+      lessonsRead('crs_2').flush({ toReview: 2, lessons: [] });
+      harness.detectChanges();
+      expect(badge()).toBe('2');
+    });
+
+    it('is not overwritten by an older read that answers late', async () => {
+      await rows('/course/crs_1/manage/material');
+      const first = lessonsRead('crs_1');
+      await harness.navigateByUrl('/course/crs_1/manage/submissions');
+      lessonsRead('crs_1').flush({ toReview: 1, lessons: [] });
+      // cancelled, so it can no longer answer
+      expect(first.cancelled).toBeTrue();
+      harness.detectChanges();
+      expect(badge()).toBe('1');
     });
   });
 

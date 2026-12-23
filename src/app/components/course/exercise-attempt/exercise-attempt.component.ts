@@ -3,6 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AsyncSubject, EMPTY, Observable, Subscription, concat, defer, forkJoin, from, Subject, of } from 'rxjs';
 import { catchError, concatMap, debounceTime, finalize, switchMap, tap, timeout } from 'rxjs/operators';
 import { HttpEventType } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AttachmentService,
@@ -19,15 +20,18 @@ import { splitAnswers } from '../../../shared/utils/fast-create';
 import { ATTACHMENT_LIMITS, ATTACHMENT_MESSAGES, isAllowedPhotoName } from '../../../shared/utils/attachment-limits';
 import { ShrinkImageError, shrinkImage } from '../../../shared/utils/shrink-image';
 import {
+  AnswerMark,
   AttachmentResponse,
   ExerciseResponse,
   QuestionResponse,
   AnswerRequest,
   ExerciseType,
+  SubmissionResponse,
   SubmissionStatus,
   UserRole,
 } from '../../../shared/models';
 import {
+  BadgeComponent,
   BreadcrumbComponent,
   BreadcrumbItem,
   ButtonComponent,
@@ -62,12 +66,14 @@ export interface PhotoTile {
 @Component({
   selector: 'app-exercise-attempt',
   imports: [
+    BadgeComponent,
     BreadcrumbComponent,
     ButtonComponent,
     DialogComponent,
     SideSheetComponent,
     SkeletonComponent,
     TextareaComponent,
+    NgTemplateOutlet,
   ],
   templateUrl: './exercise-attempt.component.html',
   styleUrl: './exercise-attempt.component.scss',
@@ -107,6 +113,14 @@ export class ExerciseAttemptComponent implements OnInit {
   submissionIds = signal<Map<string, string>>(new Map());
   // Each exercise's submission state as it was when the page loaded. Never updated after.
   loadedStatuses = signal<Map<string, SubmissionStatus>>(new Map());
+
+  // The marks that may show now, by question id. A question whose mark is hidden has no entry.
+  private marks = signal<ReadonlyMap<string, AnswerMark>>(new Map());
+  // Exercises whose photos changed since the load. Photo calls run beside the save queue, so a
+  // save's answer cannot tell whether its mark is older than the change: none shows again.
+  private photosChanged = new Set<string>();
+  // The teacher's comments by question id, as loaded. A comment stays when the answer changes.
+  private comments = signal<ReadonlyMap<string, string>>(new Map());
 
   // Flags
   isDirty = signal(false);
@@ -341,6 +355,7 @@ export class ExerciseAttemptComponent implements OnInit {
 
     const currentMap = new Map(this.answersMap());
     const exerciseAnswers = new Map(currentMap.get(exerciseId) ?? new Map<string, string>());
+    if ((exerciseAnswers.get(questionId) ?? '') !== answer) this.hideMarks([questionId]);
     exerciseAnswers.set(questionId, answer);
     currentMap.set(exerciseId, exerciseAnswers);
     this.answersMap.set(currentMap);
@@ -367,8 +382,23 @@ export class ExerciseAttemptComponent implements OnInit {
     return this.activeAnswers().get(questionId) ?? '';
   }
 
+  /** The mark to show under an answer, or null when there is none or it is hidden. */
+  getMark(questionId: string): AnswerMark | null {
+    return this.marks().get(questionId) ?? null;
+  }
+
+  /** The teacher's comment to show under an answer, or null. */
+  getComment(questionId: string): string | null {
+    return this.comments().get(questionId) ?? null;
+  }
+
+  /** An option is `{ text }` (a teacher's also carries `isCorrect`); the text is the answer. */
   getOptions(question: QuestionResponse): string[] {
-    return (question.meta?.['options'] as string[]) ?? [];
+    const options: unknown = question.meta?.['options'];
+    if (!Array.isArray(options)) return [];
+    return options
+      .map(o => (typeof o === 'string' ? o : (o as { text?: unknown } | null)?.text))
+      .filter((text): text is string => typeof text === 'string');
   }
 
   handleCancel(): void {
@@ -437,6 +467,7 @@ export class ExerciseAttemptComponent implements OnInit {
         if (matched) answer = matched;
       }
 
+      if ((exerciseAnswers.get(question.id) ?? '') !== answer) this.hideMarks([question.id]);
       exerciseAnswers.set(question.id, answer);
     }
 
@@ -584,9 +615,8 @@ export class ExerciseAttemptComponent implements OnInit {
   }
 
   /**
-   * Splits the composite exercise payload into the three local maps the screen
-   * already uses (questionsMap, answersMap, submissionIds). Keeping the same data
-   * shapes minimises ripple through the rest of the component.
+   * Splits the composite exercise payload into the screen's local state: questions,
+   * answers, submission ids, statuses, photos, marks and comments.
    */
   private hydrateFromExpandedExercises(exercises: ExerciseResponse[]): void {
     const qMap = new Map<string, QuestionResponse[]>();
@@ -594,6 +624,8 @@ export class ExerciseAttemptComponent implements OnInit {
     const sIds = new Map<string, string>();
     const statuses = new Map<string, SubmissionStatus>();
     const photos = new Map<string, AttachmentResponse[]>();
+    const marks = new Map<string, AnswerMark>();
+    const comments = new Map<string, string>();
 
     exercises.forEach(ex => {
       const questions = (ex.questions ?? []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
@@ -610,6 +642,8 @@ export class ExerciseAttemptComponent implements OnInit {
             if (a.answer !== null) {
               answerMap.set(a.questionId, a.answer);
             }
+            if (a.mark) marks.set(a.questionId, a.mark);
+            if (a.teacherComment?.trim()) comments.set(a.questionId, a.teacherComment);
           });
           aMap.set(ex.id, answerMap);
         }
@@ -621,6 +655,9 @@ export class ExerciseAttemptComponent implements OnInit {
     this.submissionIds.set(sIds);
     this.loadedStatuses.set(statuses);
     this.photosMap.set(photos);
+    this.marks.set(marks);
+    this.comments.set(comments);
+    this.photosChanged.clear();
   }
 
   /** Approved when the page loaded. A locked exercise's answers are never changed or sent. */
@@ -669,6 +706,7 @@ export class ExerciseAttemptComponent implements OnInit {
           const ids = new Map(this.submissionIds());
           ids.set(exerciseId, result.id);
           this.submissionIds.set(ids);
+          this.takeMarks(exerciseId, answers, result);
           this.recordSave(exerciseId, true);
           made?.next(result.id);
           made?.complete();
@@ -684,6 +722,35 @@ export class ExerciseAttemptComponent implements OnInit {
         finalize(() => this.savesInFlight.update(n => n - 1)),
       );
     });
+  }
+
+  /**
+   * Takes the marks a save answered with. Only a question whose text is still the text that save
+   * sent takes its mark; one edited since stays hidden until its own save answers.
+   */
+  private takeMarks(exerciseId: string, sent: AnswerRequest[], result: SubmissionResponse): void {
+    if (this.photosChanged.has(exerciseId)) return;
+    const now = this.answersMap().get(exerciseId);
+    const marks = new Map(this.marks());
+    for (const { questionId, answer } of sent) {
+      const saved = result.answers?.find(a => a.questionId === questionId);
+      if (!saved || (now?.get(questionId) ?? null) !== answer) continue;
+      if (saved.mark) marks.set(questionId, saved.mark);
+      else marks.delete(questionId);
+    }
+    this.marks.set(marks);
+  }
+
+  private hideMarks(questionIds: string[]): void {
+    const marks = new Map(this.marks());
+    questionIds.forEach(id => marks.delete(id));
+    this.marks.set(marks);
+  }
+
+  /** A photo of this exercise is being added or removed: its marks stay hidden until the next load. */
+  private hideMarksForPhotos(exerciseId: string): void {
+    this.photosChanged.add(exerciseId);
+    this.hideMarks((this.questionsMap().get(exerciseId) ?? []).map(q => q.id));
   }
 
   // ── Photos ──────────────────────────────────────────────────────
@@ -741,6 +808,7 @@ export class ExerciseAttemptComponent implements OnInit {
   /** Deletes an uploaded photo for good. It leaves at once and comes back if the server refuses. */
   removePhoto(exerciseId: string, photo: AttachmentResponse): void {
     if (this.isLocked(exerciseId)) return;
+    this.hideMarksForPhotos(exerciseId);
     const before = this.photosMap().get(exerciseId) ?? [];
     this.setPhotos(exerciseId, before.filter(p => p.id !== photo.id));
     this.attachmentService.remove(photo.id).subscribe({
@@ -817,7 +885,10 @@ export class ExerciseAttemptComponent implements OnInit {
           return EMPTY;
         }),
         switchMap(jpeg => this.submissionFor(exerciseId).pipe(
-          switchMap(() => this.attachmentService.upload(exerciseId, jpeg, held.name)),
+          switchMap(() => {
+            this.hideMarksForPhotos(exerciseId);
+            return this.attachmentService.upload(exerciseId, jpeg, held.name);
+          }),
           tap(event => {
             if (event.type === HttpEventType.UploadProgress) {
               const progress = event.total ? Math.round((100 * event.loaded) / event.total) : 0;

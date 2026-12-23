@@ -50,7 +50,7 @@
       </div>
 
       @if (errorMessage()) {
-        <div class="profile__error" role="alert">{{ errorMessage() }}</div>
+        <div class="profile__error text-body-medium" role="alert">{{ errorMessage() }}</div>
       }
 
       <div class="profile__actions">
@@ -67,6 +67,6 @@
   } @else if (isLoading()) {
     <lib-spinner />
   } @else if (errorMessage()) {
-    <div class="profile__error" role="alert">{{ errorMessage() }}</div>
+    <div class="profile__error text-body-medium" role="alert">{{ errorMessage() }}</div>
   }
 </div>

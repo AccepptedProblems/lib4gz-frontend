@@ -23,7 +23,8 @@ import { CacheResourceType, LastUpdatesResponse } from '../shared/models';
  *   between stores a token *older* than the cached data. The only possible error
  *   direction is one unnecessary refetch later — never serving stale data.
  * - The cache can never break the app: any freshness/IndexedDB failure degrades
- *   to a plain network fetch, and writes are fire-and-forget.
+ *   to a plain network fetch, and writes are fire-and-forget. That includes an
+ *   open that waits on another tab: see `connect`.
  * - A negative server token means "not cacheable for you": the entry is neither
  *   served nor written, only `fetch$` runs.
  */
@@ -32,9 +33,11 @@ const DB_NAME = 'lib4gz-cache';
 // Cache-schema version. Bump whenever any cached payload shape changes; the
 // upgrade handler drops and recreates the store, so a version bump is a
 // whole-cache eviction on deploy. That is the eviction strategy — no LRU.
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = 'responses';
 const FRESHNESS_TTL_MS = 30_000;
+/** How long a call waits for the database to open before it does without the cache. */
+const OPEN_WAIT_MS = 1_000;
 
 export interface CacheEntry<T = unknown> {
   /** `${userId}:${courseId}:${resourceType}:${cacheKey}` */
@@ -62,7 +65,10 @@ export class CourseCacheService {
   /** Overridable so specs can isolate each run in its own database. */
   dbName = DB_NAME;
 
+  /** Undefined: open on the next call. Rejected: no cache for now, or for good if the open failed. */
   private db?: Promise<IDBPDatabase>;
+  /** A wipe that found no usable connection; the next connection runs it before anyone uses it. */
+  private clearOwed = false;
   private readonly freshness = new Map<string, FreshnessMemo>();
 
   /**
@@ -128,14 +134,17 @@ export class CourseCacheService {
     this.freshness.clear();
   }
 
-  /** Wipe every cached response (logout — shared-machine privacy). Never throws. */
+  /**
+   * Wipe every cached response (logout — shared-machine privacy). Never throws.
+   * With no usable connection it returns at once and the wipe runs when one opens.
+   */
   async clearAll(): Promise<void> {
     this.bustFreshness();
     try {
       const db = await this.openDb();
       await db.clear(STORE);
     } catch {
-      // IndexedDB unavailable — nothing was cached anyway.
+      this.clearOwed = true;
     }
   }
 
@@ -167,15 +176,55 @@ export class CourseCacheService {
   }
 
   private openDb(): Promise<IDBPDatabase> {
-    this.db ??= openDB(this.dbName, DB_VERSION, {
-      upgrade(db) {
-        for (const name of Array.from(db.objectStoreNames)) {
-          db.deleteObjectStore(name);
-        }
-        db.createObjectStore(STORE, { keyPath: 'key' });
-      },
-    });
+    this.db ??= this.connect();
     return this.db;
+  }
+
+  /**
+   * One open request. The promise always settles: it rejects when the open is
+   * blocked by a tab holding an older version, or is still waiting after
+   * OPEN_WAIT_MS (a request queued behind another tab's blocked one gets no
+   * `blocked` event). The request itself cannot be cancelled, so it stays the
+   * only one, and `db` is replaced with the live connection if it succeeds later.
+   */
+  private connect(): Promise<IDBPDatabase> {
+    return new Promise((resolve, reject) => {
+      let lost = false;
+      const lose = () => {
+        lost = true;
+        this.db = undefined;
+      };
+      const giveUp = () => reject(new Error('The cache database is not open yet'));
+      const timer = setTimeout(giveUp, OPEN_WAIT_MS);
+
+      openDB(this.dbName, DB_VERSION, {
+        upgrade(db) {
+          for (const name of Array.from(db.objectStoreNames)) {
+            db.deleteObjectStore(name);
+          }
+          db.createObjectStore(STORE, { keyPath: 'key' });
+        },
+        blocked: giveUp,
+        // Another tab wants a newer version: hold on and its open waits for this tab to close.
+        blocking: (_current, _wanted, event) => {
+          (event.target as IDBDatabase).close();
+          lose();
+        },
+        terminated: lose,
+      })
+        .then(async db => {
+          if (this.clearOwed) {
+            await db.clear(STORE);
+            this.clearOwed = false;
+          }
+          // Lost during the wipe: `db` may already belong to a later attempt.
+          if (lost) return giveUp();
+          this.db = Promise.resolve(db);
+          resolve(db);
+        })
+        .catch(reject)
+        .finally(() => clearTimeout(timer));
+    });
   }
 
   private async read(key: string): Promise<CacheEntry | undefined> {

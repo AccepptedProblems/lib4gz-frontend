@@ -26,7 +26,7 @@
     <div class="editor-container">
       <div class="error-state">
         <span class="material-icons error-state__icon">error_outline</span>
-        <p class="text-body-medium">Failed to load exercise. Please try again.</p>
+        <p class="text-body-large">Failed to load exercise. Please try again.</p>
         <lib-button variant="secondary" (buttonClick)="goBack()">
           Go Back
         </lib-button>
@@ -44,7 +44,7 @@
 
       <!-- Page header with Cancel/Save -->
       <div class="page-header">
-        <h1 class="text-title-large editor-title">
+        <h1 class="text-headline-medium editor-title">
           {{ isEditMode() ? 'Edit Exercise' : 'Create Exercise' }}
         </h1>
         <div class="header-actions">
@@ -77,7 +77,7 @@
         </div>
 
         <div class="form-field">
-          <label class="form-field-label text-label-large" for="exercise-type">
+          <label class="form-field-label text-title-medium" for="exercise-type">
             Exercise Type <span class="required">*</span>
           </label>
           <div class="select-box-container select-box-container--compact">
@@ -99,7 +99,7 @@
         <!-- Open answer: one switch, no question list -->
         @if (isOpenAnswer()) {
           <div class="checkbox-container">
-            <label class="checkbox text-body-medium">
+            <label class="checkbox text-body-large">
               <input
                 type="checkbox"
                 [checked]="allowPhotos()"
@@ -109,13 +109,13 @@
               Students can attach photos
             </label>
           </div>
-          <p class="text-body-small text-secondary">No question list. The title is the question.</p>
+          <p class="text-body-medium text-secondary">No question list. The title is the question.</p>
         }
 
         <!-- Default answers (placeholder) for MULTIPLE_CHOICE -->
         @if (exerciseType() === ExerciseType.MULTIPLE_CHOICE) {
           <div class="default-answers-section">
-            <label class="form-field-label text-label-large">Default Answers <span class="default-answers-hint text-body-small">(new questions will use these)</span></label>
+            <label class="form-field-label text-title-medium">Default Answers <span class="default-answers-hint text-body-medium">(new questions will use these)</span></label>
             <div class="answers-list">
               @for (opt of defaultOptions(); track $index; let oi = $index) {
                 <div class="answer-row">
@@ -148,7 +148,7 @@
               }
             </div>
             @if (defaultOptions().length < 6) {
-              <button class="add-answer-btn text-body-medium" (click)="addDefaultOption()">
+              <button class="add-answer-btn" (click)="addDefaultOption()">
                 <span class="material-icons">add</span>
                 Add Answer
               </button>
@@ -160,12 +160,12 @@
       <!-- Questions section -->
       @if (!isOpenAnswer()) {
       <div class="questions-section">
-        <h2 class="text-title-medium section-title">
+        <h2 class="text-title-large section-title">
           Questions{{ questionCount() > 0 ? ' (' + questionCount() + ')' : '' }}
         </h2>
 
         @if (questionsError()) {
-          <p class="form-field-error" role="alert">{{ questionsError() }}</p>
+          <p class="form-field-error text-body-small" role="alert">{{ questionsError() }}</p>
         }
 
         <!-- Question list -->
@@ -176,8 +176,8 @@
               <div class="question-card question-card--view" [class.has-error]="questionErrors().has(i) || questionOptionErrors().has(i)">
                 <div class="question-card__header">
                   <div class="question-card__info">
-                    <span class="question-number text-label-large">{{ i + 1 }}.</span>
-                    <p class="question-text text-body-medium">{{ q.content || '(No content)' }}</p>
+                    <span class="question-number text-body-large">{{ i + 1 }}.</span>
+                    <p class="question-text text-body-large">{{ q.content || '(No content)' }}</p>
                   </div>
                   <div class="question-card__actions">
                     <button
@@ -203,7 +203,7 @@
                 @if (exerciseType() === ExerciseType.MULTIPLE_CHOICE) {
                   <div class="answer-preview">
                     @for (opt of getOptions(q); track $index) {
-                      <span class="answer-chip" [class.correct]="opt.isCorrect">
+                      <span class="answer-chip text-body-medium" [class.correct]="opt.isCorrect">
                         {{ opt.isCorrect ? '●' : '○' }} {{ opt.text || '(empty)' }}
                       </span>
                     }
@@ -212,15 +212,15 @@
 
                 <!-- Text answer label -->
                 @if (exerciseType() === ExerciseType.TEXT_ANSWER) {
-                  <p class="text-answer-label text-body-small">(Text answer)</p>
+                  <p class="text-answer-label text-body-medium">(Text answer)</p>
                 }
 
                 <!-- Validation errors for this question -->
                 @if (questionErrors().has(i)) {
-                  <p class="form-field-error" role="alert">{{ questionErrors().get(i) }}</p>
+                  <p class="form-field-error text-body-small" role="alert">{{ questionErrors().get(i) }}</p>
                 }
                 @if (questionOptionErrors().has(i)) {
-                  <p class="form-field-error" role="alert">{{ questionOptionErrors().get(i) }}</p>
+                  <p class="form-field-error text-body-small" role="alert">{{ questionOptionErrors().get(i) }}</p>
                 }
               </div>
             }
@@ -228,7 +228,7 @@
             <!-- Edit mode -->
             @if (q.isEditing) {
               <div class="question-card question-card--edit">
-                <h3 class="text-label-large edit-card-title">Question {{ i + 1 }}</h3>
+                <h3 class="text-title-medium edit-card-title">Question {{ i + 1 }}</h3>
 
                 <div class="form-field">
                   <lib-textarea
@@ -246,7 +246,7 @@
                 <!-- Answer options (MC only) -->
                 @if (exerciseType() === ExerciseType.MULTIPLE_CHOICE) {
                   <div class="answers-section">
-                    <label class="form-field-label">Answers</label>
+                    <label class="form-field-label text-title-medium">Answers</label>
                     <div class="answers-list">
                       @for (opt of tempOptions(); track $index; let oi = $index) {
                         <div class="answer-row">
@@ -280,21 +280,21 @@
                     </div>
 
                     @if (tempOptions().length < 6) {
-                      <button class="add-answer-btn text-body-medium" (click)="addOption()">
+                      <button class="add-answer-btn" (click)="addOption()">
                         <span class="material-icons">add</span>
                         Add Answer
                       </button>
                     }
 
                     @if (questionOptionErrors().has(i)) {
-                      <p class="form-field-error" role="alert">{{ questionOptionErrors().get(i) }}</p>
+                      <p class="form-field-error text-body-small" role="alert">{{ questionOptionErrors().get(i) }}</p>
                     }
                   </div>
                 }
 
                 <!-- Text answer hint -->
                 @if (exerciseType() === ExerciseType.TEXT_ANSWER) {
-                  <p class="text-answer-hint text-body-small">
+                  <p class="text-answer-hint text-body-medium">
                     Students will type their answer as free text.
                   </p>
                 }
@@ -340,7 +340,7 @@
 >
   <div class="fast-create-content">
     <div class="ai-prompt">
-      <p class="ai-prompt__title text-label-large">Let an AI write the questions for you.</p>
+      <p class="ai-prompt__title text-title-medium">Let an AI write the questions for you.</p>
       <p class="ai-prompt__text text-body-medium">
         Copy the prompt, paste it into ChatGPT, Claude or Gemini, and add your topic.
         The reply comes back in the layout this box accepts. Paste it below.
@@ -358,7 +358,7 @@
       (valueChange)="onFastCreateInput($event)"
     />
     @if (fastCreateNoCorrectCount() > 0) {
-      <p class="fast-create-hint text-body-small">
+      <p class="fast-create-hint text-body-medium">
         {{ fastCreateNoCorrectCount() }} {{ fastCreateNoCorrectCount() === 1 ? 'question has' : 'questions have' }} no correct answer marked.
       </p>
     }

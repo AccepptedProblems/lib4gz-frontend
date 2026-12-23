@@ -15,9 +15,6 @@
   border: none;
   border-bottom: 3px solid transparent;
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.1px;
   color: var(--text-secondary-color, #646464);
   transition: all var(--duration-fast, 150ms) ease;
   white-space: nowrap;
@@ -28,6 +25,7 @@
   }
 
   &--active {
+    font-weight: var(--title-medium-weight);
     color: var(--primary-color-700);
     border-bottom-color: var(--primary-color, #00897b);
   }

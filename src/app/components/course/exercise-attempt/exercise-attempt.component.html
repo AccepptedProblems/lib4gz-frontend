@@ -41,7 +41,7 @@
     <div class="header-bar">
       <div class="header-context">
         <lib-breadcrumb [items]="breadcrumbItems()" />
-        <h1 class="text-headline-small header-title">{{ headerTitle() }}</h1>
+        <h1 class="text-headline-medium header-title">{{ headerTitle() }}</h1>
       </div>
       <div class="header-actions">
         <lib-button variant="secondary" size="md" (buttonClick)="handleCancel()">
@@ -82,9 +82,9 @@
       <div class="exercise-content" role="tabpanel" [attr.aria-labelledby]="'tab-' + activeExerciseIndex()">
         <h2 class="text-title-large exercise-title">{{ exercise.title }}</h2>
         @if (activeLocked()) {
-          <p class="text-body-medium exercise-status" role="status">Approved by your teacher. These answers can no longer be changed.</p>
+          <p class="text-body-large exercise-status" role="status">Approved by your teacher. These answers can no longer be changed.</p>
         } @else if (activeHandedIn()) {
-          <p class="text-body-medium exercise-status" role="status">You already handed this in. Any change you make here replaces those answers.</p>
+          <p class="text-body-large exercise-status" role="status">You already handed this in. Any change you make here replaces those answers.</p>
         }
 
         @if (exercise.type === ExerciseType.OPEN_ANSWER) {
@@ -130,7 +130,7 @@
                       }
                       @case ('failed') {
                         <span class="text-label-medium photo-state photo-state--failed">Not uploaded</span>
-                        <span class="text-body-medium photo-error">{{ tile.error }}</span>
+                        <span class="text-body-small photo-error">{{ tile.error }}</span>
                         <div class="photo-actions">
                           <lib-button variant="secondary" size="sm" (buttonClick)="retryPhoto(tile.key)">Retry</lib-button>
                           <lib-button variant="secondary" size="sm" (buttonClick)="removeTile(tile.key)">Remove</lib-button>
@@ -143,13 +143,17 @@
                   <li class="photo-tile">
                     <button type="button" class="photo-add" (click)="photoInput.click()">
                       <span class="material-icons" aria-hidden="true">add_a_photo</span>
-                      <span class="text-label-medium">Add photos</span>
+                      <span>Add photos</span>
                     </button>
                     <input #photoInput class="photo-input" type="file" accept="image/*,.heic,.heif" multiple (change)="onPhotosPicked($event)" />
                   </li>
                 }
               </ul>
             </section>
+          }
+
+          @for (question of activeQuestions(); track question.id) {
+            <ng-container [ngTemplateOutlet]="answerReview" [ngTemplateOutletContext]="{ $implicit: question.id }" />
           }
         } @else {
           @for (question of activeQuestions(); track question.id; let qi = $index) {
@@ -194,11 +198,13 @@
                   [disabled]="activeLocked()"
                 />
               }
+
+              <ng-container [ngTemplateOutlet]="answerReview" [ngTemplateOutletContext]="{ $implicit: question.id }" />
             </div>
           }
 
           @if (activeQuestions().length === 0) {
-            <p class="text-body-medium text-secondary">No questions available for this exercise.</p>
+            <p class="text-body-large text-secondary">No questions available for this exercise.</p>
           }
         }
       </div>
@@ -246,7 +252,7 @@
         @for (item of unansweredByExercise(); track item.exerciseIndex) {
           <li class="unanswered-item">
             <span class="material-icons unanswered-icon">warning_amber</span>
-            <span class="text-body-medium">
+            <span class="text-body-large">
               Exercise {{ item.exerciseIndex }} &mdash; {{ item.unansweredCount }}
               {{ item.unansweredCount === 1 ? 'question' : 'questions' }} not answered
             </span>
@@ -307,3 +313,22 @@
     </div>
   </lib-side-sheet>
 }
+
+<!-- The teacher's mark and comment under one answer -->
+<ng-template #answerReview let-questionId>
+  @let mark = getMark(questionId);
+  @let comment = getComment(questionId);
+  @if (mark || comment) {
+    <div class="answer-review">
+      @if (mark === 'RIGHT') {
+        <lib-badge variant="success">Right</lib-badge>
+      } @else if (mark === 'WRONG') {
+        <lib-badge variant="error">Wrong</lib-badge>
+      }
+      @if (comment) {
+        <span class="text-title-small answer-review__label">Your teacher's comment</span>
+        <p class="text-body-large answer-review__comment">{{ comment }}</p>
+      }
+    </div>
+  }
+</ng-template>

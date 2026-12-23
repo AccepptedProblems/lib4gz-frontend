@@ -21,11 +21,11 @@
 .sidebar__close:hover { background: var(--neutral-color-2) }
 .sidebar__heading { padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md) }
 .sidebar__course-name { margin: 0 0 var(--spacing-sm) }
-.sidebar__description { margin: 0 0 var(--spacing-sm); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.sidebar__description { color: var(--text-secondary-color); margin: 0 0 var(--spacing-sm); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
 .sidebar__instructor { display: block; margin-bottom: var(--spacing-sm); color: var(--primary-color-700) }
 .sidebar__divider { border: none; border-top: 1px solid var(--neutral-color-2); margin: 0 }
 .sidebar__material { padding: var(--spacing-md) 0 }
-.sidebar__material-label { display: block; padding: 0 var(--spacing-md) var(--spacing-sm); font-weight: var(--font-weight-medium) }
+.sidebar__material-label { display: block; padding: 0 var(--spacing-md) var(--spacing-sm) }
 .sidebar-empty, .no-lessons { padding: var(--spacing-md); text-align: center }
 
 .sidebar__progress { display: flex; flex-direction: column; gap: var(--spacing-xs); margin-bottom: var(--spacing-md) }
@@ -36,7 +36,7 @@
 .module-header:hover { background: var(--surface-hover) }
 .module-title { flex: 1; min-width: 0 }
 .module-count { color: var(--text-secondary-color); white-space: nowrap }
-.module-count--done { color: var(--success-text-color); font-weight: var(--font-weight-medium) }
+.module-count--done { color: var(--success-text-color) }
 .module-chevron { font-size: 20px; color: var(--neutral-color-6); transition: transform var(--duration-slow) var(--easing-ease) }
 .module-chevron.rotated { transform: rotate(90deg) }
 
@@ -49,7 +49,7 @@
 .lesson-item { display: flex; align-items: flex-start; gap: var(--spacing-sm); width: 100%; padding: var(--spacing-sm) var(--spacing-md); background: none; border: none; border-left: 3px solid transparent; border-radius: var(--radius-sm); cursor: pointer; text-align: left; transition: all var(--duration-normal); color: var(--text-primary-color) }
 .lesson-item:hover:not(:disabled) { background: var(--surface-hover) }
 .lesson-item--active { background: var(--primary-color-100); border-left-color: var(--primary-color-600) }
-.lesson-item--active .lesson-title { color: var(--primary-color-700); font-weight: var(--font-weight-medium) }
+.lesson-item--active .lesson-title { color: var(--primary-color-700); font-weight: var(--title-small-weight) }
 .lesson-item--locked { cursor: not-allowed; opacity: .6 }
 .games-link { margin: 0 var(--spacing-sm) var(--spacing-md) }
 .lesson-check.games-link__icon { color: var(--primary-color-700) }

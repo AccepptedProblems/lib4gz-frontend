@@ -66,7 +66,7 @@
         } @else {
           <h1 class="text-title-large text-primary sidebar__course-name">{{ course.title }}</h1>
           @if (course.description) {
-            <p class="text-body-medium text-secondary sidebar__description">
+            <p class="text-body-medium sidebar__description">
               {{ course.description }}
             </p>
           }
@@ -95,7 +95,7 @@
             <span class="material-icons nav-item__icon">{{ item.icon }}</span>
             <span class="text-title-medium nav-item__label">{{ item.label }}</span>
             @if (item.badge != null && item.badge > 0) {
-              <span class="nav-item__badge">{{ item.badge }}</span>
+              <span class="text-label-medium nav-item__badge">{{ item.badge }}</span>
             }
           </button>
         }
@@ -369,14 +369,14 @@
                 />
               } @else {
                 <div class="table-wrapper">
-                  <table class="data-table">
+                  <table class="data-table text-body-large">
                     <thead>
                       <tr>
-                        <th scope="col">Student</th>
-                        <th scope="col">Exercise</th>
-                        <th scope="col" class="col-date">Submitted</th>
-                        <th scope="col">Status</th>
-                        <th scope="col" class="col-view"></th>
+                        <th scope="col" class="text-title-medium">Student</th>
+                        <th scope="col" class="text-title-medium">Exercise</th>
+                        <th scope="col" class="text-title-medium col-date">Submitted</th>
+                        <th scope="col" class="text-title-medium">Status</th>
+                        <th scope="col" class="text-title-medium col-view"></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -407,7 +407,7 @@
 
                 <!-- Pagination -->
                 <div class="pagination">
-                  <span class="text-body-small text-secondary">
+                  <span class="text-body-medium text-secondary">
                     Showing {{ (submissionPage() - 1) * submissionPageSize + 1 }}–{{ Math.min(submissionPage() * submissionPageSize, filteredSubmissions().length) }}
                     of {{ filteredSubmissions().length }}
                   </span>
@@ -419,7 +419,7 @@
                       aria-label="Previous page"
                       title="Previous page"
                     >&lt;</button>
-                    <span class="text-body-small">{{ submissionPage() }} / {{ submissionTotalPages() }}</span>
+                    <span class="text-body-medium">{{ submissionPage() }} / {{ submissionTotalPages() }}</span>
                     <button
                       class="pagination-btn"
                       [disabled]="submissionPage() >= submissionTotalPages()"
@@ -452,10 +452,10 @@
     <p>Are you sure you want to delete <strong>{{ deleteEntityName() }}</strong>?</p>
     @switch (deleteType()) {
       @case ('module') {
-        <p class="text-body-small warning-text">This will also delete all lessons and exercises in this module.</p>
+        <p class="text-title-small warning-text">This will also delete all lessons and exercises in this module.</p>
       }
       @case ('lesson') {
-        <p class="text-body-small warning-text">This will also delete the lesson summary and any linked exercises.</p>
+        <p class="text-title-small warning-text">This will also delete the lesson summary and any linked exercises.</p>
       }
 }
   </lib-dialog>

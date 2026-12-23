@@ -23,10 +23,4 @@ describe('ButtonComponent', () => {
     expect(r.hasClass).toBeTrue();
     expect(r.color).toBe('rgb(0, 121, 107)');
   });
-
-  it('draws warning in dark orange text', () => {
-    const r = colorOf('warning');
-    expect(r.hasClass).toBeTrue();
-    expect(r.color).toBe('rgb(191, 54, 12)');
-  });
 });

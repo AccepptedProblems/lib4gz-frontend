@@ -43,7 +43,7 @@
       [attr.aria-selected]="activeTab() === 'enrolled'"
     >
       My Courses
-      <span class="tab-count">{{ enrolledCourses().length }}</span>
+      <span class="tab-count text-label-medium">{{ enrolledCourses().length }}</span>
     </button>
     <button
       class="tab-button"
@@ -53,7 +53,7 @@
       [attr.aria-selected]="activeTab() === 'created'"
     >
       Teaching
-      <span class="tab-count">{{ createdCourses().length }}</span>
+      <span class="tab-count text-label-medium">{{ createdCourses().length }}</span>
     </button>
     <div class="tab-spacer"></div>
     @if (activeTab() === 'enrolled') {
@@ -78,7 +78,7 @@
           </button>
         }
         @if (searchError()) {
-          <span class="search-error-msg text-label-medium" role="alert">{{ searchError() }}</span>
+          <span class="search-error-msg text-body-small" role="alert">{{ searchError() }}</span>
         }
 
         <!-- Search Dropdown -->
@@ -90,7 +90,7 @@
                 role="option"
                 (mousedown)="selectDropdownCourse(course)"
               >
-                <span class="dropdown-code text-label-medium">{{ course.code }}</span>
+                <span class="dropdown-code text-body-medium">{{ course.code }}</span>
                 <span class="dropdown-title text-body-medium">{{ course.title }}</span>
               </div>
             }
@@ -173,11 +173,11 @@
             }
 
             <div class="card-meta">
-              <span class="role-badge text-label-medium" [class.teacher]="activeTab() === 'created'">
+              <span class="role-badge text-label-large" [class.teacher]="activeTab() === 'created'">
                 {{ activeTab() === 'enrolled' ? 'Student' : 'Teacher' }}
               </span>
               @if (course.moduleCount !== null && course.moduleCount !== undefined) {
-                <span class="meta-info text-label-medium">{{ course.moduleCount }} modules</span>
+                <span class="meta-info text-body-medium">{{ course.moduleCount }} modules</span>
               }
             </div>
           </div>
@@ -207,7 +207,7 @@
       [minRows]="10"
     />
     <div class="form-field">
-      <label class="form-label text-label-medium" for="visibility-select">Visibility</label>
+      <label class="form-label text-title-medium" for="visibility-select">Visibility</label>
       <select id="visibility-select" class="form-select" formControlName="visibility" aria-describedby="visibility-hint">
         @for (opt of visibilityOptions; track opt) {
           <option [value]="opt">{{ visibilityChoices[opt].label }}</option>
@@ -239,20 +239,20 @@
     <div class="course-preview">
       <h3 class="text-title-large course-preview-title">{{ course.title }}</h3>
       @if (course.description) {
-        <p class="text-body-medium course-preview-desc">{{ course.description }}</p>
+        <p class="text-body-large course-preview-desc">{{ course.description }}</p>
       }
       <div class="course-meta-grid">
         <div class="meta-col">
-          <span class="meta-key text-label-medium">Instructor</span>
-          <span class="meta-value text-body-medium">{{ course.createdBy.name }}</span>
+          <span class="meta-key text-body-medium">Instructor</span>
+          <span class="meta-value text-body-large">{{ course.createdBy.name }}</span>
         </div>
         <div class="meta-col">
-          <span class="meta-key text-label-medium">Modules</span>
-          <span class="meta-value text-body-medium">{{ course.moduleCount ?? '—' }}</span>
+          <span class="meta-key text-body-medium">Modules</span>
+          <span class="meta-value text-body-large">{{ course.moduleCount ?? '—' }}</span>
         </div>
         <div class="meta-col">
-          <span class="meta-key text-label-medium">Students</span>
-          <span class="meta-value text-body-medium">{{ course.enrollmentCount ?? '—' }}</span>
+          <span class="meta-key text-body-medium">Students</span>
+          <span class="meta-value text-body-large">{{ course.enrollmentCount ?? '—' }}</span>
         </div>
       </div>
       @if (applySuccess()) {

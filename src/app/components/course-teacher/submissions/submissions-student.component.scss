@@ -1,0 +1,36 @@
+:host { display: block }
+
+.student-review, .student-review__stack { display: flex; flex-direction: column; gap: var(--spacing-md) }
+.exercise { gap: var(--spacing-sm) }
+.student-review__title { margin: 0; color: var(--text-primary-color); overflow-wrap: anywhere }
+.student-review__muted { color: var(--text-secondary-color) }
+.student-review__error { margin: 0; color: var(--error-color) }
+
+.student-review__back {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: var(--spacing-xs);
+  color: var(--primary-color-700); text-decoration: none;
+  .material-icons { font-size: 18px }
+}
+.student-review__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-sm) }
+.student-review__who { display: flex; flex-direction: column; min-width: 0 }
+.student-review__steps { display: flex; gap: var(--spacing-sm) }
+
+.student-review__card {
+  padding: var(--spacing-md); border-radius: var(--radius-md);
+  background: var(--neutral-color-0); box-shadow: var(--shadow-md);
+}
+.review-box { gap: var(--spacing-sm); padding-top: var(--spacing-lg) }
+.review-box__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) }
+.review-box__save { margin-left: auto }
+
+.exercise__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) }
+
+.question {
+  display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--spacing-md) 0;
+  border-bottom: 1px solid var(--neutral-color-2);
+  &:first-child { padding-top: 0 }
+  &:last-child { padding-bottom: 0; border-bottom: none }
+}
+.question__text, .question__key { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.question__text { color: var(--text-primary-color) }
+.question__key { color: var(--text-secondary-color) }

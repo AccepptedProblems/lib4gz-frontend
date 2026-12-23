@@ -1,0 +1,18 @@
+:host { display: block }
+
+.submissions { display: flex; flex-direction: column; gap: var(--spacing-md) }
+.submissions__title { margin: 0; color: var(--text-primary-color) }
+.submissions__muted { color: var(--text-secondary-color) }
+p.submissions__muted { margin: 0 }
+.submissions__error { margin: 0; color: var(--error-color) }
+
+.lesson-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--spacing-sm) }
+.lesson-row {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--spacing-sm);
+  padding: var(--spacing-md); border-radius: var(--radius-md); color: inherit; text-decoration: none;
+  background: var(--neutral-color-0); box-shadow: var(--shadow-md);
+  &:hover { background: var(--surface-hover) }
+}
+.lesson-row__main { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: var(--spacing-xxs); overflow-wrap: anywhere }
+.lesson-row__name { color: var(--text-primary-color) }
+.lesson-row__side { display: flex; align-items: center; gap: var(--spacing-sm) }

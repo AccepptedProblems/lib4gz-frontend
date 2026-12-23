@@ -1,0 +1,84 @@
+@if (view() === 'student' && screenState() === 'loading' && !lesson()) {
+  <div class="lesson-review" role="status" aria-label="Loading the lesson's submissions...">
+    <lib-skeleton width="40%" height="28px" />
+    <lib-skeleton width="100%" height="160px" variant="rect" />
+  </div>
+} @else if (view() === 'student' && screenState() === 'error') {
+  <div class="lesson-review">
+    <lib-breadcrumb [items]="breadcrumb()" />
+    <p class="lesson-review__error" role="alert">{{ errorMessage() }}</p>
+    <lib-button variant="secondary" (buttonClick)="load()">Retry</lib-button>
+  </div>
+} @else {
+  <div class="lesson-review">
+    <lib-breadcrumb [items]="breadcrumb()" />
+    @if (lesson(); as lesson) {
+      <h2 class="text-headline-medium lesson-review__title">{{ lesson.lessonTitle }}</h2>
+      @if (lesson.notHandedIn > 0) {
+        <p class="text-body-medium lesson-review__muted">
+          {{ lesson.notHandedIn === 1 ? '1 student has' : lesson.notHandedIn + ' students have' }} not handed in
+        </p>
+      }
+    }
+
+    <lib-tabs [tabs]="tabs" [activeTab]="view()" ariaLabel="How to review" (tabChange)="setView($event)" />
+
+    <div class="lesson-review__panel" role="tabpanel" [id]="'tabpanel-' + view()" [attr.aria-labelledby]="'tab-' + view()">
+      @if (view() === 'questions') {
+        <app-submissions-questions [courseId]="courseId()" [lessonId]="lessonId()" />
+      } @else if (screenState() === 'loading') {
+        <div role="status" aria-label="Loading the lesson's submissions...">
+          <lib-skeleton width="100%" height="160px" variant="rect" />
+        </div>
+      } @else {
+        @if (nobody()) {
+          <p class="text-body-large lesson-review__muted">No hand-ins yet.</p>
+        }
+        @for (list of lists; track list.list) {
+          @if (list.rows().length) {
+            <section class="student-list" [attr.data-list]="list.list">
+              <h3 class="text-title-large student-list__title">{{ list.title }}</h3>
+              <ul class="student-list__rows">
+                @for (row of list.rows(); track row.user.id) {
+                  <li>
+                    <a class="student-row" [routerLink]="['/course', courseId(), 'manage', 'submissions', 'lesson', lessonId(), 'student', row.user.id]">
+                      <lib-avatar [src]="row.user.avatarUrl" [name]="row.user.name" size="md" />
+                      <span class="student-row__main">
+                        <span class="text-title-medium student-row__name">{{ row.user.name }}</span>
+                        <span class="text-body-medium lesson-review__muted">
+                          {{ row.exercisesHandedIn }} of {{ row.exerciseCount }} {{ row.exerciseCount === 1 ? 'exercise' : 'exercises' }} handed in
+                        </span>
+                      </span>
+                      <span class="student-row__side">
+                        @if (row.toMark > 0) {
+                          <lib-badge variant="primary">{{ row.toMark }} to mark</lib-badge>
+                        } @else {
+                          <span class="text-body-medium student-row__marks">
+                            {{ row.right + row.wrong > 0 ? row.right + ' right, ' + row.wrong + ' wrong' : 'No marks' }}
+                          </span>
+                        }
+                        <span class="text-body-medium lesson-review__muted">
+                          {{ row.comments }} {{ row.comments === 1 ? 'comment' : 'comments' }}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+
+              @if (list.hasPrevious() || list.hasNext()) {
+                <nav class="pager" [attr.aria-label]="list.title + ' pages'">
+                  <span class="text-body-medium lesson-review__muted">Page {{ list.pageNumber() }}</span>
+                  <div class="pager__buttons">
+                    <lib-button variant="secondary" size="sm" [disabled]="!list.hasPrevious() || list.busy()" (buttonClick)="previous(list)">Previous</lib-button>
+                    <lib-button variant="secondary" size="sm" [disabled]="!list.hasNext() || list.busy()" (buttonClick)="next(list)">Next</lib-button>
+                  </div>
+                </nav>
+              }
+            </section>
+          }
+        }
+      }
+    </div>
+  </div>
+}

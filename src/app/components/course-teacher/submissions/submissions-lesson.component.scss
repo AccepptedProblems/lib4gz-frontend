@@ -1,0 +1,21 @@
+:host { display: block }
+
+.lesson-review, .lesson-review__panel, .student-list { display: flex; flex-direction: column; gap: var(--spacing-md) }
+.student-list { gap: var(--spacing-sm) }
+.lesson-review__title, .student-list__title { margin: 0; color: var(--text-primary-color); overflow-wrap: anywhere }
+.lesson-review__muted { margin: 0; color: var(--text-secondary-color) }
+.lesson-review__error { margin: 0; color: var(--error-color) }
+
+.student-list__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--spacing-sm) }
+.student-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-sm) var(--spacing-md);
+  padding: var(--spacing-md); border-radius: var(--radius-md); color: inherit; text-decoration: none;
+  background: var(--neutral-color-0); box-shadow: var(--shadow-md);
+  &:hover { background: var(--surface-hover) }
+}
+.student-row__main { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: var(--spacing-xxs); overflow-wrap: anywhere }
+.student-row__name, .student-row__marks { color: var(--text-primary-color) }
+.student-row__side { display: flex; align-items: center; gap: var(--spacing-md); margin-left: auto }
+
+.pager { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm) }
+.pager__buttons { display: flex; gap: var(--spacing-sm) }
