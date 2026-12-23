@@ -29,11 +29,14 @@ import { CacheResourceType, LastUpdatesResponse } from '../shared/models';
  *   served nor written, only `fetch$` runs.
  */
 
-const DB_NAME = 'lib4gz-cache';
-// Cache-schema version. Bump whenever any cached payload shape changes; the
-// upgrade handler drops and recreates the store, so a version bump is a
-// whole-cache eviction on deploy. That is the eviction strategy — no LRU.
+// The name stands for the shape of the cached payloads: whenever a shape changes,
+// take a new name. Never raise DB_VERSION for it and never delete an old name: both
+// wait for every tab of the older app to close, and those tabs' own opens wait behind.
+// A new name starts empty, which is the eviction strategy — no LRU.
+const DB_NAME = 'lib4gz-cache-2';
 const DB_VERSION = 2;
+/** The name before this one. Tabs of the older app may still use it; sign-out empties it. */
+const PREVIOUS_DB_NAME = 'lib4gz-cache';
 const STORE = 'responses';
 const FRESHNESS_TTL_MS = 30_000;
 /** How long a call waits for the database to open before it does without the cache. */
@@ -64,6 +67,7 @@ export class CourseCacheService {
 
   /** Overridable so specs can isolate each run in its own database. */
   dbName = DB_NAME;
+  previousDbName = PREVIOUS_DB_NAME;
 
   /** Undefined: open on the next call. Rejected: no cache for now, or for good if the open failed. */
   private db?: Promise<IDBPDatabase>;
@@ -140,11 +144,33 @@ export class CourseCacheService {
    */
   async clearAll(): Promise<void> {
     this.bustFreshness();
+    // Not awaited: it may wait on another tab, and nobody needs its end.
+    void this.clearPreviousDb().catch(() => {});
     try {
       const db = await this.openDb();
       await db.clear(STORE);
     } catch {
       this.clearOwed = true;
+    }
+  }
+
+  /**
+   * Empty the previous database. An open without a version and a plain `clear` ask no
+   * other tab to let go, so a tab of the older app goes on and reads from the server.
+   */
+  private async clearPreviousDb(): Promise<void> {
+    const db = await openDB(this.previousDbName, undefined, {
+      // Runs only when there is no such database: aborting undoes its creation.
+      upgrade(_db, _from, _to, tx) {
+        tx.done.catch(() => {});
+        tx.abort();
+      },
+      blocking: (_current, _wanted, event) => (event.target as IDBDatabase).close(),
+    });
+    try {
+      await Promise.all(Array.from(db.objectStoreNames, name => db.clear(name)));
+    } finally {
+      db.close();
     }
   }
 

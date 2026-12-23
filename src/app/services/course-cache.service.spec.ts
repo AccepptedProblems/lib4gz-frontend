@@ -57,6 +57,8 @@ describe('CourseCacheService', () => {
   let httpMock: HttpTestingController;
   /** Connections a spec holds as "another tab". */
   let otherTabs: IDBPDatabase[];
+  /** The database names the app itself uses. */
+  let realNames: { current: string; previous: string };
 
   // Fire-and-forget IndexedDB writes land after the observable completes;
   // tests poll the store instead of racing them.
@@ -86,8 +88,8 @@ describe('CourseCacheService', () => {
   const LESSON_KEY = `usr_spec:${COURSE_ID}:LESSON:lesson:les_1`;
 
   /** A tab of the version 1 app: it holds its connection and ignores `versionchange`. */
-  async function openOldTab(): Promise<IDBPDatabase> {
-    const db = await openDB(service.dbName, 1, {
+  async function openOldTab(name = service.dbName): Promise<IDBPDatabase> {
+    const db = await openDB(name, 1, {
       upgrade(db) {
         db.createObjectStore('responses', { keyPath: 'key' })
           .put({ key: LESSON_KEY, token: 5, data: { id: 'from version 1' } });
@@ -95,6 +97,11 @@ describe('CourseCacheService', () => {
     });
     otherTabs.push(db);
     return db;
+  }
+
+  /** Open requests for the cache itself; a wipe also opens the previous database. */
+  function opensOfCache(open: jasmine.Spy<IDBFactory['open']>): number {
+    return open.calls.allArgs().filter(([name]) => name === service.dbName).length;
   }
 
   /** Reads until one is answered without the network, which needs an entry written and read back. */
@@ -115,7 +122,9 @@ describe('CourseCacheService', () => {
     });
     service = TestBed.inject(CourseCacheService);
     // Unique DB per spec run so IndexedDB state never leaks between tests.
-    service.dbName = `lib4gz-cache-spec-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    realNames = { current: service.dbName, previous: service.previousDbName };
+    service.dbName = `cache-spec-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    service.previousDbName = `${service.dbName}-previous`;
     httpMock = TestBed.inject(HttpTestingController);
   });
 
@@ -123,9 +132,11 @@ describe('CourseCacheService', () => {
     localStorage.removeItem('user_id');
     otherTabs.forEach(db => db.close());
     // A blocked delete still runs once the last connection goes; do not wait for it.
-    await new Promise<void>((resolve, reject) => {
-      deleteDB(service.dbName, { blocked: () => resolve() }).then(resolve, reject);
-    });
+    for (const name of [service.dbName, service.previousDbName]) {
+      await new Promise<void>((resolve, reject) => {
+        deleteDB(name, { blocked: () => resolve() }).then(resolve, reject);
+      });
+    }
     httpMock.verify();
   });
 
@@ -275,6 +286,61 @@ describe('CourseCacheService', () => {
     expect((await storeEntries()).count).toBe(0);
   });
 
+  describe('beside a tab of the deployed app, on version 1 of `lib4gz-cache`', () => {
+    it('never asks that tab to let go, so another tab of that app still opens it', async () => {
+      service.dbName = realNames.current;
+      service.previousDbName = realNames.previous;
+      const old = await openOldTab('lib4gz-cache');
+      const askedToLetGo = jasmine.createSpy('versionchange');
+      old.addEventListener('versionchange', askedToLetGo);
+      const { fetch$ } = trackedFetch({ id: 'les_1' });
+
+      const read = cachedGet(fetch$);
+      httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+      expect(await within(read, 'cachedGet')).toEqual({ id: 'les_1' });
+      await within(service.clearAll(), 'clearAll');
+
+      await within(openOldTab('lib4gz-cache'), 'the open of another old tab', 1000);
+      expect(askedToLetGo).not.toHaveBeenCalled();
+    });
+
+    it('never serves an entry that app stored', async () => {
+      service.dbName = realNames.current;
+      service.previousDbName = realNames.previous;
+      await openOldTab('lib4gz-cache');
+      const { fetch$, calls } = trackedFetch({ id: 'les_1' });
+
+      const read = cachedGet(fetch$); // the stored entry has this same token
+      httpMock.expectOne(LAST_UPDATES_URL).flush(tokens({ LESSON: 5 }));
+      expect(await within(read, 'cachedGet')).toEqual({ id: 'les_1' });
+      expect(calls()).toBe(1);
+    });
+
+    it('clearAll empties the previous database while that tab stays open', async () => {
+      const old = await openOldTab(service.previousDbName);
+      expect(await old.count('responses')).toBe(1);
+
+      await within(service.clearAll(), 'clearAll');
+
+      await eventually(async () => (await old.count('responses')) === 0);
+    });
+
+    it('clearAll leaves no previous database behind where there was none', async () => {
+      const open = spyOn(indexedDB, 'open').and.callThrough();
+      await within(service.clearAll(), 'clearAll');
+      expect(open.calls.allArgs().some(([name]) => name === service.previousDbName)).toBeTrue();
+
+      // An open that finds no database starts from version 0.
+      const from = jasmine.createSpy('upgrade');
+      const db = await within(
+        openDB(service.previousDbName, 1, { upgrade: (_db, oldVersion) => from(oldVersion) }),
+        'the open',
+      );
+      db.close();
+      expect(from).toHaveBeenCalledOnceWith(0);
+    });
+  });
+
   describe('with other tabs on the same database', () => {
     it('a version 1 tab blocks the open: reads answer from the network, on one open request', async () => {
       await openOldTab();
@@ -288,7 +354,7 @@ describe('CourseCacheService', () => {
       await within(service.clearAll(), 'clearAll');
 
       expect(calls()).toBe(2);
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(opensOfCache(open)).toBe(1);
     });
 
     it('the version 1 tab closes: the cache works here without a reload or a second open', async () => {
@@ -301,7 +367,7 @@ describe('CourseCacheService', () => {
 
       old.close();
       await cacheWorks();
-      expect(open).toHaveBeenCalledTimes(1);
+      expect(opensOfCache(open)).toBe(1);
     });
 
     it('queued behind another blocked tab, with no blocked event: reads answer and a sign-out wipe runs later', async () => {

@@ -80,13 +80,15 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
   `SubmissionService.createOrUpdate`, deliberately does not. `RaceService` and
   `FisherService` touch nothing the cache holds and do not bust it. `InviteService.accept`
   busts; its other three calls do not.
-- Changing the shape of a cached response type needs a `DB_VERSION` bump. That drop is the
-  only eviction besides logout.
-- After a `DB_VERSION` bump, a tab still on version 1 of the cache never lets go of its
-  connection. Until it closes, a tab on the new version runs without the cache.
-- Use the database only through `openDb()`, and treat its rejection as a cache miss. Never
-  await `openDB` directly: it can pend for as long as another tab stays open, and a queued
-  open gets no `blocked` event.
+- Changing the shape of a cached response type needs a new `DB_NAME`, with the name it replaces
+  in `PREVIOUS_DB_NAME`. Never raise `DB_VERSION` of a name a deployed app opens and never
+  delete that name: the tabs still on that app then load for ever.
+- Logout empties the database of `PREVIOUS_DB_NAME` too. Open that one only without a version
+  number, and never leave it created where it did not exist: the older app would find it
+  without its store.
+- Use the cache's own database only through `openDb()`, and treat its rejection as a cache
+  miss. Never await `openDB` directly: it can pend for as long as another tab stays open, and
+  a queued open gets no `blocked` event.
 - Cache entries are keyed by the `user_id` in localStorage and wiped on logout.
 - `AuthService` injects `CourseCacheService`, never the reverse. `MeService` must not inject
   `AuthService`. Either would be an import cycle.
