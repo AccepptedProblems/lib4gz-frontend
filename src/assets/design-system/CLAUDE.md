@@ -46,7 +46,8 @@ no other document lists them.
   - `text-headline-small`: dialog title.
   - `text-title-large`: section heading, sidebar course title.
   - `text-title-medium`: card title, row title, parent sidebar row, table header, form
-    `label` and `legend`, side sheet title.
+    `label` and `legend`, side sheet title, the chosen question in By question, an exercise's
+    name and its questions on one student's review.
   - `text-title-small`: small heading.
   - `text-body-large`: body text, question and answer text, answer option, tab, table cell.
   - `text-body-medium`: meta line, child sidebar row, breadcrumb, chip.

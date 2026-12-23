@@ -31,7 +31,8 @@
         </div>
         <p class="text-body-medium exercise-card__meta">
           @if (isOpenAnswer(exercise.type)) {
-            {{ getExerciseTypeLabel(exercise.type) }} · {{ submissionsCount(exercise.id) }} {{ submissionsCount(exercise.id) === 1 ? 'submission' : 'submissions' }}
+            <!-- The tag above already counts the hand-ins. -->
+            {{ getExerciseTypeLabel(exercise.type) }}
           } @else {
             {{ getExerciseTypeLabel(exercise.type) }} · {{ questionsFor(exercise.id).length }} {{ questionsFor(exercise.id).length === 1 ? 'Question' : 'Questions' }}
           }

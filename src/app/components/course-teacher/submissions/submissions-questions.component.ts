@@ -4,7 +4,7 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { EMPTY, Subject, Subscription, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ReviewService } from '../../../services';
-import { ReviewAnswerRow, ReviewQuestionsResponse, StudentAnswerResponse } from '../../../shared/models';
+import { ExerciseType, ReviewAnswerRow, ReviewQuestionsResponse, StudentAnswerResponse } from '../../../shared/models';
 import {
   AvatarComponent, BadgeComponent, ButtonComponent, EmptyStateComponent, SkeletonComponent, ToastService,
 } from '../../../shared/components';
@@ -33,6 +33,8 @@ const commented = (a: StudentAnswerResponse) => !!a.teacherComment?.trim();
   styleUrl: './submissions-questions.component.scss',
 })
 export class SubmissionsQuestionsComponent {
+  readonly ExerciseType = ExerciseType;
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly reviewService = inject(ReviewService);

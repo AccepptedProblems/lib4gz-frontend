@@ -44,37 +44,37 @@
       </section>
 
       @for (exercise of exercises(); track exercise.id) {
-        <section class="student-review__stack exercise">
+        <!-- An open answer's question is its title: the name is drawn once and stands for both. -->
+        @let open = exercise.type === ExerciseType.OPEN_ANSWER;
+        <section class="student-review__card exercise" [class.exercise--open]="open">
           <div class="exercise__head">
-            <h3 class="text-title-large student-review__title">{{ exercise.title }}</h3>
+            <h3 class="text-title-medium student-review__title">{{ exercise.title }}</h3>
             @if (!exercise.handedIn) {
               <lib-badge variant="neutral">Not handed in</lib-badge>
             }
           </div>
-          <div class="student-review__card">
-            @for (question of exercise.questions; track question.id; let i = $index) {
-              <div class="question">
-                @if (question.content) {
-                  <p class="text-body-large question__text">{{ exercise.questions.length > 1 ? i + 1 + '. ' : '' }}{{ question.content }}</p>
-                }
-                @if (rightAnswer(exercise.type, question); as key) {
-                  <p class="text-body-medium question__key">Right answer: {{ key }}</p>
-                }
-                @if (exercise.shown) {
-                  @let answer = answerOf(exercise, question.id);
-                  <app-review-answer
-                    [answer]="answer"
-                    [photos]="exercise.submission?.attachments ?? []"
-                    [studentName]="data.user.name"
-                    [canMark]="canMark(exercise, answer)"
-                    (answerChange)="onAnswerChange($event)"
-                    (stale)="readAgain()"
-                    (photoError)="onPhotoError()"
-                  />
-                }
-              </div>
-            }
-          </div>
+          @for (question of exercise.questions; track question.id; let i = $index) {
+            <div class="question">
+              @if (question.content && !open) {
+                <p class="text-title-medium question__text">{{ exercise.questions.length > 1 ? i + 1 + '. ' : '' }}{{ question.content }}</p>
+              }
+              @if (rightAnswer(exercise.type, question); as key) {
+                <p class="text-body-medium question__key">Right answer: {{ key }}</p>
+              }
+              @if (exercise.shown) {
+                @let answer = answerOf(exercise, question.id);
+                <app-review-answer
+                  [answer]="answer"
+                  [photos]="exercise.submission?.attachments ?? []"
+                  [studentName]="data.user.name"
+                  [canMark]="canMark(exercise, answer)"
+                  (answerChange)="onAnswerChange($event)"
+                  (stale)="readAgain()"
+                  (photoError)="onPhotoError()"
+                />
+              }
+            </div>
+          }
         </section>
       }
     }

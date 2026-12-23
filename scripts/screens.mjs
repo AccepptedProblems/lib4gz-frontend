@@ -53,7 +53,7 @@ const MOMENTS = {
   'manage-material': { route: `${M}/material`, text: 'Reading a story' },
   'manage-submissions': { route: `${M}/submissions`, text: 'handed in' },
   'manage-submissions-students': { route: `${M}/submissions/lesson/${LESSON}`, text: 'exercises handed in' },
-  'manage-submissions-student': { route: `${M}/submissions/lesson/${LESSON}/student/usr_linh`, text: 'left to review', height: { desktop: 1800, phone: 2300 } },
+  'manage-submissions-student': { route: `${M}/submissions/lesson/${LESSON}/student/usr_linh`, text: 'left to review', height: { desktop: 1800, phone: 2330 } },
   'manage-submissions-questions': { route: `${M}/submissions/lesson/${LESSON}?view=questions`, text: 'Open hand-in', height: { desktop: 1200, phone: 1500 } },
   'manage-enrollment': { route: `${M}/enrollment`, text: 'Bao Le' },
   'manage-lesson': { route: `${M}/material/lesson/${LESSON}`, text: 'Reflection essay' },
@@ -107,7 +107,8 @@ const OPTIONS = [
 ];
 const MC_CONTENT = ['Who is the main character of the story?', 'What problem does the story begin with?', 'What lesson does the story teach?'];
 const TEXT_CONTENT = ['Write one sentence about the setting.', 'Name two things the main character wants.'];
-const OPEN_CONTENT = ['Write a short paragraph about a time you kept trying.'];
+// the server makes an open answer's one question from the exercise's title
+const OPEN_CONTENT = ['Reflection essay'];
 const CONTENT = { ex_mc: MC_CONTENT, ex_text: TEXT_CONTENT, ex_open: OPEN_CONTENT };
 // the right option of each multiple choice question
 const KEY = [1, 0, 0];

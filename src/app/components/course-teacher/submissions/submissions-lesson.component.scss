@@ -5,6 +5,11 @@
 .lesson-review__title, .student-list__title { margin: 0; color: var(--text-primary-color); overflow-wrap: anywhere }
 .lesson-review__muted { margin: 0; color: var(--text-secondary-color) }
 .lesson-review__error { margin: 0; color: var(--error-color) }
+.lesson-review__back {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: var(--spacing-xs);
+  color: var(--primary-color-700); text-decoration: none;
+  .material-icons { font-size: 18px }
+}
 
 .student-list__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--spacing-sm) }
 .student-row {

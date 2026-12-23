@@ -96,8 +96,9 @@ describe('LessonSubmissionsComponent', () => {
     fixture.detectChanges();
   }
 
-  it('labels an Open answer card with its submissions and opens the drawer on its one question', () => {
-    expect(cards()[0].querySelector('.exercise-card__meta')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Open answer · 2 submissions');
+  it('counts an Open answer card\'s submissions in its tag only and opens the drawer on its one question', () => {
+    expect(cards()[0].querySelector('lib-badge')?.textContent?.trim()).toBe('2 Submissions');
+    expect(cards()[0].querySelector('.exercise-card__meta')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Open answer');
     openOpenAnswer();
     expect(component.drawerOpen()).toBeTrue();
     expect(component.drawerExerciseId()).toBe('ex_open');

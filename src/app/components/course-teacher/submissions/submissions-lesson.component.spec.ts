@@ -72,7 +72,7 @@ describe('SubmissionsLessonComponent', () => {
     harness.detectChanges();
   };
 
-  it('shows the breadcrumb, the title and both lists, 20 asked of each', async () => {
+  it('shows the way back, the title and both lists, 20 asked of each', async () => {
     await open();
     lessons();
     const first = read('toReview');
@@ -86,7 +86,11 @@ describe('SubmissionsLessonComponent', () => {
     harness.detectChanges();
 
     expect(text(el.querySelector('h2'))).toBe('Fractions');
-    expect(el.querySelector('lib-breadcrumb a')!.getAttribute('href')).toBe('/course/crs_1/manage/submissions');
+    const back = el.querySelector('.lesson-review__back')!;
+    expect(back.getAttribute('href')).toBe('/course/crs_1/manage/submissions');
+    expect(text(back)).toBe('arrow_back Submissions');
+    // the lesson's name is drawn once, as the title
+    expect(text(el).split('Fractions').length - 1).toBe(1);
     expect(titles()).toEqual(['To review', 'Reviewed']);
     expect(text(rows('toReview')[0])).toContain('Name a 2 of 3 exercises handed in 3 to mark 1 comment');
     expect(text(rows('reviewed')[0])).toContain('5 right, 1 wrong 0 comments');

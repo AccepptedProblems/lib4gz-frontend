@@ -66,6 +66,8 @@ function merge(shown: StudentReviewResponse, read: StudentReviewResponse): Stude
   styleUrl: './submissions-student.component.scss',
 })
 export class SubmissionsStudentComponent implements OnInit {
+  readonly ExerciseType = ExerciseType;
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);

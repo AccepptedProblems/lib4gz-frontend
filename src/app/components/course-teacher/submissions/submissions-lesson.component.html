@@ -5,13 +5,13 @@
   </div>
 } @else if (view() === 'student' && screenState() === 'error') {
   <div class="lesson-review">
-    <lib-breadcrumb [items]="breadcrumb()" />
+    <ng-container [ngTemplateOutlet]="back" />
     <p class="lesson-review__error" role="alert">{{ errorMessage() }}</p>
     <lib-button variant="secondary" (buttonClick)="load()">Retry</lib-button>
   </div>
 } @else {
   <div class="lesson-review">
-    <lib-breadcrumb [items]="breadcrumb()" />
+    <ng-container [ngTemplateOutlet]="back" />
     @if (lesson(); as lesson) {
       <h2 class="text-headline-medium lesson-review__title">{{ lesson.lessonTitle }}</h2>
       @if (lesson.notHandedIn > 0) {
@@ -37,7 +37,7 @@
         @for (list of lists; track list.list) {
           @if (list.rows().length) {
             <section class="student-list" [attr.data-list]="list.list">
-              <h3 class="text-title-large student-list__title">{{ list.title }}</h3>
+              <h3 class="text-title-medium student-list__title">{{ list.title }}</h3>
               <ul class="student-list__rows">
                 @for (row of list.rows(); track row.user.id) {
                   <li>
@@ -82,3 +82,10 @@
     </div>
   </div>
 }
+
+<!-- The way back only: the lesson's name is the title under it. -->
+<ng-template #back>
+  <a class="lesson-review__back text-body-medium" [routerLink]="['/course', courseId(), 'manage', 'submissions']">
+    <span class="material-icons" aria-hidden="true">arrow_back</span> Submissions
+  </a>
+</ng-template>

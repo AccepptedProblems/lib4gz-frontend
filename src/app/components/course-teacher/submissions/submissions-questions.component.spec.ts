@@ -150,6 +150,26 @@ describe('SubmissionsQuestionsComponent', () => {
     expect(button('Load more')).toBeUndefined();
   });
 
+  it('draws no heading and no name over an open answer, and both over a text exercise with one question', async () => {
+    const response = lesson();
+    response.exercises.push({
+      id: 'ex_c', title: 'Tell a story', type: ExerciseType.OPEN_ANSWER, orderIndex: 2,
+      questions: [{ question: question('q_4', 0, 'Tell a story'), answers: 0, toMark: 0, comments: 0, tally: null }],
+    });
+    const headings = () => Array.from(el.querySelectorAll('.list__title')).map(text);
+    const chosen = () => Array.from(el.querySelector('.chosen .card')!.children).map(text);
+    await open('?view=questions&q=q_3', response);
+    await answers([], null, 'q_3');
+    expect(headings()).toEqual(['Reading', 'Writing']);
+    expect(chosen()).toEqual(['Writing', 'Describe the village.']);
+
+    await click(items()[3]);
+    await answers([], null, 'q_4');
+    expect(headings()).toEqual(['Reading', 'Writing']);
+    expect(shown(items()[3])).toBe('Tell a story 0 to mark 0 comments');
+    expect(chosen()).toEqual(['Tell a story']);
+  });
+
   it('tallies the choices with a bar each and names the right one; no tally for other questions', async () => {
     await open();
     await answers([row('a')]);

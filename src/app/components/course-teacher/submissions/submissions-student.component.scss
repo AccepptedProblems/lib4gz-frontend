@@ -1,7 +1,6 @@
 :host { display: block }
 
 .student-review, .student-review__stack { display: flex; flex-direction: column; gap: var(--spacing-md) }
-.exercise { gap: var(--spacing-sm) }
 .student-review__title { margin: 0; color: var(--text-primary-color); overflow-wrap: anywhere }
 .student-review__muted { color: var(--text-secondary-color) }
 .student-review__error { margin: 0; color: var(--error-color) }
@@ -23,13 +22,24 @@
 .review-box__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) }
 .review-box__save { margin-left: auto }
 
-.exercise__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) }
+// the exercise's name, the box's title: a line like the one between questions parts it from the first
+.exercise__head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); padding-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--neutral-color-2);
+  &:last-child { padding-bottom: 0; border-bottom: none }
+}
 
 .question {
   display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--spacing-md) 0;
   border-bottom: 1px solid var(--neutral-color-2);
-  &:first-child { padding-top: 0 }
   &:last-child { padding-bottom: 0; border-bottom: none }
+}
+// an open answer's name is its question: no line, and the answer follows as it would a question's text
+.exercise--open {
+  .exercise__head { padding-bottom: 0; border-bottom: none }
+  .question { padding-top: var(--spacing-sm) }
+  // not handed in: nothing is drawn under the name
+  .question:empty { padding-top: 0 }
 }
 .question__text, .question__key { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere }
 .question__text { color: var(--text-primary-color) }

@@ -1,12 +1,13 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Subject, Subscription, forkJoin, of } from 'rxjs';
 import { catchError, distinctUntilChanged, map, skip, switchMap } from 'rxjs/operators';
 import { ReviewService } from '../../../services';
 import { CursorPage, ReviewLessonsResponse, ReviewStudentRow } from '../../../shared/models';
 import {
-  AvatarComponent, BadgeComponent, BreadcrumbComponent, BreadcrumbItem, ButtonComponent,
+  AvatarComponent, BadgeComponent, ButtonComponent,
   SkeletonComponent, TabItem, TabsComponent, ToastService,
 } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
@@ -59,7 +60,7 @@ class StudentList {
 @Component({
   selector: 'app-submissions-lesson',
   imports: [
-    AvatarComponent, BadgeComponent, BreadcrumbComponent, ButtonComponent, RouterLink, SkeletonComponent,
+    AvatarComponent, BadgeComponent, ButtonComponent, NgTemplateOutlet, RouterLink, SkeletonComponent,
     SubmissionsQuestionsComponent, TabsComponent,
   ],
   templateUrl: './submissions-lesson.component.html',
@@ -86,11 +87,6 @@ export class SubmissionsLessonComponent implements OnInit {
 
   readonly lists = [new StudentList('toReview', 'To review'), new StudentList('reviewed', 'Reviewed')];
   nobody = computed(() => this.lists.every(l => l.rows().length === 0));
-
-  breadcrumb = computed<BreadcrumbItem[]>(() => [
-    { label: 'Submissions', routerLink: ['/course', this.courseId(), 'manage', 'submissions'] },
-    { label: this.lesson()?.lessonTitle ?? 'Lesson' },
-  ]);
 
   private readonly load$ = new Subject<void>();
 

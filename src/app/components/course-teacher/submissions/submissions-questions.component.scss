@@ -22,6 +22,8 @@
   &:hover { background: var(--surface-hover) }
 }
 .item--on, .item--on:hover { background: var(--primary-color-100); border-left-color: var(--primary-color-600) }
+// a row with no heading over it stands a little off the group before it
+.item--apart:not(:first-child) { margin-top: var(--spacing-sm) }
 // the "to mark" tag's own pale fill is this row's colour
 .item--on { --surface-primary-subtle: var(--neutral-color-0) }
 .item__text {

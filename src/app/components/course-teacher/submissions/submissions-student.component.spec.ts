@@ -118,6 +118,25 @@ describe('SubmissionsStudentComponent', () => {
     expect(el.textContent).not.toContain('Answer ans_3');
   });
 
+  it('draws the name inside the box, over numbered questions, and an open answer\'s text once', async () => {
+    const question = (id: string, content: string, orderIndex: number) => ({ id, content, orderIndex, meta: {} });
+    const exercise = (id: string, title: string, type: string, orderIndex: number, questions: unknown[]) =>
+      ({ id, title, type, orderIndex, questions, submission: { status: 'SUBMITTED', answers: [], attachments: [] } });
+    await loaded(student('usr_a', undefined, {
+      exercises: [
+        exercise('ex_quiz', 'Choose', 'MULTIPLE_CHOICE', 0, [question('q_1', 'Who?', 0), question('q_2', 'Where?', 1)]),
+        exercise('ex_open', 'Tell a story', 'OPEN_ANSWER', 1, [question('q_3', 'Tell a story', 0)]),
+      ] as unknown as StudentReviewResponse['exercises'],
+    }));
+    const [quiz, essay] = Array.from(el.querySelectorAll('.exercise'));
+    for (const box of [quiz, essay]) expect(box.classList.contains('student-review__card')).toBeTrue();
+    expect(text(quiz.querySelector('h3'))).toBe('Choose');
+    expect(Array.from(quiz.querySelectorAll('.question__text')).map(text)).toEqual(['1. Who?', '2. Where?']);
+    expect(text(essay.querySelector('h3'))).toBe('Tell a story');
+    expect(essay.querySelector('.question__text')).toBeNull();
+    expect(text(essay).split('Tell a story').length - 1).toBe(1);
+  });
+
   it('moves between students with Previous and Next, disabled at the ends', async () => {
     await loaded();
     expect(button('Previous').disabled).toBeTrue();
