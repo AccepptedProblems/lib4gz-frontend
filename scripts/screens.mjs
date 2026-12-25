@@ -20,9 +20,10 @@
 // manage-submissions-student (one student's lesson: the review and the answers), manage-submissions-questions (one
 // lesson, By question, its first question, a multiple choice one, chosen), course-home (the course's home as a student
 // sees it while the course has no lesson yet, else the app goes on to the first lesson), course-games (the Games page)
-// and manage-fisher-quizzes (Tangerine Fisher's quiz list).
+// manage-fisher-quizzes (Tangerine Fisher's quiz list) and bell (the dashboard with the notification panel open; opening it
+// clears the bell's number, which the other moments with a navbar show).
 // lesson-exercises, attempt, course-home and course-games are seen as a student (`learner`), the rest as the teacher.
-// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 40 files for the 20 moments.
+// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 42 files for the 21 moments.
 // manage-submissions-student and manage-submissions-questions are taller (their `height`), so the whole screen is in one
 // picture: the manage area scrolls inside the window.
 //
@@ -70,6 +71,7 @@ const MOMENTS = {
   'course-home': { route: `/course/${COURSE}`, text: 'Select a lesson from the sidebar', learner: true, noLessons: true },
   'course-games': { route: `/course/${COURSE}/games`, text: 'Pick a game to play', learner: true },
   'manage-fisher-quizzes': { route: `${M}/fisher-quizzes`, text: 'Animals and their homes' },
+  bell: { route: '/', text: 'Math Club', steps: [['.bell-btn', '.line']] },
 };
 const SIZES = [
   { name: 'desktop', width: 1440, height: 900, mobile: false },
@@ -296,13 +298,35 @@ const reviewAnswers = () => handedInBy('ex_mc').map(s => ({
   user: STUDENTS[s], submissionId: `sub_ex_mc_${s}`, attachments: [], answer: answerOf(s, 'ex_mc', 0),
 }));
 
+// ---- the bell: two unread lines, an announcement and five read lines, one of every type --------------------------------------------------
+const line = (id, type, read, params, actors = [teacher], actorCount = actors.length) => ({
+  id, kind: 'NOTIFICATION', type, courseId: COURSE, lessonId: LESSON, actors: actors.map(({ id, name }) => ({ id, name })), actorCount,
+  params: { courseTitle: 'English Grade 6', ...params }, title: null, body: null, link: null, at: T0, read,
+});
+const NOTIFICATIONS = [
+  line('ntf_1', 'SUBMISSION_HANDED_IN', false, { lessonTitle: 'Reading a story' }, STUDENTS.slice(0, 2), 30),
+  line('ntf_2', 'ENROLLMENT_REQUESTED', false, {}, [STUDENTS[3]]),
+  {
+    id: 'anc_1', kind: 'ANNOUNCEMENT', type: null, courseId: null, lessonId: null, actors: [], actorCount: 0, params: {},
+    title: 'Planned maintenance', body: 'The app will be closed on Sunday from 6 to 7 in the morning.', link: null, at: T0, read: false,
+  },
+  line('ntf_3', 'ANSWERS_REVIEWED', true, { lessonTitle: 'Reading a story' }),
+  line('ntf_4', 'SUBMISSION_APPROVED', true, { exerciseTitle: 'Short answers' }),
+  line('ntf_5', 'REVISION_REQUESTED', true, { exerciseTitle: 'Short answers' }),
+  line('ntf_6', 'LESSON_REVIEWED', true, { lessonTitle: 'Reading a story' }),
+  line('ntf_7', 'ENROLLMENT_APPROVED', true, {}),
+];
+
 const ok = body => ({ status: 200, body });
 
 function fixture(method, path, query) {
   const exact = p => path === p;
   if (method === 'POST' && /^\/api\/v1\/lessons\/[^/]+\/visit$/.test(path)) return { status: 204, body: '' };
+  if (method === 'POST' && exact('/api/v1/notifications/seen')) return { status: 204, body: '' };
   if (method !== 'GET') return null;
+  if (exact('/api/v1/notifications')) return ok({ items: NOTIFICATIONS, nextCursor: 'older' });
   if (exact('/api/v1/users/me')) return ok(me());
+  if (exact('/api/v1/notifications/unseen-count')) return ok({ count: 3 });
   if (exact('/api/v1/users/me/courses')) return ok({ created: [COURSE_BODY], enrolled: [OTHER_COURSE] });
   if (exact(`/api/v1/courses/${COURSE}`)) return ok(courseBody());
   // a negative token: the client neither reads nor writes its cached syllabus, so no other moment's one gets in or out

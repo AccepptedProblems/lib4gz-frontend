@@ -1,0 +1,42 @@
+<div class="panel-header">
+  <h2 class="panel-title text-title-medium">Notifications</h2>
+  @if (lines()?.length) {
+    <lib-button variant="tertiary" size="sm" (buttonClick)="markAllRead()">Mark all as read</lib-button>
+  }
+</div>
+
+@if (lines(); as list) {
+  @for (line of list; track line.item.id) {
+    <button
+      type="button"
+      class="line text-body-medium"
+      [class.line--unread]="!line.item.read"
+      (click)="press(line)"
+    >
+      <span class="material-symbols-outlined line-icon" aria-hidden="true">{{ line.icon }}</span>
+      <span class="line-body">
+        @if (line.title) {
+          <span class="line-title">{{ line.title }}</span>
+        }
+        <span class="line-text">{{ line.text }}</span>
+      </span>
+    </button>
+  } @empty {
+    <p class="panel-note text-body-medium">Nothing new yet.</p>
+  }
+}
+
+@if (error()) {
+  <div class="panel-foot" role="alert">
+    <p class="panel-note text-body-medium">{{ error() }}</p>
+    <lib-button variant="tertiary" size="sm" (buttonClick)="load()">Try again</lib-button>
+  </div>
+} @else if (loading()) {
+  <div class="panel-foot">
+    <lib-spinner color="inherit" [diameter]="24" label="Loading notifications" />
+  </div>
+} @else if (nextCursor()) {
+  <div class="panel-foot">
+    <lib-button variant="tertiary" size="sm" (buttonClick)="load()">Load older</lib-button>
+  </div>
+}

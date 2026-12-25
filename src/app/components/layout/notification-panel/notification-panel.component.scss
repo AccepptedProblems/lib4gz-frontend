@@ -1,0 +1,97 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+
+:host {
+  display: block;
+  position: absolute;
+  top: calc(100% + var(--spacing-xs));
+  right: 0;
+  width: calc(var(--icon-btn-size-lg) * 8);
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--neutral-color-0);
+  color: var(--text-primary-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  z-index: var(--z-index-dropdown);
+
+  // The navbar is the containing block here (navbar.component.scss): full width, under the bar.
+  @media (max-width: bp.$mobile-large-breakpoint) {
+    top: 100%;
+    left: 0;
+    width: auto;
+    border-radius: 0;
+  }
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-bottom: 1px solid var(--neutral-color-3);
+}
+
+.panel-title {
+  margin: 0;
+}
+
+// resets the global button rule
+.line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--spacing-sm);
+  width: 100%;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: none;
+  border-radius: 0;
+  color: var(--text-secondary-color);
+  text-align: left;
+  overflow-wrap: anywhere;
+
+  &:hover:not(:disabled) {
+    background-color: var(--surface-hover);
+    transform: none;
+  }
+}
+
+.line--unread {
+  color: var(--text-primary-color);
+  font-weight: var(--font-weight-semibold);
+}
+
+// font-weight would thicken the icon's glyph on an unread line
+.line-icon {
+  flex: none;
+  font-weight: var(--font-weight-regular, 400);
+}
+
+.line--unread .line-icon {
+  color: var(--primary-color);
+}
+
+.line-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.line-text {
+  white-space: pre-line;
+}
+
+.panel-note {
+  margin: 0;
+  padding: var(--spacing-md);
+  color: var(--text-secondary-color);
+  text-align: center;
+}
+
+.panel-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--spacing-sm);
+}

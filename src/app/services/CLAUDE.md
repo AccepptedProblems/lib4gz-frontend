@@ -56,6 +56,14 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
 - The invite calls are not under `/v1/auth/`. `GET /v1/invites/{token}` is public on the
   server.
 
+## The bell's number (`notification.service.ts`)
+
+- `refreshCount()` skips while a count call is in flight and for 30 seconds after the last
+  answered one. A failed call keeps the number and starts no gap. Opening the bell must not
+  call it.
+- Opening the bell sets the number with `clearCount()`, never `unseenCount.set(0)`: it also
+  drops a count call in flight, whose late answer would bring the old number back.
+
 ## Paged lists
 
 - A paged call returns `CursorPage<T>` (`{ items, nextCursor }`) and always sends `limit`.
@@ -78,7 +86,8 @@ interceptors in `../interceptors/` and `../shared/utils/api-error.ts` follow the
   summary, exercise, question, submission), reorders included, ends with
   `tap(() => this.cache.bustFreshness())`. A new one must too. The draft autosave,
   `SubmissionService.createOrUpdate`, deliberately does not. `RaceService` and
-  `FisherService` touch nothing the cache holds and do not bust it. `InviteService.accept`
+  `FisherService` touch nothing the cache holds and do not bust it, nor does
+  `NotificationService`. `InviteService.accept`
   busts; its other three calls do not.
 - Changing the shape of a cached response type needs a new `DB_NAME`, with the name it replaces
   in `PREVIOUS_DB_NAME`. Never raise `DB_VERSION` of a name a deployed app opens and never
@@ -114,5 +123,7 @@ body), `enrollment.service.spec.ts` (the paged read only), `attachment.service.s
 multipart part, name and path, its progress, and the remove call), `invite.service.spec.ts` (each
 invite call's method, path and body, and that only `accept` busts the cache),
 `pending-invite.spec.ts` (kept, taken once, a malformed value goes home), `review.service.spec.ts`
-(every review call's method, path and body, which calls bust the cache, and that a 204 is null).
+(every review call's method, path and body, which calls bust the cache, and that a 204 is null),
+`notification.service.spec.ts` (each notification call's method, path and body, when
+`refreshCount` asks, `clearCount`, and the reset on sign-out).
 The other services have none.

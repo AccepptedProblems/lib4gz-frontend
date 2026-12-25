@@ -2,13 +2,25 @@
   <a class="navbar-brand text-title-medium" routerLink="/">Lib4GZ</a>
 
   <div class="navbar-actions">
-    <button
-      class="navbar-icon-btn"
-      type="button"
-      aria-label="Notifications"
-    >
-      <span class="material-symbols-outlined">notifications</span>
-    </button>
+    <div class="bell-wrapper">
+      <button
+        class="navbar-icon-btn bell-btn"
+        type="button"
+        [attr.aria-label]="unseenCount() ? 'Notifications, ' + badge() + ' new' : 'Notifications'"
+        [attr.aria-expanded]="bellOpen()"
+        aria-haspopup="dialog"
+        (click)="toggleBell($event)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
+        @if (unseenCount()) {
+          <span class="bell-badge text-label-medium" aria-hidden="true">{{ badge() }}</span>
+        }
+      </button>
+
+      @if (bellOpen()) {
+        <app-notification-panel (click)="$event.stopPropagation()" (closed)="closeBell()" />
+      }
+    </div>
 
     <div class="avatar-wrapper">
       <button

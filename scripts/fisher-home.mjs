@@ -75,6 +75,7 @@ function fixture(method, path, query) {
   if (method === 'GET' && path === '/api/v1/users/me') {
     return { status: 200, body: { id: 'usr_home', username: 'mai', email: 'mai@example.test', name: 'Cô Mai', avatarUrl: null, role: 'TEACHER', emailVerified: true, googleConnected: false } };
   }
+  if (method === 'GET' && path === '/api/v1/notifications/unseen-count') return { status: 200, body: { count: 3 } };
   if (method === 'GET' && path === `/api/v1/courses/${COURSE}/last-updates`) return { status: 200, body: { courseId: COURSE, lastUpdates: {} } };
   if (method === 'GET' && path === `${BASE}/rooms/open`) return { status: 200, body: { room: null } };
   for (const [column, tail, first, last, make, limit] of [['quizzes', '/quizzes', QUIZ_TITLES, LAST_TITLES, quizRow, '6'], ['finished', '/rooms/finished', GAME_TITLES, LAST_GAMES, gameRow, '12']]) {

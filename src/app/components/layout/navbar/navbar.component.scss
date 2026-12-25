@@ -13,7 +13,32 @@
 
   @media (max-width: bp.$mobile-large-breakpoint) {
     padding: 0 var(--spacing-md);
+    // the notification panel spans the bar
+    position: relative;
   }
+}
+
+.bell-wrapper {
+  position: relative;
+
+  @media (max-width: bp.$mobile-large-breakpoint) {
+    position: static;
+  }
+}
+
+.bell-btn {
+  position: relative;
+}
+
+.bell-badge {
+  position: absolute;
+  top: var(--spacing-xxs);
+  right: 0;
+  min-width: var(--spacing-md);
+  padding: 0 var(--spacing-xs);
+  border-radius: var(--radius-full);
+  background-color: var(--error-color);
+  color: var(--neutral-color-0);
 }
 
 .navbar-brand {

@@ -16,3 +16,4 @@ export * from './race.service';
 export * from './fisher.service';
 export * from './invite.service';
 export * from './review.service';
+export * from './notification.service';

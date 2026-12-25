@@ -18,3 +18,4 @@ export * from './race.model';
 export * from './fisher.model';
 export * from './invite.model';
 export * from './review.model';
+export * from './notification';
