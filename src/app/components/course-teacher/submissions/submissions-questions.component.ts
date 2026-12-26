@@ -10,7 +10,7 @@ import {
 } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { ReviewAnswerComponent } from '../../course/review-answer/review-answer.component';
-import { AnswerMarksService } from '../../course/review-answer/answer-marks.service';
+import { AnswerMarksService, compareAge } from '../../course/review-answer/answer-marks.service';
 import { hasAnswer } from '../../course/review-answer/has-answer';
 
 type ReadState = 'loading' | 'loaded' | 'error';
@@ -231,7 +231,7 @@ export class SubmissionsQuestionsComponent {
   private take(read: StudentAnswerResponse): StudentAnswerResponse {
     const before = this.counted.get(read.id) ?? read;
     const held = this.marks.newest(read);
-    const answer = (before.answeredAt - held.answeredAt || before.updatedAt - held.updatedAt) > 0 ? before : held;
+    const answer = compareAge(before, held) > 0 ? before : held;
     this.counted.set(answer.id, answer);
     const toMark = Number(needsMark(answer)) - Number(needsMark(before));
     const comments = Number(commented(answer)) - Number(commented(before));

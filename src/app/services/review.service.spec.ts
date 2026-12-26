@@ -62,6 +62,22 @@ describe('ReviewService', () => {
     expect(bust).toHaveBeenCalledTimes(1);
   });
 
+  it('marks a lesson as reviewed, busts the cache and tells who shows the count, and does neither when refused', () => {
+    let told = 0;
+    let got: unknown;
+    service.allReviewed.subscribe(() => told++);
+    service.markAllReviewed('les_1').subscribe({ error: () => {} });
+    http.expectOne(`${API}/lessons/les_1/review/mark-all-reviewed`).flush({}, { status: 403, statusText: 'x' });
+    expect([told, bust.calls.count()]).toEqual([0, 0]);
+
+    service.markAllReviewed('les_1').subscribe(r => got = r);
+    const req = http.expectOne(`${API}/lessons/les_1/review/mark-all-reviewed`);
+    expect(req.request.method).toBe('POST');
+    req.flush({ students: 3 });
+    expect(got).toEqual({ students: 3 });
+    expect([told, bust.calls.count()]).toEqual([1, 1]);
+  });
+
   it('reads my review, and null on a 204', () => {
     let got: unknown = 'unset';
     service.myReview('les_1').subscribe(r => got = r);

@@ -37,7 +37,12 @@
         @for (list of lists; track list.list) {
           @if (list.rows().length) {
             <section class="student-list" [attr.data-list]="list.list">
-              <h3 class="text-title-medium student-list__title">{{ list.title }}</h3>
+              <div class="student-list__head">
+                <h3 class="text-title-medium student-list__title">{{ list.title }}</h3>
+                @if (list.list === 'toReview') {
+                  <lib-button variant="secondary" size="sm" [isLoading]="counting()" (buttonClick)="askMarkAll()">Mark all as reviewed</lib-button>
+                }
+              </div>
               <ul class="student-list__rows">
                 @for (row of list.rows(); track row.user.id) {
                   <li>
@@ -82,6 +87,20 @@
     </div>
   </div>
 }
+
+<lib-dialog
+  [open]="confirming()"
+  [title]="'Mark ' + waiting() + ' as reviewed?'"
+  confirmLabel="Mark all as reviewed"
+  [loading]="markingAll()"
+  (confirm)="markAll()"
+  (cancel)="cancelMarkAll()"
+>
+  <p class="lesson-review__muted">
+    This covers everyone under "To review" in this lesson. Answers without a mark stay without one, and you can still
+    mark them later. This cannot be undone.
+  </p>
+</lib-dialog>
 
 <!-- The way back only: the lesson's name is the title under it. -->
 <ng-template #back>

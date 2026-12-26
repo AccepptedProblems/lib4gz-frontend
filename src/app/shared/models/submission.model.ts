@@ -33,6 +33,7 @@ export interface StudentAnswerResponse {
   mark: AnswerMark | null;
   markSource: MarkSource | null;
   /** When the text or photos last changed. */
+  /** 0 or below: the answer does not wait for a mark. Below 0, the time it was answered with a minus sign. */
   answeredAt: number;
   createdAt: number;
   updatedAt: number;

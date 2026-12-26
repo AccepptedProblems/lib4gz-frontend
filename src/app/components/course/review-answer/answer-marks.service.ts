@@ -20,9 +20,12 @@ interface Entry {
   waiting?: Press;
 }
 
+/** When the answer last changed. Marking a whole lesson as reviewed turns `answeredAt` negative and keeps the time. */
+const answeredTime = (a: StudentAnswerResponse) => Math.abs(a.answeredAt);
+
 /** Above 0 when `a` is the newer copy. The server moves `updatedAt` on every write to the answer. */
-function compareAge(a: StudentAnswerResponse, b: StudentAnswerResponse): number {
-  return a.answeredAt - b.answeredAt || a.updatedAt - b.updatedAt;
+export function compareAge(a: StudentAnswerResponse, b: StudentAnswerResponse): number {
+  return answeredTime(a) - answeredTime(b) || a.updatedAt - b.updatedAt;
 }
 
 /**
@@ -77,7 +80,7 @@ export class AnswerMarksService {
       if (session !== this.session) return;
       const held = this.newest(answer);
       const copy = answers?.find(a => a.id === answer.id);
-      if (copy && copy.answeredAt <= held.answeredAt) {
+      if (copy && answeredTime(copy) <= answeredTime(held)) {
         this.keep(copy);
         this.events.next({ answerId: answer.id, kind: 'saved' });
         return;

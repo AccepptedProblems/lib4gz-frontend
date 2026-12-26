@@ -5,6 +5,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { provideRouter, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SubmissionsStudentComponent } from './submissions-student.component';
+import { AnswerMarksService } from '../../course/review-answer/answer-marks.service';
 import { ReviewAnswerComponent } from '../../course/review-answer/review-answer.component';
 import { StudentAnswerResponse, StudentReviewResponse } from '../../../shared/models';
 import { ToastService } from '../../../shared/components';
@@ -173,6 +174,16 @@ describe('SubmissionsStudentComponent', () => {
     const body = student('usr_a', answer('ans_2', 'q_text', { answeredAt: 0 }));
     await loaded(body);
     emit(() => card('ans_2').answerChange.emit(answer('ans_2', 'q_text', { ...RIGHT, answeredAt: 0 })));
+    expect(left()).toBe('4 left to review');
+  });
+
+  it('takes an answer marked as reviewed with its lesson over the copy a comment left', async () => {
+    const before = answer('ans_2', 'q_text', { updatedAt: 1 });
+    TestBed.inject(AnswerMarksService).comment(before, 'Good').subscribe();
+    http.expectOne(r => r.url.endsWith('/answers/ans_2/comment'))
+      .flush({ answers: [{ ...before, teacherComment: 'Good', updatedAt: 2 }] });
+    await loaded(student('usr_a', answer('ans_2', 'q_text', { teacherComment: 'Good', answeredAt: -100, updatedAt: 3 })));
+    expect(card('ans_2').answer()!.answeredAt).toBe(-100);
     expect(left()).toBe('4 left to review');
   });
 

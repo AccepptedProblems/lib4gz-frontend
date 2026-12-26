@@ -7,7 +7,7 @@ import { catchError, distinctUntilChanged, map, skip, switchMap } from 'rxjs/ope
 import { ReviewService } from '../../../services';
 import { CursorPage, ReviewLessonsResponse, ReviewStudentRow } from '../../../shared/models';
 import {
-  AvatarComponent, BadgeComponent, ButtonComponent,
+  AvatarComponent, BadgeComponent, ButtonComponent, DialogComponent,
   SkeletonComponent, TabItem, TabsComponent, ToastService,
 } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
@@ -60,7 +60,7 @@ class StudentList {
 @Component({
   selector: 'app-submissions-lesson',
   imports: [
-    AvatarComponent, BadgeComponent, ButtonComponent, NgTemplateOutlet, RouterLink, SkeletonComponent,
+    AvatarComponent, BadgeComponent, ButtonComponent, DialogComponent, NgTemplateOutlet, RouterLink, SkeletonComponent,
     SubmissionsQuestionsComponent, TabsComponent,
   ],
   templateUrl: './submissions-lesson.component.html',
@@ -87,6 +87,16 @@ export class SubmissionsLessonComponent implements OnInit {
 
   readonly lists = [new StudentList('toReview', 'To review'), new StudentList('reviewed', 'Reviewed')];
   nobody = computed(() => this.lists.every(l => l.rows().length === 0));
+
+  /** The number of students waiting is being read, for the dialog to name. */
+  counting = signal(false);
+  confirming = signal(false);
+  markingAll = signal(false);
+  waiting = computed(() => {
+    const count = this.lesson()?.toReview ?? 0;
+    return count === 1 ? '1 student' : `${count} students`;
+  });
+  private countRead?: Subscription;
 
   private readonly load$ = new Subject<void>();
 
@@ -124,6 +134,7 @@ export class SubmissionsLessonComponent implements OnInit {
       this.courseId.set(courseId);
       this.lessonId.set(lessonId);
       this.lesson.set(undefined);
+      this.markingAll.set(false);
       this.load();
     });
 
@@ -134,7 +145,8 @@ export class SubmissionsLessonComponent implements OnInit {
       skip(1),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(byQuestion => {
-      if (!byQuestion) this.load();
+      if (byQuestion) this.stopAsking();
+      else this.load();
     });
   }
 
@@ -142,6 +154,7 @@ export class SubmissionsLessonComponent implements OnInit {
   load(): void {
     this.screenState.set('loading');
     this.errorMessage.set('');
+    this.stopAsking();
     this.lists.forEach(l => l.reset());
     this.load$.next();
   }
@@ -153,6 +166,53 @@ export class SubmissionsLessonComponent implements OnInit {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+  }
+
+  /** Asks first, with a number read now: students may have handed in since the lists were loaded. */
+  askMarkAll(): void {
+    if (this.counting()) return;
+    this.counting.set(true);
+    this.countRead = this.reviewService.lessons(this.courseId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        this.counting.set(false);
+        this.lesson.set(response.lessons.find(l => l.lessonId === this.lessonId()));
+        // Another teacher has finished the list meanwhile.
+        if (!this.lesson()?.toReview) this.load();
+        else this.confirming.set(true);
+      },
+      error: (err: unknown) => {
+        this.counting.set(false);
+        this.toast.error(apiErrorMessage(err, 'Could not count the students to review. Please try again.'));
+      },
+    });
+  }
+
+  markAll(): void {
+    if (this.markingAll()) return;
+    const lessonId = this.lessonId();
+    this.markingAll.set(true);
+    this.reviewService.markAllReviewed(lessonId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ students }) => {
+        this.toast.success(`${students === 1 ? '1 student' : students + ' students'} marked as reviewed`);
+        if (lessonId !== this.lessonId()) return;
+        this.markingAll.set(false);
+        this.load();
+      },
+      error: (err: unknown) => {
+        this.toast.error(apiErrorMessage(err, 'The students were not marked as reviewed. Please try again.'));
+        if (lessonId === this.lessonId()) this.markingAll.set(false);
+      },
+    });
+  }
+
+  private stopAsking(): void {
+    this.countRead?.unsubscribe();
+    this.counting.set(false);
+    this.confirming.set(false);
+  }
+
+  cancelMarkAll(): void {
+    if (!this.markingAll()) this.confirming.set(false);
   }
 
   next(list: StudentList): void {

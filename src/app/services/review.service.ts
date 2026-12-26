@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, Subject, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   AnswerMark,
@@ -22,6 +22,9 @@ export class ReviewService {
   private readonly http = inject(HttpClient);
   private readonly cache = inject(CourseCacheService);
   private readonly apiUrl = environment.apiUrl;
+
+  /** Students left "To review" with no change of screen: a count of them drawn elsewhere is old. */
+  readonly allReviewed = new Subject<void>();
 
   /** `mark` null clears it. `answeredAt` is the answer's own; a 409 means the answer changed since. Teacher only. */
   mark(answerId: string, mark: AnswerMark | null, answeredAt: number): Observable<StudentAnswerResponse> {
@@ -50,6 +53,20 @@ export class ReviewService {
   /** The caller's review of a lesson, or null. */
   myReview(lessonId: string): Observable<LessonReviewResponse | null> {
     return this.http.get<LessonReviewResponse | null>(`${this.apiUrl}/v1/lessons/${lessonId}/reviews/me`);
+  }
+
+  /**
+   * Moves every student of the lesson who waits to "Reviewed". Their unmarked answers get no mark. Answers how
+   * many moved. Teacher only.
+   */
+  markAllReviewed(lessonId: string): Observable<{ students: number }> {
+    return this.http.post<{ students: number }>(
+      `${this.apiUrl}/v1/lessons/${lessonId}/review/mark-all-reviewed`,
+      {}
+    ).pipe(tap(() => {
+      this.cache.bustFreshness();
+      this.allReviewed.next();
+    }));
   }
 
   lessons(courseId: string): Observable<ReviewLessonsResponse> {

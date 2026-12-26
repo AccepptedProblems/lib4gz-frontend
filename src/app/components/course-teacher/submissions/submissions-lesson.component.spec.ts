@@ -48,10 +48,10 @@ describe('SubmissionsLessonComponent', () => {
   function read(list: 'toReview' | 'reviewed'): TestRequest {
     return http.expectOne(r => r.url === STUDENTS && r.params.get('list') === list);
   }
-  function lessons(notHandedIn = 0): void {
+  function lessons(notHandedIn = 0, toReview = 1): void {
     const lesson: ReviewLessonsResponse['lessons'][number] =
-      { lessonId: 'les_1', lessonTitle: 'Fractions', moduleTitle: 'Unit 1', handedIn: 3, toReview: 1, notHandedIn };
-    http.expectOne(LESSONS).flush({ toReview: 1, lessons: [lesson] });
+      { lessonId: 'les_1', lessonTitle: 'Fractions', moduleTitle: 'Unit 1', handedIn: 3, toReview, notHandedIn };
+    http.expectOne(LESSONS).flush({ toReview, lessons: [lesson] });
   }
   function load(
     toReview: ReviewStudentRow[], reviewed: ReviewStudentRow[], notHandedIn = 0,
@@ -267,6 +267,90 @@ describe('SubmissionsLessonComponent', () => {
     harness.detectChanges();
     expect(text(rows('toReview')[0])).toContain('Name a');
     expect(el.querySelector('.pager')).toBeNull();
+  });
+
+  describe('Mark all as reviewed', () => {
+    const MARK_ALL = `${environment.apiUrl}/v1/lessons/les_1/review/mark-all-reviewed`;
+    const LABEL = 'Mark all as reviewed';
+    const dialog = () => el.parentElement!.querySelector<HTMLElement>('[role="dialog"]');
+    const inDialog = (label: string) => {
+      Array.from(dialog()!.querySelectorAll('button')).find(b => text(b) === label)!.click();
+      harness.detectChanges();
+    };
+    async function ask(count: number): Promise<void> {
+      await open();
+      load([row('a', { toMark: 2 })], [row('b')]);
+      click(LABEL);
+      lessons(0, count);
+      harness.detectChanges();
+    }
+
+    it('stands on To review only, and goes with it', async () => {
+      await open();
+      load([row('a')], [row('b')]);
+      expect(sections().map(s => text(s).includes(LABEL))).toEqual([true, false]);
+      await open('/course/crs_1/manage/submissions/lesson/les_2');
+      http.expectOne(LESSONS).flush({ toReview: 0, lessons: [] });
+      http.match(r => r.url.includes('/les_2/')).forEach(r =>
+        r.flush({ items: r.request.params.get('list') === 'reviewed' ? [row('b')] : [], nextCursor: null }));
+      harness.detectChanges();
+      expect(titles()).toEqual(['Reviewed']);
+      expect(button(LABEL)).toBeUndefined();
+    });
+
+    it('asks first with the number of now, moves nobody on Cancel, and reads the lists again after', async () => {
+      const success = spyOn(TestBed.inject(ToastService), 'success');
+      await ask(12);
+      expect(text(dialog()!.querySelector('h3'))).toBe('Mark 12 students as reviewed?');
+      inDialog('Cancel');
+      expect(dialog()).toBeNull();
+      http.expectNone(MARK_ALL);
+
+      click(LABEL);
+      lessons(0, 1);
+      harness.detectChanges();
+      expect(text(dialog()!.querySelector('h3'))).toBe('Mark 1 student as reviewed?');
+      inDialog(LABEL);
+      http.expectOne(MARK_ALL).flush({ students: 1 });
+      harness.detectChanges();
+      expect(success).toHaveBeenCalledWith('1 student marked as reviewed');
+      expect(dialog()).toBeNull();
+      load([], [row('a'), row('b')]);
+      expect(titles()).toEqual(['Reviewed']);
+    });
+
+    it('stays open while saving and after a failure, which it says', async () => {
+      const error = spyOn(TestBed.inject(ToastService), 'error');
+      await ask(2);
+      inDialog(LABEL);
+      inDialog('Cancel');
+      expect(dialog()).not.toBeNull();
+      http.expectOne(MARK_ALL).flush({ errors: [{ reason: 'Busy.' }] }, { status: 503, statusText: 'x' });
+      harness.detectChanges();
+      expect(error).toHaveBeenCalledWith('Busy.');
+      inDialog(LABEL);
+      http.expectOne(MARK_ALL).flush({ students: 2 });
+      load([], [row('a')]);
+    });
+
+    it('asks nothing when nobody waits any more', async () => {
+      await ask(0);
+      expect(dialog()).toBeNull();
+      load([], [row('a')]);
+      expect(titles()).toEqual(['Reviewed']);
+    });
+
+    it('says when the number could not be read', async () => {
+      const error = spyOn(TestBed.inject(ToastService), 'error');
+      await open();
+      load([row('a')], []);
+      click(LABEL);
+      http.expectOne(LESSONS).flush(null, { status: 500, statusText: 'x' });
+      harness.detectChanges();
+      expect(error).toHaveBeenCalledWith('Could not count the students to review. Please try again.');
+      expect(dialog()).toBeNull();
+      expect(button(LABEL).disabled).toBeFalse();
+    });
   });
 
   it('shows the server sentence with Retry after a failed first load', async () => {

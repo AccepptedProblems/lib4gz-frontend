@@ -13,7 +13,7 @@ import {
 } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { ReviewAnswerComponent } from '../../course/review-answer/review-answer.component';
-import { AnswerMarksService } from '../../course/review-answer/answer-marks.service';
+import { AnswerMarksService, compareAge } from '../../course/review-answer/answer-marks.service';
 import { hasAnswer } from '../../course/review-answer/has-answer';
 
 type ScreenState = 'loading' | 'loaded' | 'error';
@@ -51,7 +51,7 @@ function merge(shown: StudentReviewResponse, read: StudentReviewResponse): Stude
   const held = new Map(shown.exercises.flatMap(e => e.submission?.answers ?? []).map(a => [a.id, a]));
   const exercises = read.exercises.map(e => replaceAnswers(e, a => {
     const old = held.get(a.id);
-    return old && (old.answeredAt - a.answeredAt || old.updatedAt - a.updatedAt) > 0 ? old : a;
+    return old && compareAge(old, a) > 0 ? old : a;
   }));
   return { ...read, exercises, review: shown.review, toReview: leftToReview(read.toReview, read.exercises, exercises) };
 }
