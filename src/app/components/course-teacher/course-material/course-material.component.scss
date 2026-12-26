@@ -6,6 +6,19 @@
   gap: 16px;
 }
 
+// The title and what adds to the list. The buttons wrap under the title where there is no room.
+.material-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm) var(--spacing-md);
+}
+
+.material-header__title { margin: 0; color: var(--text-primary-color) }
+.material-header__actions { display: flex; flex-wrap: wrap; gap: var(--spacing-sm) }
+.material-header__icon { font-size: 18px; margin-right: 4px; vertical-align: middle }
+
 // Inline Forms
 .inline-form {
   display: flex;
@@ -40,7 +53,6 @@
   border-color: var(--primary-color, #00897b);
 }
 
-.module-add-form { margin-bottom: 16px }
 .lesson-add-form { margin-bottom: 8px; margin-left: 16px }
 
 // Module Accordion

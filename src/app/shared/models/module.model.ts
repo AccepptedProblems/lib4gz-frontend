@@ -13,6 +13,18 @@ export interface ReorderModulesRequest {
   moduleIds: string[];
 }
 
+/** Modules and their lessons, titles only, saved whole or not at all. */
+export interface CreateOutlineRequest {
+  modules: { title: string; lessons: string[] }[];
+}
+
+export interface CreateOutlineResponse {
+  addedModules: number;
+  addedLessons: number;
+  /** The new modules, and those that got a lesson. */
+  changedModuleIds: string[];
+}
+
 export interface ModuleResponse {
   id: string;
   courseId: string;

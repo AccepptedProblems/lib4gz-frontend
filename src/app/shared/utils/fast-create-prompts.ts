@@ -101,3 +101,42 @@ export function fisherQuizPrompt(): string {
 export function fisherQuizPlaceholder(): string {
   return FISHER_QUIZ_PLACEHOLDER;
 }
+
+/** For Fast Create on the Course Material tab, read by `course-outline.ts`: modules and the titles of their lessons. */
+const OUTLINE_PROMPT = `You turn a teacher's material into the outline of a course: modules, and the lessons inside each module. Reply with the outline only: no introduction, no explanation, no code fences, no bold.
+
+Use exactly this format:
+
+1. First module title
+- First lesson title
+- Second lesson title
+
+2. Second module title
+- First lesson title
+
+Rules:
+- A module is a number, a dot and its title: 1., 2., 3. in order.
+- A lesson is a dash and its title, on one line, under its module.
+- Only these two levels. Do not put anything below a lesson.
+- Titles only: no descriptions, dates, durations or page numbers.
+- Do not number the lessons, and do not write "Module 1" in a title. The website adds the numbers.
+- If the material already has chapters, units, weeks or lessons, keep their titles word for word and in order. Do not add, drop or merge any.
+- Only invent modules or lessons when the teacher's instructions below ask for that.
+- Every module has a different title. Every title is under 200 characters.
+- A blank line between modules.
+- Write nothing after the last lesson.
+- Write in the same language as the material below.
+
+Material and instructions from the teacher:
+`;
+
+const OUTLINE_PLACEHOLDER =
+  '1. Present tenses\n- Present simple\n- Present continuous\n\n2. Past tenses\n- Past simple';
+
+export function outlinePrompt(): string {
+  return OUTLINE_PROMPT;
+}
+
+export function outlinePlaceholder(): string {
+  return OUTLINE_PLACEHOLDER;
+}

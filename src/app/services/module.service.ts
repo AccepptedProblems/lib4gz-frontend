@@ -4,6 +4,8 @@ import { Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   CreateModuleRequest,
+  CreateOutlineRequest,
+  CreateOutlineResponse,
   UpdateModuleRequest,
   ModuleResponse,
   ModuleExpand,
@@ -25,6 +27,14 @@ export class ModuleService {
   create(courseId: string, request: CreateModuleRequest): Observable<ModuleResponse> {
     return this.http.post<ModuleResponse>(
       `${this.apiUrl}/v1/courses/${courseId}/modules`,
+      request
+    ).pipe(tap(() => this.cache.bustFreshness()));
+  }
+
+  /** Fast Create: adds many modules and lessons at once. A module with a title the course has gets the lessons. */
+  createOutline(courseId: string, request: CreateOutlineRequest): Observable<CreateOutlineResponse> {
+    return this.http.post<CreateOutlineResponse>(
+      `${this.apiUrl}/v1/courses/${courseId}/outline`,
       request
     ).pipe(tap(() => this.cache.bustFreshness()));
   }

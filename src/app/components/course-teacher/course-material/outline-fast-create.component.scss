@@ -1,0 +1,50 @@
+:host { display: contents }
+
+.outline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+
+  p { margin: 0 }
+}
+
+.outline__ai { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-sm) }
+.outline__muted { color: var(--text-secondary-color) }
+.outline__icon { font-size: 16px; margin-right: 4px; vertical-align: middle }
+.outline__summary { color: var(--text-primary-color); overflow-wrap: anywhere }
+.outline__summary.outline__problem,
+.outline__problem { color: var(--error-color) }
+
+.outline__unread ul {
+  margin: var(--spacing-xs) 0 0;
+  padding-left: var(--spacing-lg);
+  color: var(--text-secondary-color);
+  overflow-wrap: anywhere;
+}
+
+// A line of its own above the buttons, which leave no room beside them on a phone.
+.outline__footer { flex-wrap: wrap }
+.outline__error { flex: 1 0 100%; margin: 0; color: var(--error-color); overflow-wrap: anywhere }
+
+.preview,
+.preview__lessons { list-style: none; margin: 0; padding: 0 }
+
+.preview__module {
+  padding: var(--spacing-sm) 0;
+  border-top: 1px solid var(--neutral-color-2);
+}
+
+.preview__lessons { padding-left: var(--spacing-md) }
+
+.preview__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xxs) 0;
+}
+
+.preview__row--skipped { color: var(--text-secondary-color) }
+.preview__title { min-width: 0; overflow-wrap: anywhere }
+.preview__note { flex-shrink: 0; color: var(--text-secondary-color) }
+.preview__note--new { color: var(--primary-color-700) }

@@ -1,0 +1,78 @@
+<lib-side-sheet [open]="open()" title="Fast Create Modules and Lessons" size="md" (close)="close()">
+  <div class="outline">
+    <div class="outline__ai">
+      <p class="text-title-medium">Let an AI turn your syllabus into modules and lessons.</p>
+      <p class="text-body-medium outline__muted">
+        Copy the prompt, paste it into ChatGPT, Claude or Gemini, and add your syllabus or topic.
+        The reply comes back in the format this box accepts. Paste it below.
+      </p>
+      <lib-button variant="secondary" size="sm" (buttonClick)="copyAiPrompt()">
+        <span class="material-icons outline__icon" aria-hidden="true">content_copy</span>Copy AI prompt
+      </lib-button>
+    </div>
+
+    <p class="text-body-medium">Paste your outline below. A number starts a module, a dash starts a lesson.</p>
+    <lib-textarea
+      ariaLabel="Paste your outline"
+      [placeholder]="placeholder"
+      [minRows]="8"
+      [disabled]="busy()"
+      [value]="text()"
+      (valueChange)="type($event)"
+    />
+    <p class="text-title-medium outline__summary" [class.outline__problem]="preview().blocked" aria-live="polite">{{ summary() }}</p>
+
+    @if (unread().length > 0) {
+      <div class="outline__unread">
+        <p class="text-body-medium outline__problem">Not read, so not added:</p>
+        <ul class="text-body-medium">
+          @for (line of unread(); track $index) { <li>{{ line }}</li> }
+          @if (unreadMore() > 0) { <li>and {{ unreadMore() }} more</li> }
+        </ul>
+      </div>
+    }
+
+    @if (preview().modules.length > 0) {
+      <ul class="preview" aria-label="Preview">
+        @for (module of preview().modules; track $index) {
+          <li class="preview__module">
+            <div class="preview__row">
+              <span class="text-title-medium preview__title">{{ module.title }}</span>
+              @if (module.problem) {
+                <span class="text-body-small outline__problem">{{ module.problem === 'long' ? 'Too long' : 'No title' }}</span>
+              } @else {
+                <span class="text-body-small preview__note" [class.preview__note--new]="module.into === null">
+                  {{ module.into === null ? 'New module' : 'Adds to Module ' + module.into }}
+                </span>
+              }
+            </div>
+            @if (module.lessons.length > 0) {
+              <ul class="preview__lessons">
+                @for (lesson of module.lessons; track $index) {
+                  <li class="preview__row text-body-medium" [class.preview__row--skipped]="lesson.state !== 'new'">
+                    <span class="preview__title">{{ lesson.title }}</span>
+                    @if (lesson.problem) {
+                      <span class="text-body-small outline__problem">Too long</span>
+                    } @else if (lesson.state !== 'new') {
+                      <span class="text-body-small preview__note">
+                        {{ lesson.state === 'there' ? 'Already there, skipped' : 'Written twice, skipped' }}
+                      </span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <div sideSheetFooter class="outline__footer">
+    @if (error()) {
+      <p class="text-body-medium outline__error" role="alert">{{ error() }}</p>
+    }
+    <lib-button variant="secondary" size="md" [disabled]="busy()" (buttonClick)="close()">Cancel</lib-button>
+    <lib-button class="outline__add" variant="primary" size="md" [disabled]="!canAdd()" [isLoading]="busy()" (buttonClick)="add()">{{ addLabel() }}</lib-button>
+  </div>
+</lib-side-sheet>

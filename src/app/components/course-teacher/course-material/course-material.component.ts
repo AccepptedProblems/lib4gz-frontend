@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
+import { Component, inject, signal, computed, OnInit, DestroyRef, ElementRef, Injector, afterNextRender } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,6 +10,7 @@ import {
   LessonService,
 } from '../../../services';
 import {
+  CreateOutlineResponse,
   LessonResponse,
   ModuleResponse,
   SyllabusModule,
@@ -29,6 +30,8 @@ import {
   photosWarning,
   submissionsWarning,
 } from '../../../shared/utils/delete-warning';
+import { outlineCount } from '../../../shared/utils/course-outline';
+import { OutlineFastCreateComponent } from './outline-fast-create.component';
 
 /**
  * Teacher screen for managing modules and lessons.
@@ -68,6 +71,7 @@ interface DeleteTarget {
     SkeletonComponent,
     DialogComponent,
     EmptyStateComponent,
+    OutlineFastCreateComponent,
   ],
   templateUrl: './course-material.component.html',
   styleUrl: './course-material.component.scss',
@@ -79,6 +83,8 @@ export class CourseMaterialComponent implements OnInit {
   private readonly moduleService = inject(ModuleService);
   private readonly lessonService = inject(LessonService);
   private readonly toast = inject(ToastService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   courseId = signal('');
   modulesWithLessons = signal<ModuleWithLessons[]>([]);
@@ -89,6 +95,12 @@ export class CourseMaterialComponent implements OnInit {
   showAddModuleForm = signal(false);
   newModuleTitle = signal('');
   addingModule = signal(false);
+
+  fastCreateOpen = signal(false);
+  /** The page's modules as Fast Create compares a paste with them. */
+  currentOutline = computed(() =>
+    this.modulesWithLessons().map(row => ({ title: row.module.title, lessons: row.lessons }))
+  );
 
   editingModuleId = signal<string | null>(null);
   editModuleTitle = signal('');
@@ -145,6 +157,7 @@ export class CourseMaterialComponent implements OnInit {
       const id = params.get('id');
       if (id && id !== this.courseId()) {
         this.courseId.set(id);
+        this.fastCreateOpen.set(false);
         this.loadSyllabus(id);
       }
     });
@@ -161,14 +174,31 @@ export class CourseMaterialComponent implements OnInit {
     });
   }
 
+  /** Pressed again while the box is open, it keeps what was typed. */
   showAddModule(): void {
-    this.showAddModuleForm.set(true);
-    this.newModuleTitle.set('');
+    if (!this.showAddModuleForm()) {
+      this.showAddModuleForm.set(true);
+      this.newModuleTitle.set('');
+    }
+    this.afterRender(() => this.find('.module-add-form input')?.focus());
   }
 
   cancelAddModule(): void {
+    this.closeAddModule();
+  }
+
+  /**
+   * The box goes away with the focus in it, so the focus goes to the button that opened it. False when
+   * the teacher went on elsewhere while the save ran: the focus then stays where they type.
+   */
+  private closeAddModule(): boolean {
+    const active = document.activeElement;
+    const here = !this.fastCreateOpen()
+      && (!active || active === document.body || !!this.find('.module-add-form')?.contains(active));
     this.showAddModuleForm.set(false);
     this.newModuleTitle.set('');
+    if (here) this.afterRender(() => this.find('.material-header__add button')?.focus({ preventScroll: true }));
+    return here;
   }
 
   submitAddModule(): void {
@@ -182,9 +212,8 @@ export class CourseMaterialComponent implements OnInit {
           lessons: [],
           expanded: false,
         }]);
-        this.showAddModuleForm.set(false);
-        this.newModuleTitle.set('');
         this.addingModule.set(false);
+        if (this.closeAddModule()) this.showModule(newModule.id);
         this.toast.success('Module created');
       },
       error: err => {
@@ -192,6 +221,45 @@ export class CourseMaterialComponent implements OnInit {
         this.toast.error(apiErrorMessage(err, 'Failed to create module'));
       },
     });
+  }
+
+  /**
+   * Fast Create saved: loads the list again, opens the modules that changed and shows the first of them.
+   * The panel stays open and busy until then.
+   */
+  outlineAdded(result: CreateOutlineResponse): void {
+    const courseId = this.courseId();
+    const count = outlineCount(result.addedModules, result.addedLessons);
+    this.courseService.getSyllabus(courseId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ modules }) => {
+        if (courseId !== this.courseId()) return;
+        const open = new Set([
+          ...this.modulesWithLessons().filter(row => row.expanded).map(row => row.module.id),
+          ...result.changedModuleIds,
+        ]);
+        this.modulesWithLessons.set(modules.map(m => toRow(m, open.has(m.id))));
+        this.fastCreateOpen.set(false);
+        this.toast.success(count ? `Added ${count}` : 'Nothing new: the course already has all of this');
+        if (result.changedModuleIds.length > 0) this.showModule(result.changedModuleIds[0]);
+      },
+      error: () => {
+        if (courseId !== this.courseId()) return;
+        this.fastCreateOpen.set(false);
+        this.loadError.set('The outline was saved, but the list could not be loaded again. Please press Retry.');
+      },
+    });
+  }
+
+  private showModule(id: string): void {
+    this.afterRender(() => this.find(`[data-module="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }
+
+  private find(selector: string): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(selector);
+  }
+
+  private afterRender(run: () => void): void {
+    afterNextRender(run, { injector: this.injector });
   }
 
   startEditModule(moduleId: string, currentTitle: string): void {

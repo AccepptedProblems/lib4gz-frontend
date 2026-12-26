@@ -10,11 +10,44 @@
       <lib-button variant="secondary" (buttonClick)="retryLoad()">Retry</lib-button>
     </lib-empty-state>
   } @else {
+    <header class="material-header">
+      <h2 class="text-headline-medium material-header__title">Course Material</h2>
+      <div class="material-header__actions">
+        <lib-button variant="secondary" size="md" (buttonClick)="fastCreateOpen.set(true)">
+          <span class="material-icons material-header__icon" aria-hidden="true">bolt</span>Fast Create
+        </lib-button>
+        <lib-button class="material-header__add" variant="primary" size="md" (buttonClick)="showAddModule()">
+          + Add Module
+        </lib-button>
+      </div>
+    </header>
+
+    @if (showAddModuleForm()) {
+      <div class="inline-form module-add-form">
+        <input
+          class="inline-input"
+          [value]="newModuleTitle()"
+          (input)="newModuleTitle.set($any($event.target).value)"
+          placeholder="Module title"
+          (keydown.enter)="submitAddModule()"
+          (keydown.escape)="cancelAddModule()"
+        />
+        <div class="inline-form__actions">
+          <lib-button variant="primary" size="sm" [isLoading]="addingModule()" (buttonClick)="submitAddModule()">
+            Save
+          </lib-button>
+          <lib-button variant="secondary" size="sm" (buttonClick)="cancelAddModule()">
+            Cancel
+          </lib-button>
+        </div>
+      </div>
+    }
+
     <!-- Module List -->
     @if (modulesWithLessons().length === 0 && !showAddModuleForm()) {
       <lib-empty-state
         icon="folder_open"
-        message="No modules yet. Create your first module to start building your course."
+        message="No modules yet. Add your first module, or use Fast Create to add a whole syllabus at once."
       />
     }
 
@@ -25,7 +58,7 @@
       (cdkDropListDropped)="dropModule($event)"
     >
       @for (mwl of modulesWithLessons(); track mwl.module.id; let mi = $index) {
-        <div class="module-section" cdkDrag cdkDragLockAxis="y">
+        <div class="module-section" cdkDrag cdkDragLockAxis="y" [attr.data-module]="mwl.module.id">
           <!-- Module Header -->
           <div class="module-header">
             <button
@@ -203,34 +236,17 @@
         </div>
       }
     </div>
-
-    <!-- Add Module (bottom) -->
-    @if (showAddModuleForm()) {
-      <div class="inline-form module-add-form">
-        <input
-          class="inline-input"
-          [value]="newModuleTitle()"
-          (input)="newModuleTitle.set($any($event.target).value)"
-          placeholder="Module title"
-          (keydown.enter)="submitAddModule()"
-          (keydown.escape)="cancelAddModule()"
-        />
-        <div class="inline-form__actions">
-          <lib-button variant="primary" size="sm" [isLoading]="addingModule()" (buttonClick)="submitAddModule()">
-            Save
-          </lib-button>
-          <lib-button variant="secondary" size="sm" (buttonClick)="cancelAddModule()">
-            Cancel
-          </lib-button>
-        </div>
-      </div>
-    } @else {
-      <lib-button variant="primary" size="sm" (buttonClick)="showAddModule()">
-        + Add Module
-      </lib-button>
-    }
   }
 </div>
+
+<!-- Outside the list, so a paste stays while the panel is closed -->
+<app-outline-fast-create
+  [open]="fastCreateOpen()"
+  [courseId]="courseId()"
+  [current]="currentOutline()"
+  (closed)="fastCreateOpen.set(false)"
+  (added)="outlineAdded($event)"
+/>
 
 <!-- Delete Confirmation Dialog -->
 <lib-dialog
