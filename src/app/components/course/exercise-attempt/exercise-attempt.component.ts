@@ -8,7 +8,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AttachmentService,
   AuthService,
-  CourseService,
   ExerciseService,
   LessonService,
   ProgressService,
@@ -32,8 +31,6 @@ import {
 } from '../../../shared/models';
 import {
   BadgeComponent,
-  BreadcrumbComponent,
-  BreadcrumbItem,
   ButtonComponent,
   DialogComponent,
   SideSheetComponent,
@@ -67,7 +64,6 @@ export interface PhotoTile {
   selector: 'app-exercise-attempt',
   imports: [
     BadgeComponent,
-    BreadcrumbComponent,
     ButtonComponent,
     DialogComponent,
     SideSheetComponent,
@@ -84,7 +80,6 @@ export class ExerciseAttemptComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly exerciseService = inject(ExerciseService);
   private readonly lessonService = inject(LessonService);
-  private readonly courseService = inject(CourseService);
   private readonly submissionService = inject(SubmissionService);
   private readonly progressService = inject(ProgressService);
   private readonly authService = inject(AuthService);
@@ -233,7 +228,7 @@ export class ExerciseAttemptComponent implements OnInit {
 
   unansweredCount = computed(() => this.totalQuestions() - this.answeredCount());
 
-  /** What the footer says about saving: in flight, failing, saved and clean, or nothing. */
+  /** What the header says about saving: in flight, failing, saved and clean, or nothing. */
   saveState = computed<'saving' | 'failed' | 'saved' | null>(() => {
     if (this.savesInFlight() > 0) return 'saving';
     if (this.failedSaves().size > 0) return 'failed';
@@ -260,26 +255,11 @@ export class ExerciseAttemptComponent implements OnInit {
 
   // Wayfinding context (UX plan 2.1/2.2) — loaded alongside the exercises.
   lessonTitle = signal('');
-  courseTitle = signal('');
 
   headerTitle = computed(() => {
     const lesson = this.lessonTitle();
     if (!lesson) return 'Exercise';
     return this.lessonPrefix() ? `${this.lessonPrefix()} ${lesson}` : lesson;
-  });
-
-  breadcrumbItems = computed<BreadcrumbItem[]>(() => {
-    const prefixParams = this.lessonPrefix() ? { prefix: this.lessonPrefix() } : undefined;
-    return [
-      { label: 'Dashboard', routerLink: '/' },
-      { label: this.courseTitle() || 'Course', routerLink: ['/course', this.courseId()] },
-      {
-        label: this.lessonTitle() || 'Lesson',
-        routerLink: ['/course', this.courseId(), 'lesson', this.lessonId(), 'exercises'],
-        queryParams: prefixParams,
-      },
-      { label: 'Exercise Attempt' },
-    ];
   });
 
   /** Fast Fill is a grading shortcut, not a student feature — teachers/admins only (UX plan 2.6). */
@@ -573,13 +553,10 @@ export class ExerciseAttemptComponent implements OnInit {
    * Single round-trip: each exercise arrives with its questions and the caller's
    * draft submission (if any). Replaces the previous 1 + 2N fan-out.
    */
-  /** Best-effort context fetch for the breadcrumb/heading — never blocks the exercises. */
+  /** Best-effort context fetch for the heading — never blocks the exercises. */
   private loadContext(lessonId: string): void {
     this.lessonService.get(lessonId).pipe(catchError(() => of(null))).subscribe(lesson => {
       if (lesson) this.lessonTitle.set(lesson.title);
-    });
-    this.courseService.get(this.courseId()).pipe(catchError(() => of(null))).subscribe(course => {
-      if (course) this.courseTitle.set(course.title);
     });
   }
 
@@ -678,7 +655,7 @@ export class ExerciseAttemptComponent implements OnInit {
    *
    * `made`, given only by `submissionFor`, asks for the save even with no answer (it then sends
    * none, and the server creates the empty draft photos join) and hears the submission id or
-   * the error. A failed save with no answer is not recorded in `failedSaves`: the footer's
+   * the error. A failed save with no answer is not recorded in `failedSaves`: the header's
    * Retry could never clear it; the photo tiles show that failure instead.
    */
   private saveDraft(exerciseId: string, made?: AsyncSubject<string>): Observable<unknown> {

@@ -93,7 +93,6 @@ describe('ExerciseAttemptComponent saving', () => {
       exercise('ex_2', 1, [question('q3', 'ex_2', 0)], ex2Answered ? submission('sub_2', 'ex_2', { q3: 'three' }) : null),
     ]);
     httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
-    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
     fixture.detectChanges();
   }
 
@@ -381,11 +380,10 @@ describe('ExerciseAttemptComponent failed saves', () => {
       exercise('ex_2', 1, [question('q3', 'ex_2', 0)], null),
     ]);
     httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
-    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
     fixture.detectChanges();
   }
 
-  /** The footer's save line, as shown. */
+  /** The header's save line, as shown. */
   const saveLine = () => {
     fixture.detectChanges();
     return el.querySelector('.save-state')?.textContent?.trim() ?? null;
@@ -662,7 +660,6 @@ describe('ExerciseAttemptComponent handed-in and approved work', () => {
     fixture.detectChanges();
     httpMock.expectOne(req => req.url === `${API}/lessons/les_1/exercises`).flush(exercises);
     httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
-    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
     fixture.detectChanges();
   }
 
@@ -762,7 +759,7 @@ describe('ExerciseAttemptComponent handed-in and approved work', () => {
     expect(statusLine()).toBe(HANDED_IN_LINE);
     expect(el.querySelector<HTMLTextAreaElement>('textarea')!.disabled).toBeFalse();
     expect(el.querySelector('.fast-fill-btn')).not.toBeNull();
-    expect(buttonTexts().filter(t => t === 'Submit').length).toBe(2);
+    expect(buttonTexts().filter(t => t === 'Submit').length).toBe(1);
 
     component.onTextChange('q1', 'new');
     tick(2000);
@@ -862,7 +859,6 @@ describe('ExerciseAttemptComponent options and teacher remarks', () => {
     fixture.detectChanges();
     httpMock.expectOne(req => req.url === `${API}/lessons/les_1/exercises`).flush(exercises);
     httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
-    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
     fixture.detectChanges();
   }
 
@@ -1025,7 +1021,6 @@ describe('ExerciseAttemptComponent open answer and photos', () => {
     fixture.detectChanges();
     httpMock.expectOne(req => req.url === `${API}/lessons/les_1/exercises`).flush(exercises);
     httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
-    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
     fixture.detectChanges();
   }
 
@@ -1490,7 +1485,7 @@ describe('ExerciseAttemptComponent open answer and photos', () => {
       { exerciseIndex: 3, unansweredCount: 1 },
       { exerciseIndex: 4, unansweredCount: 1 },
     ]);
-    expect(text()).toContain('3 of 5 questions answered');
+    expect(el.querySelector('.header-bar')!.textContent).toContain('3 of 5 questions answered');
 
     // A photo still uploading does not count.
     component.switchExerciseTab(2);
@@ -1553,7 +1548,6 @@ describe('ExerciseAttemptComponent when a mark shows', () => {
     fixture.detectChanges();
     httpMock.expectOne(req => req.url === `${API}/lessons/les_1/exercises`).flush(exercises);
     httpMock.expectOne(`${API}/lessons/les_1`).flush({ title: 'Lesson' });
-    httpMock.expectOne(`${API}/courses/crs_1`).flush({ title: 'Course' });
     fixture.detectChanges();
   }
 

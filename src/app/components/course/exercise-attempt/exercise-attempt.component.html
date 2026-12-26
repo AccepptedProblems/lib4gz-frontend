@@ -2,8 +2,8 @@
 @if (screenState() === 'loading') {
   <div class="page-container" aria-label="Loading exercises...">
     <div class="attempt-skeleton">
-      <lib-skeleton width="45%" height="16px" />
-      <lib-skeleton width="60%" height="28px" />
+      <lib-skeleton width="45%" height="24px" />
+      <lib-skeleton width="30%" height="20px" />
       <lib-skeleton width="35%" height="36px" />
       <lib-skeleton width="100%" height="90px" variant="rect" />
       <lib-skeleton width="100%" height="90px" variant="rect" />
@@ -37,44 +37,59 @@
 <!-- Loaded State -->
 @if (screenState() === 'loaded') {
   <div class="page-container">
-    <!-- Header Bar -->
-    <div class="header-bar">
-      <div class="header-context">
-        <lib-breadcrumb [items]="breadcrumbItems()" />
-        <h1 class="text-headline-medium header-title">{{ headerTitle() }}</h1>
-      </div>
-      <div class="header-actions">
-        <lib-button variant="secondary" size="md" (buttonClick)="handleCancel()">
-          {{ allLocked() ? 'Back' : 'Cancel' }}
-        </lib-button>
-        @if (!allLocked()) {
-          <lib-button variant="primary" size="md" (buttonClick)="handleSubmit()">
-            Submit
+    <!-- Header and tabs stick to the top as one block, so the tabs never slide under a taller header -->
+    <div class="top-bar">
+      <!-- Header Bar -->
+      <div class="header-bar">
+        <div class="header-context">
+          <h1 class="text-title-medium header-title">{{ headerTitle() }}</h1>
+          <div class="header-info">
+            <span class="text-body-medium header-status">
+              {{ answeredCount() }} of {{ totalQuestions() }} questions answered
+            </span>
+            <span class="text-body-medium save-state" [class.save-state--failed]="saveState() === 'failed'" role="status">@switch (saveState()) {
+                @case ('saving') { Saving… }
+                @case ('failed') { Not saved }
+                @case ('saved') { Saved }
+              }</span>
+            @if (saveState() === 'failed') {
+              <lib-button variant="secondary" size="sm" (buttonClick)="retrySave()">Retry</lib-button>
+            }
+          </div>
+        </div>
+        <div class="header-actions">
+          <lib-button variant="secondary" size="md" (buttonClick)="handleCancel()">
+            {{ allLocked() ? 'Back' : 'Cancel' }}
           </lib-button>
-        }
+          @if (!allLocked()) {
+            <lib-button variant="primary" size="md" (buttonClick)="handleSubmit()">
+              Submit
+            </lib-button>
+          }
+        </div>
       </div>
-    </div>
 
-    <!-- Exercise Tab Bar (sticky under header) -->
-    <div class="exercise-tabs-bar">
-      <div class="exercise-tabs" role="tablist">
-        @for (exercise of exercises(); track exercise.id; let i = $index) {
-          <button
-            class="exercise-tab"
-            [class.exercise-tab--active]="activeExerciseIndex() === i"
-            role="tab"
-            [attr.aria-selected]="activeExerciseIndex() === i"
-            (click)="switchExerciseTab(i)"
-          >
-            Exercise {{ i + 1 }}
+      <!-- Exercise Tab Bar -->
+      <div class="exercise-tabs-bar">
+        <div class="exercise-tabs" role="tablist">
+          @for (exercise of exercises(); track exercise.id; let i = $index) {
+            <button
+              class="exercise-tab"
+              [class.exercise-tab--active]="activeExerciseIndex() === i"
+              role="tab"
+              [attr.aria-selected]="activeExerciseIndex() === i"
+              (click)="switchExerciseTab(i)"
+            >
+              Exercise {{ i + 1 }}
+            </button>
+          }
+        </div>
+        @if (canFastFill() && !activeLocked() && !activeIsOpenAnswer()) {
+          <button class="fast-fill-btn" (click)="openFastFill()">
+            ⚡ Fast Fill Answer
           </button>
         }
       </div>
-      @if (canFastFill() && !activeLocked() && !activeIsOpenAnswer()) {
-        <button class="fast-fill-btn" (click)="openFastFill()">
-          ⚡ Fast Fill Answer
-        </button>
-      }
     </div>
 
     <!-- Exercise Content -->
@@ -209,28 +224,6 @@
         }
       </div>
     }
-
-    <!-- Sticky submit footer — the primary action stays reachable on long exercises -->
-    <div class="submit-footer">
-      <div class="submit-footer__info">
-        <span class="text-body-medium submit-footer__status">
-          {{ answeredCount() }} of {{ totalQuestions() }} questions answered
-        </span>
-        <span class="text-body-medium save-state" [class.save-state--failed]="saveState() === 'failed'" role="status">@switch (saveState()) {
-            @case ('saving') { Saving… }
-            @case ('failed') { Not saved }
-            @case ('saved') { Saved }
-          }</span>
-        @if (saveState() === 'failed') {
-          <lib-button variant="secondary" size="sm" (buttonClick)="retrySave()">Retry</lib-button>
-        }
-      </div>
-      @if (!allLocked()) {
-        <lib-button variant="primary" size="md" (buttonClick)="handleSubmit()">
-          Submit
-        </lib-button>
-      }
-    </div>
   </div>
 
   <!-- Submit Confirmation Dialog -->
