@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { PageColumnComponent } from '../../../shared/components';
+import { PageColumnComponent } from '../../../shared/components/page-column/page-column.component';
 
 /** The frame of a screen with no sidebar: the page column and nothing else. */
 @Component({

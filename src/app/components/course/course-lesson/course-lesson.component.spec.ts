@@ -24,9 +24,8 @@ describe('CourseLessonComponent landing', () => {
   let progress: jasmine.SpyObj<ProgressService>;
 
   const lessons: Record<string, LessonResponse> = {
-    a: lesson('a', false, 2), // no summary, exercises
-    b: lesson('b', true, 2), // summary
-    c: lesson('c', false, 0), // neither
+    a: lesson('a', false, 2), // no summary text, exercises
+    c: lesson('c', false, 0), // no exercises
   };
 
   beforeEach(async () => {
@@ -77,42 +76,21 @@ describe('CourseLessonComponent landing', () => {
     await answer(url.split('/')[2].split('?')[0]);
   }
 
-  it('no summary with exercises: lands on Exercises and keeps the query', async () => {
+  it('a lesson with exercises and no summary text stays on Summary and keeps the query', async () => {
     await open('/lesson/a?prefix=1.1');
-    expect(router.url).toBe('/lesson/a/exercises?prefix=1.1');
+    expect(router.url).toBe('/lesson/a/summary?prefix=1.1');
   });
 
-  it('the redirect records one visit and marks nothing complete', async () => {
+  it('a visit is recorded once and marks a lesson with exercises not complete', async () => {
     await open('/lesson/a?prefix=1.1');
     expect(progress.recordVisit).toHaveBeenCalledTimes(1);
     expect(progress.markLessonCompleted).not.toHaveBeenCalled();
   });
 
-  it('a summary: stays on Summary', async () => {
-    await open('/lesson/b?prefix=1.1');
-    expect(router.url).toBe('/lesson/b/summary?prefix=1.1');
-  });
-
-  it('no summary and no exercises: stays on Summary', async () => {
+  it('a lesson with no exercises stays on Summary and is marked complete on the visit', async () => {
     await open('/lesson/c?prefix=1.1');
     expect(router.url).toBe('/lesson/c/summary?prefix=1.1');
-  });
-
-  it('a later visit to Summary of the same lesson stays put; another lesson decides again', async () => {
-    await open('/lesson/a/summary');
-    expect(router.url).toBe('/lesson/a/exercises');
-    await router.navigateByUrl('/lesson/a/summary');
-    await harness.fixture.whenStable();
-    expect(router.url).toBe('/lesson/a/summary');
-
-    await router.navigateByUrl('/lesson/b/summary');
-    await harness.fixture.whenStable();
-    await answer('b');
-    expect(router.url).toBe('/lesson/b/summary');
-    await router.navigateByUrl('/lesson/a/summary');
-    await harness.fixture.whenStable();
-    await answer('a');
-    expect(router.url).toBe('/lesson/a/exercises');
+    expect(progress.markLessonCompleted).toHaveBeenCalledOnceWith('crs_1', 'c');
   });
 
   it('an answer that arrives after the person left the screen changes nothing', async () => {

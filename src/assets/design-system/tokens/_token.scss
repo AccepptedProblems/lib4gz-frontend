@@ -5,6 +5,31 @@
   --surface-page: var(--neutral-color-1);
   --surface-hover: var(--neutral-color-3);
 
+  //Whiteboard notes: the sheet, its ruled lines, and the five frame colours an author chooses from
+  --board-note-paper: #fdf6e3;
+  --board-note-line: #dccfae;
+  --board-note-yellow: #e6ae12;
+  --board-note-pink: #dd5c91;
+  --board-note-blue: #3d84cf;
+  --board-note-green: #4a9e5c;
+  --board-note-orange: #e8702a;
+
+  //Whiteboard: the chalkboard, green in every theme
+  --board-slate: #2f5a4c;
+  --board-slate-shade: #264b40;
+  --board-chalk: #f1f3ec;
+  --board-chalk-warn: #ffe08a;
+  --board-chalk-pink: #f2aebf;
+  --board-smudge: rgba(241, 243, 236, 0.07);
+  --board-wood: #a9713d;
+  --board-wood-light: #c58f55;
+  --board-wood-dark: #74481f;
+  --board-felt: #3c4149;
+  --board-shadow: rgba(0, 0, 0, 0.18);
+  //The pointers over the board, a gloved hand: its fingertip (10 2) is the centre of the note to come
+  --board-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg fill='%23fdfdfb' stroke='%2323272b' stroke-width='1.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M8 4.5C8 1.2 13 1.2 13 4.5V13.5C13.5 11.5 17 11.6 17.2 14C18 12.3 21.2 12.6 21.3 15C22.5 13.6 25.5 14.2 25.5 17V20C25.5 23.5 23.5 24.8 22.5 26H11.5C10 23.5 7 21 4.6 18.6C2.6 16.2 5.6 13.8 8 16.4Z'/%3E%3Cpath fill='%23c9463d' d='M11 26H23V30.5H11Z'/%3E%3Cpath fill='none' d='M17.2 14V18M21.3 15V18'/%3E%3C/g%3E%3C/svg%3E") 10 2, pointer;
+  --board-cursor-blocked: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg fill='%23b4b9be' stroke='%2323272b' stroke-width='1.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M8 4.5C8 1.2 13 1.2 13 4.5V13.5C13.5 11.5 17 11.6 17.2 14C18 12.3 21.2 12.6 21.3 15C22.5 13.6 25.5 14.2 25.5 17V20C25.5 23.5 23.5 24.8 22.5 26H11.5C10 23.5 7 21 4.6 18.6C2.6 16.2 5.6 13.8 8 16.4Z'/%3E%3Cpath fill='%237d838a' d='M11 26H23V30.5H11Z'/%3E%3Cpath fill='none' d='M17.2 14V18M21.3 15V18'/%3E%3C/g%3E%3Cg fill='%23fff' stroke='%23c62828' stroke-width='2'%3E%3Ccircle cx='24' cy='7' r='5.5'/%3E%3Cpath fill='none' d='M20.2 10.8L27.8 3.2'/%3E%3C/g%3E%3C/svg%3E") 10 2, not-allowed;
+
   //Border
   --border-color: var(--neutral-color-4);
   --border-color-hover: var(--neutral-color-9);

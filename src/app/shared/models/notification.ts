@@ -8,7 +8,10 @@ export type NotificationType =
   | 'REVISION_REQUESTED'
   | 'ANSWERS_REVIEWED'
   | 'LESSON_REVIEWED'
-  | 'BILL_DUE';
+  | 'BILL_DUE'
+  | 'BOARD_NOTE_COMMENTED'
+  | 'BOARD_COMMENT_REPLIED'
+  | 'BOARD_MENTIONED';
 
 export interface NotificationActor {
   id: string;
@@ -19,6 +22,9 @@ export interface NotificationParams {
   courseTitle?: string;
   lessonTitle?: string;
   exerciseTitle?: string;
+  /** A board line: the note, and the comment behind it unless a tag sits in the note's own text. */
+  noteId?: string;
+  commentId?: string;
 }
 
 /** One line of the bell: a stored notification (`ntf_…`) or a live announcement (`anc_…`). */

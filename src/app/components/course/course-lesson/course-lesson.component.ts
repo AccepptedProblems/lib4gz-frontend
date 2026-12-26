@@ -35,8 +35,6 @@ export class CourseLessonComponent implements OnInit {
   courseId = computed(() => this.courseLayout.courseId());
   isTeacher = computed(() => this.courseLayout.isTeacher());
 
-  private destroyed = false;
-
   lessonId = signal('');
   lesson = signal<LessonResponse | null>(null);
   lessonLoading = signal(true);
@@ -71,7 +69,6 @@ export class CourseLessonComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.destroyRef.onDestroy(() => (this.destroyed = true));
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const lessonId = params.get('lessonId');
       if (lessonId && lessonId !== this.lessonId()) {
@@ -99,27 +96,10 @@ export class CourseLessonComponent implements OnInit {
         this.lesson.set(lesson);
         this.lessonLoading.set(false);
         this.trackProgress(lesson);
-        this.landOnExercises(lesson);
       },
       error: () => {
         this.lessonLoading.set(false);
       },
-    });
-  }
-
-  /**
-   * A lesson with exercises and no summary opens on Exercises, not an empty Summary tab.
-   * Runs once per loaded lesson, so a later click on Summary stays put.
-   */
-  private landOnExercises(lesson: LessonResponse): void {
-    if (this.destroyed || this.router.getCurrentNavigation()) return;
-    if (lesson.id !== this.lessonId()) return;
-    if (this.route.firstChild?.snapshot.routeConfig?.path !== 'summary') return;
-    if (lesson.hasSummary || (lesson.exerciseCount ?? 0) === 0) return;
-    this.router.navigate(['exercises'], {
-      relativeTo: this.route,
-      replaceUrl: true,
-      queryParamsHandling: 'preserve',
     });
   }
 

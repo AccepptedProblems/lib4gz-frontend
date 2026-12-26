@@ -1,0 +1,114 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+@use './board-text' as text;
+
+// Under `lib-dialog` and the photo viewer, which open over the post.
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-index-modal-backdrop) - 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-md);
+  background: rgba(0, 0, 0, var(--opacity-backdrop, 0.5));
+}
+
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--spacing-lg);
+  border-top: 6px solid var(--note-frame, var(--border-color));
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-lg);
+
+  &:focus { outline: none }
+
+  > * { flex-shrink: 0 }
+}
+
+.post__head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.post__who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.post__time { color: var(--text-secondary-color) }
+
+.post__options { position: relative }
+
+.post__menu {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  width: 160px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-lg);
+}
+
+.post__menu-item {
+  justify-content: flex-start;
+  gap: var(--spacing-sm);
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary-color);
+
+  &:hover:not(:disabled) { transform: none }
+  &:hover, &:focus-visible { background: var(--surface-hover) }
+
+  .material-icons { font-size: 18px }
+}
+
+.post__delete { color: var(--error-color) }
+
+.post__close { margin-left: auto }
+
+.post__icon-button {
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-secondary-color);
+
+  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+}
+
+.post__status {
+  margin: 0;
+  color: var(--text-secondary-color);
+}
+
+.post__text { @include text.rendered-markdown }
+.post__pictures { @include text.pictures }
+.post__picture { @include text.picture-button(112px) }
+
+.post__move { display: none; align-self: flex-start }
+
+@media (hover: none), (max-width: bp.$mobile-large-breakpoint) {
+  .post__move { display: inline-block }
+}
+
+@media (max-width: bp.$mobile-breakpoint) {
+  .layer { padding: var(--spacing-sm) }
+  .post { padding: var(--spacing-md) }
+}

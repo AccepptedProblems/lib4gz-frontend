@@ -43,6 +43,8 @@ export interface LessonResponse {
   // Returned when GET /lessons/{id}?expand=submissionCount and the caller teaches the course:
   // student submissions inside, drafts included.
   submissionCount?: number | null;
+  // Returned when ?expand=boardNoteCount and the caller teaches the course: notes on the boards inside.
+  boardNoteCount?: number | null;
 }
 
 export interface ModuleSummary {
@@ -58,4 +60,5 @@ export type LessonExpand =
   | 'module'
   | 'questions'
   | 'mySubmission'
-  | 'submissionCount';
+  | 'submissionCount'
+  | 'boardNoteCount';

@@ -1,0 +1,73 @@
+// Every measure is in board points (--unit), so a note reads the same on any width; text keeps a floor to stay legible.
+:host {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  color: var(--text-primary-color);
+  text-align: left;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 calc(var(--unit) * 4) calc(var(--unit) * 8) var(--board-shadow));
+}
+
+.paper {
+  fill: var(--board-note-paper);
+  stroke: var(--note-frame);
+  stroke-width: 13;
+  stroke-linejoin: round;
+}
+
+.sketch {
+  fill: none;
+  stroke: var(--note-frame);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.rule {
+  fill: none;
+  stroke: var(--board-note-line);
+  stroke-width: 2;
+}
+
+.name {
+  position: absolute;
+  top: 14%;
+  left: 12%;
+  right: 12%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: max(9px, calc(var(--unit) * 30));
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+// The two counts share a line, and stack on a sheet too narrow for both.
+.counts {
+  position: absolute;
+  left: 11%;
+  right: 11%;
+  bottom: 10%;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--unit) * 16);
+  font-size: max(8px, calc(var(--unit) * 24));
+  line-height: 1;
+  color: var(--text-secondary-color);
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--unit) * 5);
+
+  .material-icons { font-size: inherit }
+}

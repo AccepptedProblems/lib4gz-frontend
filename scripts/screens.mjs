@@ -49,12 +49,13 @@ const COURSE = 'crs_pic';
 const LESSON = 'les_pic';
 const L = `/course/${COURSE}/lesson/${LESSON}`;
 const M = `/course/${COURSE}/manage`;
+// twoLessons: the module holds a second lesson, so the lesson screen shows its Previous and Next bar
 // route: where to go; text: shown once the screen has its data; show: scrolled into view before the picture; steps: [selector to click, text or selector awaited after]
 const MOMENTS = {
   login: { route: '/login', text: 'Sign in', signedIn: false },
   dashboard: { route: '/', text: 'Math Club' },
   profile: { route: '/profile', text: '@mai' },
-  'lesson-summary': { route: `${L}/summary`, text: 'A story has characters' },
+  'lesson-summary': { route: `${L}/summary`, text: 'Linh Tran', twoLessons: true },
   'lesson-exercises': { route: `${L}/exercises`, text: 'Reading check', learner: true },
   'lesson-submissions': { route: `${L}/submissions`, text: 'Reflection essay' },
   'lesson-submissions-sheet': { route: `${L}/submissions`, text: 'Reading check', steps: [['.exercise-card--clickable', '.question-item'], ['.question-item', '.submission-message']] },
@@ -141,6 +142,8 @@ const question = (exId, i, content, meta) => ({ id: `q_${exId}_${i}`, exerciseId
 let learner = false;
 // set per moment: the course has its module but no lesson in it
 let noLessons = false;
+// set per moment: the module holds a second lesson
+let twoLessons = false;
 // a student's view of the multiple choice questions: options carry the text only
 const mcQuestionsStudent = () => MC_CONTENT.map((c, i) => question('ex_mc', i, c, { options: OPTIONS[i].map(text => ({ text })) }));
 // the editor's view: options carry the right answer
@@ -267,6 +270,19 @@ const REVIEW = {
   content: 'Good work, Linh. You followed the story well and you picked the main character at once.\n\nNext time, read the beginning twice before you choose what the problem is.',
 };
 
+// ---- the lesson's whiteboard: one note in each of the five frame colours, at both ends of the tilt ------------------
+const boardNote = (id, x, y, tilt, color, user, reactionCount, commentCount) => ({
+  id, x, y, tilt, color, author: { id: user.id, name: user.name, avatarUrl: null }, reactionCount, commentCount, createdAt: T0,
+});
+const BOARD_NOTES = [
+  boardNote('bnt_1', 300, 260, -3.2, 'YELLOW', STUDENTS[0], 3, 2),
+  boardNote('bnt_2', 760, 420, 2.4, 'PINK', STUDENTS[1], 0, 0),
+  boardNote('bnt_3', 1240, 300, -1.1, 'BLUE', teacher, 5, 12),
+  boardNote('bnt_4', 540, 980, 4, 'GREEN', { id: 'usr_long', name: 'Nguyen Hoang Bao Chau' }, 1, 0),
+  boardNote('bnt_5', 1880, 1380, -4, 'ORANGE', STUDENTS[2], 0, 4),
+];
+const BOARD = { width: 2000, height: 1500, noteSize: 240, gap: 20, maxNotes: 15, maxNotesPerPerson: 2, myNoteCount: 1, notes: BOARD_NOTES };
+
 // ---- reviewing: By student's two lists and Linh's lesson -------------------------------------------------------------
 const reviewRow = s => ({
   user: STUDENTS[s], exercisesHandedIn: handedIn(s).length, exerciseCount: 3,
@@ -329,8 +345,12 @@ function fixture(method, path, query) {
   if (exact('/api/v1/notifications/unseen-count')) return ok({ count: 3 });
   if (exact('/api/v1/users/me/courses')) return ok({ created: [COURSE_BODY], enrolled: [OTHER_COURSE] });
   if (exact(`/api/v1/courses/${COURSE}`)) return ok(courseBody());
+  if (twoLessons && exact(`/api/v1/courses/${COURSE}/syllabus`)) {
+    const second = { ...lessonBody(), id: 'les_two', title: 'Writing a story', orderIndex: 1 };
+    return ok({ course: courseBody(), modules: [{ ...MODULE, lessonCount: 2, lessons: [lessonBody(), second] }] });
+  }
   // a negative token: the client neither reads nor writes its cached syllabus, so no other moment's one gets in or out
-  if (noLessons && exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: { SYLLABUS: -1 } });
+  if ((noLessons || twoLessons) && exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: { SYLLABUS: -1 } });
   if (noLessons && exact(`/api/v1/courses/${COURSE}/syllabus`)) return ok({ course: courseBody(), modules: [{ ...MODULE, lessonCount: 0, submissionCount: 0, lessons: [] }] });
   if (exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: {} });
   if (exact(`/api/v1/courses/${COURSE}/games/tangerine-fisher/quizzes`)) return ok({ items: FISHER_QUIZZES, nextCursor: null });
@@ -340,6 +360,7 @@ function fixture(method, path, query) {
   if (exact('/api/v1/modules/mod_pic/lessons')) return ok([lessonBody()]);
   if (exact(`/api/v1/lessons/${LESSON}`)) return ok({ ...lessonBody(), module: { id: MODULE.id, title: MODULE.title, orderIndex: 0 }, summary: SUMMARY, exercises: exercisesBody() });
   if (exact(`/api/v1/lessons/${LESSON}/summary`)) return ok(SUMMARY);
+  if (exact(`/api/v1/lessons/${LESSON}/board`)) return ok(BOARD);
   if (exact(`/api/v1/lessons/${LESSON}/exercises`)) {
     const expand = (query.get('expand') || '').split(',');
     if (expand.includes('myMarks')) {
@@ -556,6 +577,7 @@ async function main() {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: moment.height?.[size.name] ?? size.height, deviceScaleFactor: 1, mobile: size.mobile });
         learner = moment.learner === true;
         noLessons = moment.noLessons === true;
+        twoLessons = moment.twoLessons === true;
         if (sessionId) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sessionId });
         sessionId = null;
         if (moment.signedIn === false) {

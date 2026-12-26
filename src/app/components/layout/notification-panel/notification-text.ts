@@ -24,7 +24,7 @@ export function notificationLine(item: NotificationItem): NotificationLine {
     return { title: item.title, text: item.body ?? '', route: null, url: item.link || null };
   }
 
-  const { courseTitle, lessonTitle, exerciseTitle } = item.params;
+  const { courseTitle, lessonTitle, exerciseTitle, noteId, commentId } = item.params;
   const course = `/course/${item.courseId}`;
   const mine = `${course}/lesson/${item.lessonId}/exercises`;
   const plain: NotificationLine = { title: null, text: 'You have a new notification.', route: null, url: null };
@@ -32,6 +32,9 @@ export function notificationLine(item: NotificationItem): NotificationLine {
   const line = (text: string, route: string, ...needs: unknown[]): NotificationLine =>
     item.courseId && needs.every(Boolean) ? { title: null, text, route, url: null } : plain;
   const people = item.actors.length;
+  const board = (did: string) => line(`${who(item)} ${did} in ${lessonTitle}.`,
+    `${course}/lesson/${item.lessonId}/summary?note=${noteId}${commentId ? `&comment=${commentId}` : ''}`,
+    people, lessonTitle, item.lessonId, noteId);
 
   switch (item.type) {
     case 'ENROLLMENT_REQUESTED':
@@ -49,6 +52,12 @@ export function notificationLine(item: NotificationItem): NotificationLine {
       return line(`${who(item)} reviewed your answers in ${lessonTitle}.`, mine, people, lessonTitle, item.lessonId);
     case 'LESSON_REVIEWED':
       return line(`${who(item)} wrote a review of your work in ${lessonTitle}.`, mine, people, lessonTitle, item.lessonId);
+    case 'BOARD_NOTE_COMMENTED':
+      return board('commented on your note');
+    case 'BOARD_COMMENT_REPLIED':
+      return board('replied to your comment');
+    case 'BOARD_MENTIONED':
+      return board('mentioned you');
     default:
       // BILL_DUE, and any type this build does not know yet.
       return plain;
@@ -64,6 +73,9 @@ const ICONS: Partial<Record<NotificationType, string>> = {
   REVISION_REQUESTED: 'edit_note',
   ANSWERS_REVIEWED: 'fact_check',
   LESSON_REVIEWED: 'rate_review',
+  BOARD_NOTE_COMMENTED: 'comment',
+  BOARD_COMMENT_REPLIED: 'reply',
+  BOARD_MENTIONED: 'alternate_email',
 };
 
 /** The icon beside a line: the type's own, a megaphone for an announcement, the bell for anything else. */

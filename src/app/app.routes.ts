@@ -69,7 +69,7 @@ export const routes: Routes = [
             loadComponent: () => import('./components/course/course-lesson/course-lesson.component').then(m => m.CourseLessonComponent),
             children: [
               { path: '', redirectTo: 'summary', pathMatch: 'full' },
-              { path: 'summary', loadComponent: () => import('./components/course/lesson-summary/lesson-summary.component').then(m => m.LessonSummaryComponent) },
+              { path: 'summary', loadComponent: () => import('./components/course/lesson-board/lesson-board.component').then(m => m.LessonBoardComponent) },
               { path: 'exercises', loadComponent: () => import('./components/course/lesson-exercises/lesson-exercises.component').then(m => m.LessonExercisesComponent) },
               { path: 'submissions', loadComponent: () => import('./components/course/lesson-submissions/lesson-submissions.component').then(m => m.LessonSubmissionsComponent) },
             ],

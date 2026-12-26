@@ -65,6 +65,48 @@ describe('notificationLine', () => {
     });
   }
 
+  describe('board lines', () => {
+    const boardItem = (type: NotificationType, over: Partial<NotificationItem> = {}) =>
+      item({ type, params: { courseTitle: 'Course', lessonTitle: 'Lesson', noteId: 'bnt_1', commentId: 'bcm_1' }, ...over });
+    const NOTE = '/course/crs_1/lesson/les_1/summary?note=bnt_1';
+    const kinds: [NotificationType, string, string][] = [
+      ['BOARD_NOTE_COMMENTED', 'commented on your note in Lesson.', 'comment'],
+      ['BOARD_COMMENT_REPLIED', 'replied to your comment in Lesson.', 'reply'],
+      ['BOARD_MENTIONED', 'mentioned you in Lesson.', 'alternate_email'],
+    ];
+
+    for (const [type, said, icon] of kinds) {
+      it(`words ${type} for one, two and more people, with its icon`, () => {
+        const text = (actorCount: number, ...names: string[]) =>
+          notificationLine(boardItem(type, { actors: people(...names), actorCount })).text;
+        expect(text(1, 'An')).toBe(`An ${said}`);
+        expect(text(2, 'An', 'Binh')).toBe(`An and Binh ${said}`);
+        expect(text(5, 'An', 'Binh')).toBe(`An, Binh and 3 others ${said}`);
+        expect(notificationIcon(boardItem(type))).toBe(icon);
+      });
+
+      it(`links ${type} to the note, and to the comment when the line has one`, () => {
+        expect(notificationLine(boardItem(type)).route).toBe(`${NOTE}&comment=bcm_1`);
+        const params = { lessonTitle: 'Lesson', noteId: 'bnt_1' };
+        expect(notificationLine(boardItem(type, { params })).route).toBe(NOTE);
+      });
+
+      it(`words ${type} plainly without the lesson id, the note id or a name`, () => {
+        const plain = { title: null, text: 'You have a new notification.', route: null, url: null };
+        const without: Partial<NotificationItem>[] = [
+          { courseId: null },
+          { lessonId: null },
+          { params: { lessonTitle: 'Lesson', commentId: 'bcm_1' } },
+          { params: { noteId: 'bnt_1' } },
+          { actors: [], actorCount: 0 },
+        ];
+        for (const over of without) {
+          expect(notificationLine(boardItem(type, over))).withContext(JSON.stringify(over)).toEqual(plain);
+        }
+      });
+    }
+  });
+
   it('gives an announcement its own title, text and link', () => {
     const announcement = { kind: 'ANNOUNCEMENT', type: null, title: 'New', body: 'Text' } as const;
     expect(notificationLine(item({ ...announcement, link: 'https://example.test/notes' })))

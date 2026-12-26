@@ -3,7 +3,7 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NotificationPanelComponent } from './notification-panel.component';
 import { CourseCacheService, NotificationService } from '../../../services';
@@ -127,6 +127,33 @@ describe('NotificationPanelComponent', () => {
     location.back();
     await harness.fixture.whenStable();
     expect(location.path()).toBe('/before');
+  });
+
+  // The board reads `?note=` and `?comment=` as streams, so the screen must stay and only the query change.
+  it('changes only the query of a board already on screen for one of its lines', async () => {
+    navigate.and.callThrough();
+    const router = TestBed.inject(Router);
+    const path = '/course/crs_1/lesson/les_1/summary';
+    router.resetConfig([{ path: 'course/:id/lesson/:lessonId/summary', component: ScreenStub }]);
+    built = 0;
+    const harness = await RouterTestingHarness.create(path);
+    const queries: string[] = [];
+    harness.routeDebugElement!.injector.get(ActivatedRoute).queryParamMap
+      .subscribe(q => queries.push(`${q.get('note')} ${q.get('comment')}`));
+
+    open();
+    answer([item('ntf_1', {
+      type: 'BOARD_COMMENT_REPLIED', lessonId: 'les_1', actors: [{ id: 'usr_1', name: 'An' }], actorCount: 1,
+      params: { lessonTitle: 'Lesson', noteId: 'bnt_1', commentId: 'bcm_1' },
+    })]);
+    seen();
+    lines()[0].click();
+    http.expectOne(`${URL}/ntf_1/read`).flush(null);
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe(`${path}?note=bnt_1&comment=bcm_1`);
+    expect(queries).toEqual(['null null', 'bnt_1 bcm_1']);
+    expect(built).toBe(1);
   });
 
   it('does not come back when another navigation takes over while it is leaving', async () => {

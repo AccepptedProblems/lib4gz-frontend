@@ -111,3 +111,12 @@
 @media (max-width: bp.$mobile-large-breakpoint) {
   .tab-button { padding: 8px 14px }
 }
+
+// A window too short for a fixed title and tabs (a phone on its side): the whole screen scrolls instead.
+@media (max-height: 560px) {
+  :host,
+  .lesson-content { height: auto }
+  .lesson-detail,
+  .tab-content { flex: none }
+  .tab-content { overflow: visible }
+}

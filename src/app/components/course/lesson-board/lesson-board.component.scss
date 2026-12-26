@@ -1,0 +1,259 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+// The room the board and the lines under it may take: its width, and its height so the whole board is in view.
+.stage {
+  --line: 24px;
+
+  flex: 1;
+  // The smallest board, a slate of 320 by 240: a shorter window scrolls rather than shrink it.
+  min-height: calc(240px + 2 * 6px + var(--lines) * var(--line));
+  container-type: size;
+}
+
+// A chalkboard: a wooden frame round the 4:3 slate, a tray under it.
+.board {
+  --frame: 14px;
+  --tray: 24px;
+
+  // As wide as the stage, or as wide as lets the slate, frame, tray and lines fit its height.
+  width: min(
+    100cqw,
+    max(
+      320px + 2 * var(--frame),
+      (100cqh - 2 * var(--frame) - var(--tray) - var(--lines) * var(--line)) * 4 / 3 + 2 * var(--frame)
+    )
+  );
+  margin-inline: auto;
+}
+
+.frame {
+  padding: var(--frame);
+  border-radius: var(--radius-md);
+  background:
+    repeating-linear-gradient(177deg, transparent 0 5px, var(--board-shadow) 5px 6px, transparent 6px 11px),
+    linear-gradient(160deg, var(--board-wood-light), var(--board-wood) 45%, var(--board-wood-dark));
+  box-shadow: var(--shadow-md);
+}
+
+.slate {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  container-type: inline-size;
+  border-radius: 2px;
+  // Faint eraser smudges on green slate.
+  background:
+    radial-gradient(ellipse 30% 12% at 22% 30%, var(--board-smudge), transparent 100%),
+    radial-gradient(ellipse 24% 9% at 68% 22%, var(--board-smudge), transparent 100%),
+    radial-gradient(ellipse 38% 14% at 58% 66%, var(--board-smudge), transparent 100%),
+    radial-gradient(ellipse 18% 16% at 14% 78%, var(--board-smudge), transparent 100%),
+    radial-gradient(ellipse 16% 7% at 88% 56%, var(--board-smudge), transparent 100%),
+    radial-gradient(ellipse at center, var(--board-slate) 55%, var(--board-slate-shade));
+  box-shadow: inset 0 0 8px var(--board-shadow), 0 0 0 2px var(--board-wood-dark);
+}
+
+.chalk-border {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--board-chalk);
+  stroke-width: 6;
+  stroke-linecap: round;
+  // Small breaks, as chalk leaves them.
+  stroke-dasharray: 70 3 140 5 44 2;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.surface {
+  // One board point. Every position and size on the board is a multiple of it.
+  --unit: calc(100cqw / 2000);
+
+  position: absolute;
+  inset: 0;
+  user-select: none;
+
+  // Focus comes back here when the menu is closed from the keyboard.
+  &:focus { outline: none }
+  &:focus-visible { outline: 2px solid var(--board-chalk); outline-offset: -4px }
+
+  &--free { cursor: var(--board-cursor) }
+  &--blocked { cursor: var(--board-cursor-blocked) }
+}
+
+.tray {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  height: var(--tray);
+  margin-inline: 4%;
+  padding: 0 var(--spacing-lg);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: linear-gradient(var(--board-wood-dark), var(--board-wood) 40%, var(--board-wood-light) 80%, var(--board-wood-dark));
+  box-shadow: var(--shadow-sm);
+}
+
+.chalk {
+  width: 34px;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--board-chalk);
+  box-shadow: 0 1px 2px var(--board-shadow);
+
+  &--yellow { width: 22px; background: var(--board-chalk-warn) }
+  &--pink { width: 28px; background: var(--board-chalk-pink) }
+}
+
+.eraser {
+  width: 56px;
+  height: 16px;
+  margin-left: auto;
+  border-radius: 3px;
+  background: linear-gradient(var(--board-wood-light) 55%, var(--board-felt) 55%);
+  box-shadow: 0 1px 2px var(--board-shadow);
+}
+
+.slot {
+  position: absolute;
+  width: calc(var(--unit) * 240);
+  height: calc(var(--unit) * 240);
+  cursor: pointer;
+}
+
+// While a note is being moved, the hand is the pointer over the notes too.
+.surface--free .slot--moving { cursor: var(--board-cursor) }
+.slot--moving { opacity: var(--opacity-disabled) }
+
+.slot.cdk-drag-dragging {
+  z-index: 1;
+  cursor: grabbing;
+}
+
+// A dragged note over a spot it cannot take.
+.slot--blocked {
+  outline: 2px dashed var(--board-chalk-pink);
+
+  &.cdk-drag-dragging { cursor: not-allowed }
+
+  .note { filter: grayscale(1); opacity: 0.55 }
+}
+
+.slot__mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--error-color);
+  font-size: calc(var(--unit) * 100);
+}
+
+// Resets the global button style: the sheet is the whole button.
+.note {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: inherit;
+
+  &:hover { transform: none; background: none }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
+      0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+  }
+}
+
+// The lines under the board, on the page.
+.board-message {
+  margin: 0;
+  line-height: var(--line);
+  color: var(--text-secondary-color);
+  text-align: center;
+
+  &--refused { color: var(--error-color) }
+}
+
+.board-message__cancel {
+  display: inline;
+  min-height: 0;
+  margin-left: var(--spacing-sm);
+  padding: 0;
+  background: none;
+  color: var(--primary-color-700);
+  text-decoration: underline;
+}
+
+// Only the load error is written on the slate, which then holds no note.
+.load-error {
+  position: absolute;
+  top: 42%;
+  left: 10%;
+  right: 10%;
+  margin: 0;
+  color: var(--board-chalk);
+  text-align: center;
+}
+
+.menu {
+  --width: min(208px, 100%);
+  --height: 44px;
+
+  position: absolute;
+  z-index: 3;
+  // At the pointer, pushed back inside the board's edges.
+  left: max(0px, min(var(--left), 100% - var(--width)));
+  top: max(0px, min(var(--top), 100% - var(--height)));
+  width: var(--width);
+  height: var(--height);
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-lg);
+}
+
+.menu__item {
+  gap: var(--spacing-sm);
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary-color);
+
+  &:hover:not(:disabled) { transform: none }
+  &:hover, &:focus-visible { background: var(--surface-hover) }
+
+  .material-icons { font-size: 18px }
+}
+
+@media (max-width: bp.$mobile-large-breakpoint) {
+  .board {
+    --frame: 6px;
+    --tray: 0px;
+  }
+
+  .tray { display: none }
+}
+
+// A short window thins the frame and drops the tray too.
+@container (max-height: 420px) {
+  .board {
+    --frame: 6px;
+    --tray: 0px;
+  }
+
+  .tray { display: none }
+}

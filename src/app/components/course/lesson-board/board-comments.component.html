@@ -1,0 +1,64 @@
+<h3 class="text-title-medium comments__title">Comments</h3>
+
+@if (loaded()) {
+  @if (hasEarlier()) {
+    <lib-button class="comments__earlier" variant="tertiary" size="sm" [isLoading]="loadingEarlier()" (buttonClick)="loadEarlier()">
+      Load earlier
+    </lib-button>
+  }
+  @if (comments().length) {
+    <ul class="comments__list">
+      @for (comment of comments(); track comment.id) {
+        <li>
+          <app-board-comment
+            [comment]="comment"
+            [lessonId]="lessonId()"
+            [marked]="marked() === comment.id"
+            (reply)="replyTo(comment)"
+            (jump)="jumpTo($event)"
+            (saved)="onSaved($event)"
+            (removed)="onRemoved(comment.id)"
+            (reacted)="onReacted(comment.id, $event)"
+            (gone)="onGone(comment.id)"
+          />
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="text-body-medium comments__status">No comments yet.</p>
+  }
+} @else if (loadError()) {
+  <p class="text-body-medium comments__status" role="alert">{{ loadError() }}</p>
+} @else {
+  <p class="text-body-medium comments__status">Loading...</p>
+}
+
+<div class="composer">
+  @if (replyingTo(); as to) {
+    <div class="composer__reply text-body-small">
+      <span class="composer__reply-text">Replying to <strong>{{ to.author.name }}</strong>: {{ replyExcerpt() }}</span>
+      <button type="button" class="composer__reply-cancel" aria-label="Cancel reply" (click)="cancelReply()">
+        <span class="material-icons" aria-hidden="true">close</span>
+      </button>
+    </div>
+  }
+  <app-board-text-box
+    #box
+    [(value)]="draft"
+    [(people)]="draftPeople"
+    [lessonId]="lessonId()"
+    placeholder="Write a comment..."
+    ariaLabel="Comment text"
+    [minRows]="2"
+  />
+  @if (length() >= countFrom) {
+    <p class="composer__count text-body-small" [class.composer__count--over]="length() > max">{{ length() }} / {{ max }}</p>
+  }
+  <app-board-pictures [draft]="pictures" [lessonId]="lessonId()" [disabled]="sending()" />
+  @if (error()) {
+    <p class="composer__error text-body-medium" role="alert">{{ error() }}</p>
+  }
+  <lib-button class="composer__send" size="sm" [disabled]="!ready()" [isLoading]="sending()" (buttonClick)="submit()">
+    Comment
+  </lib-button>
+</div>

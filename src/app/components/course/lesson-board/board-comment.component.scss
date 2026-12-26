@@ -1,0 +1,100 @@
+@use './board-text' as text;
+
+:host {
+  display: block;
+  outline: none;
+}
+
+.comment {
+  display: flex;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs);
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-normal) var(--easing-ease-in-out);
+
+  &--marked { background: var(--primary-color-100) }
+}
+
+.comment__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.comment__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  overflow-wrap: anywhere;
+}
+
+.comment__time { color: var(--text-secondary-color) }
+
+.comment__quote {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--spacing-xs);
+  width: 100%;
+  min-height: 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-left: 3px solid var(--primary-color-600);
+  border-radius: var(--radius-sm);
+  background: var(--neutral-color-2);
+  color: var(--text-secondary-color);
+  text-align: left;
+
+  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+}
+
+.comment__quote-author { flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; font-weight: 600 }
+.comment__quote-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+
+.comment__deleted {
+  margin: 0;
+  color: var(--text-secondary-color);
+  font-style: italic;
+}
+
+.comment__text { @include text.rendered-markdown }
+.comment__pictures { @include text.pictures }
+.comment__picture { @include text.picture-button(80px) }
+
+.comment__edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.comment__count {
+  margin: 0;
+  text-align: right;
+
+  &--over { color: var(--error-color) }
+}
+
+.comment__error { margin: 0; color: var(--error-color) }
+
+.comment__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+}
+
+.comment__actions {
+  display: flex;
+  gap: var(--spacing-md);
+}
+
+.comment__action {
+  min-height: 28px;
+  padding: 0;
+  background: none;
+  color: var(--text-secondary-color);
+
+  &:hover:not(:disabled) { background: none; transform: none; text-decoration: underline }
+}
+
+.comment__delete { color: var(--error-color) }

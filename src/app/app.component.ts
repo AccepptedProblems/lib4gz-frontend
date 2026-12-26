@@ -3,7 +3,7 @@ import { Router, NavigationEnd, RouterOutlet } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { NavbarComponent } from './components/layout/navbar/navbar.component';
-import { ToastComponent } from './shared/components';
+import { ToastComponent } from './shared/components/toast/toast.component';
 
 @Component({
     selector: 'app-root',

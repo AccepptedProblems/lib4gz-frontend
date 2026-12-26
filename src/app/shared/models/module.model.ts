@@ -22,9 +22,11 @@ export interface ModuleResponse {
   // Returned when GET /modules/{id}?expand=submissionCount and the caller teaches the course:
   // student submissions inside, drafts included.
   submissionCount?: number | null;
+  // Returned when ?expand=boardNoteCount and the caller teaches the course: notes on the boards inside.
+  boardNoteCount?: number | null;
   createdAt: number;
   updatedAt: number;
 }
 
 /** Tokens the module GET endpoint accepts for `?expand=`. */
-export type ModuleExpand = 'submissionCount';
+export type ModuleExpand = 'submissionCount' | 'boardNoteCount';

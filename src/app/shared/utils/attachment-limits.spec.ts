@@ -30,6 +30,7 @@ describe('ATTACHMENT_LIMITS', () => {
   it('keeps the numbers of the plan', () => {
     expect(ATTACHMENT_LIMITS).toEqual({
       maxPhotos: 5,
+      maxBoardPhotos: 4,
       maxPickedBytes: 10 * 1024 * 1024,
       maxEdgePx: 2000,
       jpegQuality: 0.9,

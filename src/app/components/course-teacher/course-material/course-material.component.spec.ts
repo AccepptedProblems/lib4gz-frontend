@@ -146,7 +146,7 @@ describe('CourseMaterialComponent reorder and delete', () => {
     expect(dialogText()).toContain('The app cannot undo this.');
     expect(deleteButton().disabled).toBeTrue();
 
-    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount`).flush({ ...moduleResponse('mod_a', 0), submissionCount: 12 });
+    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount,boardNoteCount`).flush({ ...moduleResponse('mod_a', 0), submissionCount: 12 });
     fixture.detectChanges();
 
     expect(dialogText()).toContain('12 student submissions in this module, including drafts, will disappear too.');
@@ -157,13 +157,13 @@ describe('CourseMaterialComponent reorder and delete', () => {
     const photos = 'Any photos students uploaded will be deleted for good.';
     component.confirmDeleteModule(component.modulesWithLessons()[0]);
     fixture.detectChanges();
-    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount`).flush({ ...moduleResponse('mod_a', 0), submissionCount: 12 });
+    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount,boardNoteCount`).flush({ ...moduleResponse('mod_a', 0), submissionCount: 12 });
     fixture.detectChanges();
     expect(dialogText()).toContain(`will disappear too.${photos}`);
 
     component.confirmDeleteLesson(component.modulesWithLessons()[0].lessons[0]);
     fixture.detectChanges();
-    httpMock.expectOne(`${API}/lessons/les_1?expand=submissionCount`).flush({ submissionCount: 0 });
+    httpMock.expectOne(`${API}/lessons/les_1?expand=submissionCount,boardNoteCount`).flush({ submissionCount: 0 });
     fixture.detectChanges();
     expect(dialogText()).toContain('There are no student submissions in this lesson.');
     expect(dialogText()).not.toContain(photos);
@@ -172,7 +172,7 @@ describe('CourseMaterialComponent reorder and delete', () => {
   it('still allows a lesson delete when the count cannot be read', () => {
     component.confirmDeleteLesson(component.modulesWithLessons()[0].lessons[0]);
     fixture.detectChanges();
-    httpMock.expectOne(`${API}/lessons/les_1?expand=submissionCount`).flush(null, { status: 500, statusText: 'Server Error' });
+    httpMock.expectOne(`${API}/lessons/les_1?expand=submissionCount,boardNoteCount`).flush(null, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
 
     expect(dialogText()).toContain('Its 2 exercises will be deleted with it.');
@@ -180,16 +180,30 @@ describe('CourseMaterialComponent reorder and delete', () => {
     expect(deleteButton().disabled).toBeFalse();
   });
 
+  it('names the notes of the boards once the count arrives, and none for a server that sends no count', () => {
+    component.confirmDeleteModule(component.modulesWithLessons()[0]);
+    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount,boardNoteCount`)
+      .flush({ submissionCount: 0, boardNoteCount: 4 });
+    fixture.detectChanges();
+    expect(dialogText()).toContain('Its 3 lessons, 5 exercises and 4 notes will be deleted with it.');
+
+    // The next dialog must not keep the last one's notes.
+    component.confirmDeleteModule(component.modulesWithLessons()[0]);
+    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount,boardNoteCount`).flush({ submissionCount: 0 });
+    fixture.detectChanges();
+    expect(dialogText()).toContain('Its 3 lessons and 5 exercises will be deleted with it.');
+  });
+
   it('names the summary a lesson delete erases', () => {
     component.confirmDeleteLesson({ ...lesson('les_9', 'mod_a', 2), hasSummary: true });
     fixture.detectChanges();
     expect(dialogText()).toContain('Its summary and 2 exercises will be deleted with it.');
-    httpMock.expectOne(`${API}/lessons/les_9?expand=submissionCount`).flush({ submissionCount: 0 });
+    httpMock.expectOne(`${API}/lessons/les_9?expand=submissionCount,boardNoteCount`).flush({ submissionCount: 0 });
 
     component.confirmDeleteLesson(lesson('les_3', 'mod_a', 0));
     fixture.detectChanges();
     expect(dialogText()).toContain('It has no exercises.');
-    httpMock.expectOne(`${API}/lessons/les_3?expand=submissionCount`).flush({ submissionCount: 0 });
+    httpMock.expectOne(`${API}/lessons/les_3?expand=submissionCount,boardNoteCount`).flush({ submissionCount: 0 });
   });
 
   it('unlocks dragging when the module holding a lesson edit is collapsed or deleted', () => {
@@ -200,7 +214,7 @@ describe('CourseMaterialComponent reorder and delete', () => {
     component.toggleModule(0);
     component.startEditLesson('les_1', 'Lesson les_1');
     component.confirmDeleteModule(component.modulesWithLessons()[0]);
-    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount`).flush({ submissionCount: 0 });
+    httpMock.expectOne(`${API}/modules/mod_a?expand=submissionCount,boardNoteCount`).flush({ submissionCount: 0 });
     component.executeDelete();
     httpMock.expectOne(r => r.method === 'DELETE' && r.url === `${API}/modules/mod_a`).flush(null);
     expect(component.reorderLocked()).toBeFalse();

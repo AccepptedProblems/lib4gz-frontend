@@ -19,8 +19,9 @@ export function contentsWarning(parts: [number | boolean, string][]): string {
   const named = parts.flatMap(([n, noun]) =>
     n === true ? [noun] : typeof n === 'number' && n > 0 ? [countOf(n, noun)] : []);
   const emptyNoun = (parts.find(([n]) => typeof n === 'number') ?? parts[0])[1];
-  return named.length
-    ? `Its ${named.join(' and ')} will be deleted with it.`
+  const last = named.pop();
+  return last
+    ? `Its ${named.length ? `${named.join(', ')} and ${last}` : last} will be deleted with it.`
     : `It has no ${emptyNoun}s.`;
 }
 

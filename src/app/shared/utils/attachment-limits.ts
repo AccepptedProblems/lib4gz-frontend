@@ -6,6 +6,8 @@
 export const ATTACHMENT_LIMITS = {
   /** Photos one submission may hold. */
   maxPhotos: 5,
+  /** Pictures one note or comment on the whiteboard may hold. */
+  maxBoardPhotos: 4,
   /** Largest file a student may pick, before it is made smaller. */
   maxPickedBytes: 10 * 1024 * 1024,
   /** Longest side of the JPEG the browser sends. */
@@ -22,6 +24,7 @@ export const ATTACHMENT_MESSAGES = {
   tooLarge: 'That photo is too large.',
   unreadable: 'This photo could not be opened. Try a JPEG or PNG.',
   tooMany: `You can add up to ${ATTACHMENT_LIMITS.maxPhotos} photos.`,
+  tooManyBoard: `You can add up to ${ATTACHMENT_LIMITS.maxBoardPhotos} pictures.`,
 } as const;
 
 const PHOTO_ENDINGS = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif']);

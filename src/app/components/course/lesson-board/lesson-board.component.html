@@ -1,0 +1,132 @@
+<div class="stage" [style.--lines]="lines()">
+  <div class="board">
+    <div class="frame">
+      <div #slate class="slate">
+        <svg class="chalk-border" viewBox="0 0 2000 1500" aria-hidden="true">
+          <defs>
+            <path id="board-corner" d="M32 190V84C32 34 86 18 112 50C136 82 102 122 74 102C52 86 62 56 88 62M60 32H190" />
+          </defs>
+          <path d="M190 32H1810M190 1468H1810M32 190V1310M1968 190V1310" />
+          <use href="#board-corner" />
+          <use href="#board-corner" transform="translate(2000 0) scale(-1 1)" />
+          <use href="#board-corner" transform="translate(0 1500) scale(1 -1)" />
+          <use href="#board-corner" transform="translate(2000 1500) scale(-1 -1)" />
+        </svg>
+
+        @if (board(); as board) {
+          <!-- Pinning is a pointer action; each note is a button of its own. -->
+          <div
+            #surface
+            tabindex="-1"
+            class="surface"
+            [class.surface--free]="hand() === 'free'"
+            [class.surface--blocked]="hand() === 'blocked'"
+            (pointerdown)="onPointerDown($event)"
+            (pointermove)="onPointerMove($event)"
+            (pointerleave)="onPointerLeave()"
+            (click)="onSurfaceClick($event)"
+          >
+            @for (note of board.notes; track note.id) {
+              <!-- Untilted: the drag writes this element's transform, so the tilt sits on the child. -->
+              <div
+                class="slot"
+                [class.slot--moving]="move() === note.id"
+                [class.slot--blocked]="dragBlocked() === note.id"
+                [style.left]="'calc(var(--unit) * ' + (note.x - side / 2) + ')'"
+                [style.top]="'calc(var(--unit) * ' + (note.y - side / 2) + ')'"
+                cdkDrag
+                cdkDragBoundary=".surface"
+                [cdkDragDisabled]="!canDrag || note.author.id !== me() || writing() || !!move()"
+                (cdkDragStarted)="onDragStart()"
+                (cdkDragMoved)="onDragMove(note, $event)"
+                (cdkDragEnded)="onDragEnd(note, $event)"
+              >
+                <button
+                  type="button"
+                  class="note"
+                  [style.transform]="'rotate(' + note.tilt + 'deg)'"
+                  [attr.aria-label]="'Note by ' + note.author.name + ', reactions ' + note.reactionCount + ', comments ' + note.commentCount"
+                  (click)="onNotePress(note, $event)"
+                >
+                  <app-board-note-face
+                    [color]="note.color"
+                    [name]="note.author.name"
+                    [reactionCount]="note.reactionCount"
+                    [commentCount]="note.commentCount"
+                  />
+                </button>
+                @if (dragBlocked() === note.id) {
+                  <span class="material-icons slot__mark" aria-hidden="true">block</span>
+                }
+              </div>
+            }
+          </div>
+        } @else if (loadError()) {
+          <p class="text-body-large board-message load-error">{{ loadError() }}</p>
+        }
+
+        <!-- Beside the surface, so a click on the menu is not a click on the board. -->
+        @if (openMenu(); as menu) {
+          <div class="menu" role="menu" [style.--left.%]="menu.left" [style.--top.%]="menu.top">
+            <button #menuItem type="button" role="menuitem" class="menu__item" (click)="createNote()" (keydown.tab)="closeMenu()">
+              <span class="material-icons" aria-hidden="true">note_add</span>
+              Create a new note
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+    <div class="tray" aria-hidden="true">
+      <span class="chalk"></span>
+      <span class="chalk chalk--yellow"></span>
+      <span class="chalk chalk--pink"></span>
+      <span class="eraser"></span>
+    </div>
+  </div>
+
+  <!-- Under the board, so nothing lasting covers a note. -->
+  <div class="messages" aria-live="polite">
+    @if (move()) {
+      <p class="text-body-medium board-message">
+        Tap a free spot to move your note.
+        <button type="button" class="board-message__cancel" (click)="cancelMove()">Cancel</button>
+      </p>
+    }
+    @if (notice()) {
+      <p class="text-body-medium board-message board-message--refused">{{ notice() }}</p>
+    }
+    @if (limitLine()) {
+      <p class="text-body-medium board-message board-message--limit">{{ limitLine() }}</p>
+    }
+  </div>
+</div>
+
+<!-- Outside .stage: a size container would hold the dialog's fixed position inside itself. -->
+@if (spot()) {
+  <app-board-composer
+    [(color)]="draftColor"
+    [(content)]="draftContent"
+    [(people)]="draftPeople"
+    [pictures]="pictures"
+    [lessonId]="boardLessonId()"
+    [saving]="writing()"
+    [error]="composerError()"
+    [dirty]="draftHeld"
+    (discarded)="discardDraft()"
+    (pin)="pin()"
+    (closed)="closeComposer()"
+  />
+}
+
+@for (post of openPosts(); track post.noteId) {
+  <app-board-post
+    [noteId]="post.noteId"
+    [commentId]="openComment()"
+    [lateWrite]="lateWrite"
+    (closed)="closePost()"
+    (gone)="onPostGone()"
+    (deleted)="onPostDeleted($event)"
+    (changed)="reload()"
+    (move)="onPostMove($event)"
+  />
+}

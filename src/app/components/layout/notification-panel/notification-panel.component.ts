@@ -2,7 +2,9 @@ import { Component, DestroyRef, OnInit, computed, inject, output, signal } from 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { CourseCacheService, NotificationService } from '../../../services';
-import { ButtonComponent, SpinnerComponent, ToastService } from '../../../shared/components';
+import { ButtonComponent } from '../../../shared/components/button/button.component';
+import { SpinnerComponent } from '../../../shared/components/spinner/spinner.component';
+import { ToastService } from '../../../shared/components/toast/toast.component';
 import { NotificationItem } from '../../../shared/models';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { notificationIcon, notificationLine } from './notification-text';

@@ -19,3 +19,4 @@ export * from './fisher.model';
 export * from './invite.model';
 export * from './review.model';
 export * from './notification';
+export * from './board.model';

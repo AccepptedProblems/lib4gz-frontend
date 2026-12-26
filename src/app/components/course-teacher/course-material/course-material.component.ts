@@ -104,6 +104,8 @@ export class CourseMaterialComponent implements OnInit {
 
   deleteTarget = signal<DeleteTarget | null>(null);
   deleteSubmissions = signal<SubmissionCount>('loading');
+  /** 0 while the count loads, when it failed and from a server that does not send it. */
+  private deleteNotes = signal(0);
   deleting = signal(false);
   private countSub?: Subscription;
 
@@ -124,9 +126,10 @@ export class CourseMaterialComponent implements OnInit {
   deleteContents = computed(() => {
     const t = this.deleteTarget();
     if (!t) return '';
+    const notes: [number, string] = [this.deleteNotes(), 'note'];
     return t.type === 'module'
-      ? contentsWarning([[t.lessonCount, 'lesson'], [t.exerciseCount, 'exercise']])
-      : contentsWarning([[t.hasSummary, 'summary'], [t.exerciseCount, 'exercise']]);
+      ? contentsWarning([[t.lessonCount, 'lesson'], [t.exerciseCount, 'exercise'], notes])
+      : contentsWarning([[t.hasSummary, 'summary'], [t.exerciseCount, 'exercise'], notes]);
   });
 
   deleteSubmissionsText = computed(() =>
@@ -354,7 +357,7 @@ export class CourseMaterialComponent implements OnInit {
         exerciseCount: row.lessons.reduce((sum, l) => sum + (l.exerciseCount ?? 0), 0),
         hasSummary: false,
       },
-      this.moduleService.get(row.module.id, { expand: ['submissionCount'] })
+      this.moduleService.get(row.module.id, { expand: ['submissionCount', 'boardNoteCount'] })
     );
   }
 
@@ -368,7 +371,7 @@ export class CourseMaterialComponent implements OnInit {
         exerciseCount: lesson.exerciseCount ?? 0,
         hasSummary: lesson.hasSummary,
       },
-      this.lessonService.get(lesson.id, { expand: ['submissionCount'] })
+      this.lessonService.get(lesson.id, { expand: ['submissionCount', 'boardNoteCount'] })
     );
   }
 
@@ -407,13 +410,20 @@ export class CourseMaterialComponent implements OnInit {
     }
   }
 
-  /** Opens the confirm dialog and counts the student submissions inside. Delete waits for the count. */
-  private openDelete(target: DeleteTarget, count$: Observable<{ submissionCount?: number | null }>): void {
+  /** Opens the confirm dialog and counts the student submissions and board notes inside. Delete waits for the count. */
+  private openDelete(
+    target: DeleteTarget,
+    count$: Observable<{ submissionCount?: number | null; boardNoteCount?: number | null }>,
+  ): void {
     this.countSub?.unsubscribe();
     this.deleteTarget.set(target);
     this.deleteSubmissions.set('loading');
+    this.deleteNotes.set(0);
     this.countSub = count$.subscribe({
-      next: item => this.deleteSubmissions.set(item.submissionCount ?? 'unknown'),
+      next: item => {
+        this.deleteSubmissions.set(item.submissionCount ?? 'unknown');
+        this.deleteNotes.set(item.boardNoteCount ?? 0);
+      },
       error: () => this.deleteSubmissions.set('unknown'),
     });
   }
