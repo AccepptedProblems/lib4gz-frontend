@@ -16,6 +16,7 @@ import {
   ProgressBarComponent,
   SkeletonComponent,
   PageColumnComponent,
+  SidebarToggleComponent,
 } from '../../../shared/components';
 import { ToastService } from '../../../shared/components/toast/toast.component';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
@@ -40,6 +41,7 @@ interface ModuleWithLessons {
     ProgressBarComponent,
     SkeletonComponent,
     PageColumnComponent,
+    SidebarToggleComponent,
   ],
   templateUrl: './course-layout.component.html',
   styleUrl: './course-layout.component.scss',
@@ -73,6 +75,8 @@ export class CourseLayoutComponent implements OnInit {
   gamesActive = signal(false);
   /** Inside a game (`course/:id/games/<slug>`): the navbar is hidden, so the layout takes the full viewport. */
   inGame = signal(false);
+  /** On the Hall of notes (`course/:id/notes`). */
+  notesActive = signal(false);
   sidebarOpen = signal(false);
 
   isTeacher = computed(() => {
@@ -238,6 +242,7 @@ export class CourseLayoutComponent implements OnInit {
     const match = url.match(/\/lesson\/([^/?]+)/);
     this.activeLessonId.set(match ? match[1] : null);
     this.gamesActive.set(/\/games(\/|\?|$)/.test(url));
+    this.notesActive.set(/^\/course\/[^/]+\/notes([?#]|$)/.test(url));
     this.inGame.set(/\/games\/[^/?]+/.test(url));
   }
 
@@ -262,6 +267,11 @@ export class CourseLayoutComponent implements OnInit {
   navigateToGames(): void {
     this.sidebarOpen.set(false);
     this.router.navigate(['games'], { relativeTo: this.route });
+  }
+
+  navigateToNotes(): void {
+    this.sidebarOpen.set(false);
+    this.router.navigate(['notes'], { relativeTo: this.route });
   }
 
   navigateToManage(): void {

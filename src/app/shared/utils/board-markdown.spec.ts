@@ -254,4 +254,11 @@ describe('boardMarkdown', () => {
       });
     }
   });
+
+  it('leaves a full stop out of an address, also before a sign that ends a format', () => {
+    for (const text of ['https://b.c/d.', '**https://b.c/d.**', '~~see https://b.c/d!~~']) {
+      expect(boardMarkdown(text, [])).withContext(text).toContain('href="https://b.c/d"');
+    }
+    expect(boardMarkdown('https://b.c/d.e_f', [])).toContain('href="https://b.c/d.e_f"');
+  });
 });

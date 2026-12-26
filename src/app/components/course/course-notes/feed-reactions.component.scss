@@ -1,0 +1,86 @@
+@use './feed-act' as feed;
+
+:host {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  // The thumb's lines stand under the writer's picture, not its invisible box.
+  padding: var(--spacing-xs) var(--spacing-md) var(--spacing-xs) var(--spacing-sm);
+}
+
+.likes {
+  position: relative;
+  display: flex;
+}
+
+.act { @include feed.act }
+.act--on { color: var(--primary-color-700) }
+.act__icon { font-size: 22px }
+
+.thumb {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+.pick {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: 0;
+  display: flex;
+  gap: var(--spacing-xxs);
+  padding: var(--spacing-xs);
+  border-radius: var(--radius-full);
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-lg), var(--shadow-sm);
+  animation: pick-in var(--duration-fast) var(--easing-ease-out);
+}
+
+.pick__one {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  font-size: 28px;
+  line-height: 1;
+
+  &:hover:not(:disabled), &:focus-visible { transform: translateY(-4px) scale(1.2) }
+  &--mine { background: var(--primary-color-100) }
+}
+
+// Met by the keyboard only: a mouse rests on the thumb and a finger holds it.
+.more {
+  width: 28px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary-color);
+
+  &:not(:focus-visible) {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    clip-path: inset(50%);
+  }
+}
+
+.faces {
+  display: flex;
+  margin-left: auto;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.face + .face { margin-left: -4px }
+
+@keyframes pick-in {
+  from { opacity: 0; transform: translateY(6px) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pick { animation: none }
+  .pick__one:hover:not(:disabled), .pick__one:focus-visible { transform: none }
+}

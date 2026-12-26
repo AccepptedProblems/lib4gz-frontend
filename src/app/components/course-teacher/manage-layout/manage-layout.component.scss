@@ -178,24 +178,6 @@
   color: #ffffff;
 }
 
-.sidebar-toggle {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  background: none;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  color: var(--text-primary-color, #1a1a1a);
-  transition: background 200ms;
-}
-
-.sidebar-toggle:hover { background: var(--surface-hover) }
-.sidebar-toggle .material-icons { font-size: 24px; color: var(--text-secondary-color, #646464) }
-
 .sidebar-backdrop { display: none }
 
 .content-area {
@@ -237,8 +219,6 @@
 }
 
 @media (max-width: bp.$mobile-large-breakpoint) {
-  .sidebar-toggle { display: flex; margin: 8px 16px }
-
   .sidebar {
     position: fixed;
     top: 0;

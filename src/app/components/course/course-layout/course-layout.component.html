@@ -50,9 +50,7 @@
 @if (screenState() === 'loaded' && course(); as course) {
   <div class="course-layout" [class.content-locked]="isContentLocked()" [class.course-layout--no-navbar]="inGame()">
     <!-- Mobile Sidebar Toggle -->
-    <button class="sidebar-toggle" (click)="toggleSidebar()" aria-label="Toggle sidebar">
-      <span class="material-icons">menu</span>
-    </button>
+    <lib-sidebar-toggle (pressed)="toggleSidebar()" />
 
     <!-- Sidebar -->
     <aside
@@ -102,7 +100,7 @@
       <div class="sidebar__material">
         @if (isEnrolled() && !isContentLocked()) {
           <div
-            class="lesson-item games-link"
+            class="lesson-item course-link"
             [class.lesson-item--active]="gamesActive()"
             [attr.aria-current]="gamesActive() ? 'true' : null"
             role="link"
@@ -110,9 +108,23 @@
             (click)="navigateToGames()"
             (keydown.enter)="navigateToGames()"
           >
-            <span class="material-icons lesson-check games-link__icon" aria-hidden="true">sports_esports</span>
+            <span class="material-icons lesson-check course-link__icon" aria-hidden="true">sports_esports</span>
             <div class="lesson-info">
               <span class="text-body-medium lesson-title">Games</span>
+            </div>
+          </div>
+          <div
+            class="lesson-item course-link"
+            [class.lesson-item--active]="notesActive()"
+            [attr.aria-current]="notesActive() ? 'true' : null"
+            role="link"
+            tabindex="0"
+            (click)="navigateToNotes()"
+            (keydown.enter)="navigateToNotes()"
+          >
+            <span class="material-icons lesson-check course-link__icon" aria-hidden="true">dynamic_feed</span>
+            <div class="lesson-info">
+              <span class="text-body-medium lesson-title">Hall of notes</span>
             </div>
           </div>
         }
@@ -222,7 +234,7 @@
     }
 
     <!-- Content Area (child routes) -->
-    <main class="content-area">
+    <main class="content-area page-scroll">
       <lib-page-column>
         <router-outlet />
       </lib-page-column>

@@ -4,6 +4,7 @@ import {
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { tap } from 'rxjs';
 import { A11yModule } from '@angular/cdk/a11y';
 import { BoardService } from '../../../services';
 import { AvatarComponent, ButtonComponent, DialogComponent, PhotoViewerComponent, ToastService } from '../../../shared/components';
@@ -45,6 +46,10 @@ export class BoardPostComponent implements OnInit {
   commentId = input<string | null>(null);
   /** Told of a write that ends after the post is closed, when `changed` can no longer be heard. */
   lateWrite = input<() => void>(() => undefined);
+  /** Off where no board is on screen: Move needs one. */
+  movable = input(true);
+  /** Only the edit box or the delete question, with no post behind it; closing it closes the post. */
+  only = input<'edit' | 'delete' | null>(null);
   closed = output<void>();
   /** The note no longer exists. */
   gone = output<void>();
@@ -82,7 +87,11 @@ export class BoardPostComponent implements OnInit {
     (this.note()?.attachments ?? []).map((a, i) => ({ url: a.url, alt: `Picture ${i + 1}` })));
 
   protected readonly sendReaction = (emoji: BoardEmoji, mine: boolean) =>
-    mine ? this.boardService.react(this.noteId(), emoji) : this.boardService.unreact(this.noteId(), emoji);
+    (mine ? this.boardService.react(this.noteId(), emoji) : this.boardService.unreact(this.noteId(), emoji)).pipe(
+      tap(() => {
+        if (this.destroyed) this.lateWrite()();
+      }),
+    );
 
   constructor() {
     effect(() => this.menu()?.nativeElement.querySelector('button')?.focus({ preventScroll: true }));
@@ -94,10 +103,17 @@ export class BoardPostComponent implements OnInit {
 
   ngOnInit(): void {
     this.boardService.getNote(this.noteId()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: note => this.note.set(note),
+      next: note => {
+        this.note.set(note);
+        if (this.only() === 'edit') this.startEdit();
+        if (this.only() === 'delete') this.confirmingDelete.set(true);
+      },
       error: err => {
         if (err.status === 404) this.gone.emit();
-        else this.loadError.set(apiErrorMessage(err, 'Failed to load the note.'));
+        else if (this.only()) {
+          this.toast.error(apiErrorMessage(err, 'Failed to load the note.'));
+          this.closed.emit();
+        } else this.loadError.set(apiErrorMessage(err, 'Failed to load the note.'));
       },
     });
   }
@@ -201,6 +217,7 @@ export class BoardPostComponent implements OnInit {
     if (this.saving()) return;
     this.editor()?.reset();
     this.editor.set(null);
+    if (this.only()) this.closed.emit();
   }
 
   save(): void {
@@ -224,6 +241,7 @@ export class BoardPostComponent implements OnInit {
           this.note.set(note);
           this.editor.set(null);
           this.changed.emit();
+          if (this.only()) this.closed.emit();
         },
         error: err => {
           if (this.destroyed) {
@@ -238,7 +256,9 @@ export class BoardPostComponent implements OnInit {
   }
 
   cancelDelete(): void {
-    if (!this.deleting()) this.confirmingDelete.set(false);
+    if (this.deleting()) return;
+    this.confirmingDelete.set(false);
+    if (this.only()) this.closed.emit();
   }
 
   remove(): void {
@@ -246,14 +266,18 @@ export class BoardPostComponent implements OnInit {
     this.deleting.set(true);
     this.boardService.removeNote(this.noteId()).subscribe({
       next: () => {
-        if (!this.destroyed) this.deleted.emit(this.noteId());
+        if (this.destroyed) this.lateWrite()();
+        else this.deleted.emit(this.noteId());
       },
       error: err => {
         if (this.destroyed) return;
         this.deleting.set(false);
         this.confirmingDelete.set(false);
         if (err.status === 404) this.gone.emit();
-        else this.toast.error(apiErrorMessage(err, 'Could not delete the note.'));
+        else {
+          this.toast.error(apiErrorMessage(err, 'Could not delete the note.'));
+          if (this.only()) this.closed.emit();
+        }
       },
     });
   }

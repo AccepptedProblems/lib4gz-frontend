@@ -1,0 +1,98 @@
+<article class="post" [attr.aria-label]="'Note by ' + note().author.name">
+  <header class="post__head">
+    <lib-avatar [src]="note().author.avatarUrl" [name]="note().author.name" />
+    <div class="post__who">
+      <span class="text-title-medium">
+        {{ note().author.name }}
+        <span class="material-icons post__in" aria-hidden="true">arrow_right</span>
+        <a
+          class="post__lesson"
+          title="Open this lesson's whiteboard"
+          [routerLink]="['/course', courseId(), 'lesson', note().lessonId, 'summary']"
+          [queryParams]="lessonNumber() ? { prefix: lessonNumber() } : {}"
+        >{{ lessonNumber() }} {{ item().lessonTitle }}</a>
+      </span>
+      <span class="text-body-small post__time">
+        <time [title]="note().createdAt | date: 'MMM d, y, h:mm a'">{{ time() }}</time>
+        @if (note().editedAt) {
+          <span> · Edited</span>
+        }
+      </span>
+    </div>
+    @if (note().canEdit || note().canDelete) {
+      <button type="button" class="post__options" aria-label="Note options" [cdkMenuTriggerFor]="menu">
+        <span class="material-icons" aria-hidden="true">more_horiz</span>
+      </button>
+      <ng-template #menu>
+        <div class="menu" cdkMenu>
+          @if (note().canEdit) {
+            <button type="button" class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="edit.emit()">
+              <span class="material-icons" aria-hidden="true">edit</span>
+              Edit
+            </button>
+          }
+          @if (note().canDelete) {
+            <button type="button" class="menu__item menu__item--delete" cdkMenuItem (cdkMenuItemTriggered)="delete.emit()">
+              <span class="material-icons" aria-hidden="true">delete</span>
+              Delete
+            </button>
+          }
+        </div>
+      </ng-template>
+    }
+  </header>
+
+  <!-- One element for both looks, so an edit that changes the look keeps what watches it. -->
+  <div class="post__body" [class.post__body--panel]="panel()" [style.background]="panel()">
+    <div
+      #text
+      class="post__text"
+      [class]="panel() ? 'text-headline-large' : 'text-body-large'"
+      [class.post__text--cut]="!panel() && !expanded()"
+      tabindex="-1"
+      [innerHTML]="note().content | boardMarkdown: note().mentions"
+    ></div>
+    @if (cut() && !panel()) {
+      <button type="button" class="post__more" (click)="expand()">See more</button>
+    }
+  </div>
+
+  @if (photos().length) {
+    <div class="post__pictures" [attr.data-count]="photos().length">
+      @for (photo of photos(); track $index; let i = $index) {
+        <button type="button" class="post__picture" [attr.aria-label]="'Open picture ' + (i + 1)" (click)="viewer.set(i)">
+          <img [src]="photo.url" [alt]="photo.alt" loading="lazy" (error)="pictureFailed.emit()" />
+        </button>
+      }
+    </div>
+  }
+
+  <app-feed-reactions
+    [reactions]="note().reactions"
+    [send]="send"
+    (settled)="reacted.emit($event)"
+    (failed)="reactionFailed.emit($event)"
+  >
+    <button
+      type="button"
+      class="post__comments"
+      [attr.aria-label]="'Comments, ' + note().commentCount"
+      (click)="opened.emit()"
+    >
+      <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+      @if (note().commentCount) {
+        <span class="text-label-large">{{ note().commentCount }}</span>
+      }
+    </button>
+  </app-feed-reactions>
+</article>
+
+@if (viewer() !== null) {
+  <lib-photo-viewer
+    [photos]="photos()"
+    [index]="viewer()!"
+    [open]="true"
+    (indexChange)="viewer.set($event)"
+    (close)="viewer.set(null)"
+  />
+}

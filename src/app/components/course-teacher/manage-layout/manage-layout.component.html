@@ -43,9 +43,7 @@
 @if (screenState() === 'loaded' && course(); as course) {
   <div class="manage-layout">
     <!-- Mobile Sidebar Toggle -->
-    <button class="sidebar-toggle" (click)="toggleSidebar()" aria-label="Toggle sidebar">
-      <span class="material-icons">menu</span>
-    </button>
+    <lib-sidebar-toggle (pressed)="toggleSidebar()" />
 
     <!-- Sidebar -->
     <aside
@@ -144,7 +142,7 @@
     }
 
     <!-- Main Content -->
-    <main class="content-area">
+    <main class="content-area page-scroll">
       <lib-page-column>
         <router-outlet />
       </lib-page-column>

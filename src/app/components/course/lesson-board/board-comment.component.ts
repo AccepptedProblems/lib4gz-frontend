@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BoardService } from '../../../services';
@@ -41,12 +41,15 @@ export const COMMENT_COUNT_FROM = 500;
 export class BoardCommentComponent {
   private readonly boardService = inject(BoardService);
   private readonly toast = inject(ToastService);
+  private readonly injector = inject(Injector);
   readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   comment = input.required<BoardCommentResponse>();
   lessonId = input.required<string>();
   marked = input(false);
 
+  /** Told of a delete that ends after the post is closed, when `removed` can no longer be heard. */
+  lateWrite = input<() => void>(() => undefined);
   reply = output<void>();
   /** The quote of the message answered was pressed. */
   jump = output<string>();
@@ -63,10 +66,15 @@ export class BoardCommentComponent {
   readonly editError = signal('');
   readonly saving = signal(false);
   readonly discarding = signal(false);
+  /** The "More actions" menu, with Delete. */
+  readonly menuOpen = signal(false);
   readonly confirmingDelete = signal(false);
   readonly deleting = signal(false);
   readonly viewerOpen = signal(false);
   readonly viewerIndex = signal(0);
+  private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
+  private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
+  private readonly editBox = viewChild(BoardTextBoxComponent);
   private destroyed = false;
   /** What the edit started from, to know whether Esc would lose something. */
   private before = { text: '', pictures: '' };
@@ -86,6 +94,16 @@ export class BoardCommentComponent {
     : this.boardService.unreactComment(this.comment().id, emoji);
 
   constructor() {
+    effect(onCleanup => {
+      const menu = this.menu()?.nativeElement;
+      if (!menu) return;
+      menu.scrollIntoView({ block: 'nearest' });
+      menu.querySelector('button')?.focus({ preventScroll: true });
+      const onPress = (event: PointerEvent) => this.onPress(event);
+      // Capturing, to hear a press beside the post before the post does.
+      document.addEventListener('pointerdown', onPress, true);
+      onCleanup(() => document.removeEventListener('pointerdown', onPress, true));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.editor()?.reset();
@@ -97,6 +115,21 @@ export class BoardCommentComponent {
     this.viewerOpen.set(true);
   }
 
+  /** Focus goes back to "More actions", where the delete confirm returns it too. */
+  closeMenu(): void {
+    this.menuOpen.set(false);
+    this.menuButton()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  /** A press outside the open menu closes it. Beside the post, it must not close the post as well. */
+  private onPress(event: PointerEvent): void {
+    const target = event.target as Node;
+    if (this.menuButton()?.nativeElement.parentElement?.contains(target)) return;
+    this.menuOpen.set(false);
+    const post = this.element.closest('.post');
+    if (post && !post.contains(target)) event.stopPropagation();
+  }
+
   startEdit(): void {
     const comment = this.comment();
     const people = taggedIn(comment.content, comment.mentions);
@@ -105,6 +138,8 @@ export class BoardCommentComponent {
     this.editError.set('');
     this.editor.set(new PictureDraft(this.boardService, this.toast, comment.attachments));
     this.before = { text: this.editText(), pictures: this.editor()!.ids().join() };
+    // The button pressed goes away with the bar.
+    afterNextRender(() => this.editBox()?.focusAtEnd(), { injector: this.injector });
   }
 
   /** Cancel and Esc: a changed edit is dropped only after asking. */
@@ -162,7 +197,8 @@ export class BoardCommentComponent {
     this.deleting.set(true);
     this.boardService.removeComment(this.comment().id).subscribe({
       next: () => {
-        if (!this.destroyed) this.removed.emit();
+        if (this.destroyed) this.lateWrite()();
+        else this.removed.emit();
       },
       error: err => {
         if (this.destroyed) return;
@@ -184,6 +220,7 @@ export class BoardCommentComponent {
     if (this.confirmingDelete()) this.cancelDelete();
     else if (this.discarding()) this.discarding.set(false);
     else if (this.editor()) this.cancelEdit();
+    else if (this.menuOpen()) this.closeMenu();
     else return;
     event.stopPropagation();
   }

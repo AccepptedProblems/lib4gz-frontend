@@ -61,7 +61,7 @@
   &.normal .textarea-field {
     textarea {
       min-height: 45px;
-      padding: 16px;
+      padding: 16px var(--textarea-padding-end, 16px) 16px 16px;
       border-radius: 8px;
     }
 

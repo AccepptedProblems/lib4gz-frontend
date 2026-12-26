@@ -5,40 +5,47 @@ import type { BoardPerson } from '../models/board.model';
 /** `<@usr_…>`. The id is opaque: it is only looked up in the `mentions` list. */
 const MENTION = /<@(usr_[^\s<>]+)>/y;
 
-/** The `zero` preset knows plain paragraphs only. What is not enabled here stays text. */
-const markdown = new MarkdownIt('zero', {
-  html: false,
-  linkify: true,
-  breaks: true,
-  maxNesting: 100,
-}).enable([
-  'emphasis',
-  'strikethrough',
-  'backticks',
-  'code',
-  'fence',
-  'blockquote',
-  'list',
-  'link',
-  'autolink',
-  'escape',
-  'newline',
-]);
+/** What a note may hold. The typing box reads a text by the same rules (`text-format.ts`). */
+export function boardParser() {
+  // The `zero` preset knows plain paragraphs only. What is not enabled here stays text.
+  const parser = new MarkdownIt('zero', {
+    html: false,
+    linkify: true,
+    breaks: true,
+    maxNesting: 100,
+  }).enable([
+    'emphasis',
+    'strikethrough',
+    'backticks',
+    'code',
+    'fence',
+    'blockquote',
+    'list',
+    'link',
+    'autolink',
+    'escape',
+    'newline',
+  ]);
 
-// A bare address becomes a link by the inline rule alone. `enable('linkify')` on the parser would
-// also turn on the core rule of that name, which reads finished text, a mentioned person's name too.
-markdown.inline.ruler.enable('linkify');
-markdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
+  // A bare address becomes a link by the inline rule alone. `enable('linkify')` on the parser would
+  // also turn on the core rule of that name, which reads finished text, a mentioned person's name too.
+  parser.inline.ruler.enable('linkify');
+  parser.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
 
-// `linkify-it` keeps these signs at the end of an address: `https://b.c/d: see`, `~~https://b.c/d~~`.
-const matchAtStart = markdown.linkify.matchAtStart.bind(markdown.linkify);
-markdown.linkify.matchAtStart = text => {
-  const match = matchAtStart(text);
-  if (match) match.url = match.url.replace(/[:_~*]+$/, '');
-  return match;
-};
+  // `linkify-it` keeps these signs at the end of an address: `https://b.c/d: see`, `~~https://b.c/d~~`,
+  // and then a full stop before them: `**https://b.c/d.**`.
+  const matchAtStart = parser.linkify.matchAtStart.bind(parser.linkify);
+  parser.linkify.matchAtStart = text => {
+    const match = matchAtStart(text);
+    if (match) match.url = match.url.replace(/[.,;!?:_~*]*[:_~*]$/, '');
+    return match;
+  };
 
-markdown.validateLink = url => /^https?:\/\/./i.test(url);
+  parser.validateLink = url => /^https?:\/\/./i.test(url);
+  return parser;
+}
+
+const markdown = boardParser();
 
 // Two links the parser makes and should not go back to text: `[a]()`, which never reaches
 // `validateLink`, and the inner one of `[a <https://b.c>](https://d.e)`, a link inside a link.

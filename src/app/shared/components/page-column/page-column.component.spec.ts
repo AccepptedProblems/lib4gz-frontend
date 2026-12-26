@@ -10,6 +10,7 @@ class ScreenComponent {}
 const routes: Routes = [
   { path: 'plain', component: ScreenComponent },
   { path: 'form', component: ScreenComponent, data: { pageWidth: 'form' } },
+  { path: 'feed', component: ScreenComponent, data: { pageWidth: 'feed' } },
   { path: 'reading', component: ScreenComponent, data: { pageWidth: 'reading' } },
   { path: 'wide', component: ScreenComponent, data: { pageWidth: 'wide' } },
   { path: 'none', component: ScreenComponent, data: { pageWidth: 'none', pageFill: true } },
@@ -65,7 +66,7 @@ describe('PageColumnComponent', () => {
     expectHost(host, 'wide', ['page-column', 'page-column--wide']);
   });
 
-  for (const width of ['form', 'reading', 'wide']) {
+  for (const width of ['form', 'feed', 'reading', 'wide']) {
     it(`takes the ${width} width from the route`, async () => {
       const host = create();
       await go(`/${width}`);
@@ -77,6 +78,16 @@ describe('PageColumnComponent', () => {
     const host = create();
     await go('/none');
     expectHost(host, 'none', []);
+  });
+
+  it('as a bar keeps the width and the gutter of the column, and never fills', async () => {
+    const host = create();
+    fixture.componentRef.setInput('bar', true);
+    await go('/fill');
+    expectHost(host, 'reading', ['page-column', 'page-column--bar', 'page-column--reading']);
+    await go('/none');
+    expect(Array.from(host.classList)).toContain('page-column');
+    expect(host.style.display).toBe('block');
   });
 
   it('reads the current route when it is created after the navigation', async () => {

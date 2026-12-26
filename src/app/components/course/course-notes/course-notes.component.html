@@ -1,0 +1,63 @@
+<h2 class="text-headline-medium text-primary title">Hall of notes</h2>
+
+<div class="feed">
+  @for (item of items(); track item.note.id) {
+    <app-feed-post
+      [item]="item"
+      [courseId]="courseId()"
+      [lessonNumber]="lessonNumbers().get(item.note.lessonId) ?? ''"
+      (opened)="openNote(item.note.id)"
+      (edit)="act(item.note.id, 'edit')"
+      (delete)="act(item.note.id, 'delete')"
+      (reacted)="onReacted(item.note.id, $event)"
+      (reactionFailed)="onReactionFailed(item.note.id, $event)"
+      (pictureFailed)="onPictureFailed(item.note.id)"
+    />
+  }
+
+  @if (error()) {
+    <div class="failed" role="alert">
+      <p class="text-body-large failed__text">{{ error() }}</p>
+      <lib-button variant="secondary" size="md" (buttonClick)="load()">Retry</lib-button>
+    </div>
+  } @else if (loading()) {
+    <div class="waiting" aria-label="Loading notes" aria-busy="true">
+      <lib-skeleton width="40%" height="20px" />
+      <lib-skeleton width="100%" height="16px" />
+      <lib-skeleton width="100%" height="200px" variant="rect" />
+    </div>
+  } @else if (nextCursor()) {
+    <div #end class="end"></div>
+  } @else if (items()?.length) {
+    <p class="text-body-medium seen">You have seen every note.</p>
+  } @else if (items()) {
+    <lib-empty-state
+      icon="dynamic_feed"
+      title="No notes yet"
+      message="Open a lesson and pin the first note on its whiteboard, in the Summary tab."
+    />
+  }
+</div>
+
+@for (open of openNotes(); track open.noteId) {
+  <app-board-post
+    [noteId]="open.noteId"
+    [movable]="false"
+    [lateWrite]="lateWrite(open.noteId)"
+    (closed)="closeNote()"
+    (gone)="onGone(open.noteId)"
+    (deleted)="onDeleted($event)"
+  />
+}
+
+@for (act of acting(); track act) {
+  <app-board-post
+    [noteId]="act.noteId"
+    [only]="act.what"
+    [lateWrite]="lateWrite(act.noteId)"
+    (changed)="refresh(act.noteId)"
+    (closed)="acting.set([])"
+    (gone)="onGone(act.noteId)"
+    (deleted)="onDeleted($event)"
+  />
+}

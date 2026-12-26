@@ -159,6 +159,7 @@ describe('app routes', () => {
 
     const frames: [string, Type<CourseLayoutComponent | ManageLayoutComponent>, string, string][] = [
       ['/course/c1/lesson/l1', CourseLayoutComponent, 'app-course-layout', 'page-column page-column--wide page-column--fill'],
+      ['/course/c1/notes', CourseLayoutComponent, 'app-course-layout', 'page-column page-column--feed'],
       ['/course/c1/games/lightning-kart', CourseLayoutComponent, 'app-course-layout', ''],
       ['/course/c1/manage/material', ManageLayoutComponent, 'app-manage-layout', 'page-column page-column--wide'],
       ['/course/c1/manage/material/lesson/l1', ManageLayoutComponent, 'app-manage-layout', 'page-column page-column--reading'],

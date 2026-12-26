@@ -59,6 +59,7 @@ export const routes: Routes = [
         loadComponent: () => import('./components/course/course-layout/course-layout.component').then(m => m.CourseLayoutComponent),
         children: [
           { path: '', pathMatch: 'full', loadComponent: () => import('./components/course/course-home/course-home.component').then(m => m.CourseHomeComponent) },
+          { path: 'notes', title: 'Hall of notes · Lib4GZ', data: { pageWidth: 'feed' }, loadComponent: () => import('./components/course/course-notes/course-notes.component').then(m => m.CourseNotesComponent) },
           // The Games page, then one route per entry in the games list. `race` is the old address of Lightning Kart.
           { path: 'games', title: 'Games · Lib4GZ', loadComponent: () => import('./components/course/course-games/course-games.component').then(m => m.CourseGamesComponent) },
           ...GAMES.map(g => ({ path: `games/${g.slug}`, title: `${g.name} · Lib4GZ`, data: { pageWidth: 'none' }, loadComponent: g.loadComponent })),

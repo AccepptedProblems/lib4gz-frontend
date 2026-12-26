@@ -10,6 +10,7 @@ import {
   BoardNoteResponse,
   BoardPerson,
   BoardResponse,
+  CourseNote,
   CreateBoardCommentRequest,
   CreateBoardNoteRequest,
   CursorPage,
@@ -26,6 +27,13 @@ export class BoardService {
 
   get(lessonId: string): Observable<BoardResponse> {
     return this.http.get<BoardResponse>(`${this.apiUrl}/v1/lessons/${lessonId}/board`);
+  }
+
+  /** The notes of every board of a course, newest first, ten at a time. */
+  courseNotes(courseId: string, cursor: string | null): Observable<CursorPage<CourseNote>> {
+    return this.http.get<CursorPage<CourseNote>>(`${this.apiUrl}/v1/courses/${courseId}/board-notes`, {
+      params: cursor ? { limit: 10, cursor } : { limit: 10 },
+    });
   }
 
   pin(lessonId: string, request: CreateBoardNoteRequest): Observable<BoardNoteResponse> {

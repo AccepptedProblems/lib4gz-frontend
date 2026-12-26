@@ -2,13 +2,64 @@
   <lib-avatar size="sm" [src]="comment().author.avatarUrl" [name]="comment().author.name" />
   <div class="comment__main">
     <header class="comment__head">
-      <span class="text-title-small comment__name">{{ comment().author.name }}</span>
-      <span class="text-body-small comment__time">
-        {{ comment().createdAt | date: 'MMM d, h:mm a' }}
-        @if (comment().editedAt) {
-          <span class="comment__edited">(edited)</span>
-        }
-      </span>
+      <div class="comment__who">
+        <span class="text-title-small comment__name">{{ comment().author.name }}</span>
+        <span class="text-body-small comment__time">
+          {{ comment().createdAt | date: 'MMM d, h:mm a' }}
+          @if (comment().editedAt) {
+            <span class="comment__edited">(edited)</span>
+          }
+        </span>
+      </div>
+
+      @if (!editor()) {
+        <div class="comment__bar" [class.comment__bar--open]="menuOpen()" role="group" aria-label="Comment actions">
+          <button type="button" class="comment__bar-button comment__reply" aria-label="Reply" title="Reply" (click)="reply.emit()">
+            <span class="material-icons" aria-hidden="true">reply</span>
+          </button>
+          @if (comment().canEdit) {
+            <button type="button" class="comment__bar-button comment__edit-button" aria-label="Edit" title="Edit" (click)="startEdit()">
+              <span class="material-icons" aria-hidden="true">edit</span>
+            </button>
+          }
+          @if (comment().canDelete) {
+            <div class="comment__options">
+              <button
+                #menuButton
+                type="button"
+                class="comment__bar-button comment__more"
+                aria-label="More actions"
+                title="More actions"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="menuOpen()"
+                (click)="menuOpen.set(!menuOpen())"
+              >
+                <span class="material-icons" aria-hidden="true">more_horiz</span>
+              </button>
+              @if (menuOpen()) {
+                <div
+                  #menu
+                  class="comment__menu"
+                  role="menu"
+                  aria-label="More actions"
+                  (keydown.tab)="closeMenu()"
+                  (keydown.shift.tab)="closeMenu()"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="comment__menu-item comment__delete"
+                    (click)="closeMenu(); confirmingDelete.set(true)"
+                  >
+                    <span class="material-icons" aria-hidden="true">delete</span>
+                    Delete
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
     </header>
 
     @if (comment().replyTo; as to) {
@@ -25,6 +76,8 @@
         <app-board-text-box
           [(value)]="editText"
           [(people)]="editPeople"
+          [pictures]="draft"
+          [saving]="saving()"
           [lessonId]="lessonId()"
           ariaLabel="Edit comment"
           [minRows]="2"
@@ -32,7 +85,7 @@
         @if (length() >= countFrom) {
           <p class="comment__count text-body-small" [class.comment__count--over]="length() > max">{{ length() }} / {{ max }}</p>
         }
-        <app-board-pictures [draft]="draft" [lessonId]="lessonId()" [disabled]="saving()" />
+        <app-board-pictures [draft]="draft" [disabled]="saving()" />
         @if (editError()) {
           <p class="comment__error text-body-medium" role="alert">{{ editError() }}</p>
         }
@@ -64,18 +117,6 @@
         (settled)="reacted.emit($event)"
         (failed)="onReactionFailed($event)"
       />
-
-      <div class="comment__actions">
-        <button type="button" class="comment__action comment__reply text-label-medium" (click)="reply.emit()">Reply</button>
-        @if (comment().canEdit) {
-          <button type="button" class="comment__action comment__edit-button text-label-medium" (click)="startEdit()">Edit</button>
-        }
-        @if (comment().canDelete) {
-          <button type="button" class="comment__action comment__delete text-label-medium" (click)="confirmingDelete.set(true)">
-            Delete
-          </button>
-        }
-      </div>
     }
   </div>
 </article>

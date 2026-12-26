@@ -3,6 +3,7 @@
 // The number is the content's width; the gutters sit outside it.
 :root {
   --page-width-form: 560px;
+  --page-width-feed: 680px;
   --page-width-reading: 800px;
   --page-width-wide: 1120px;
   --page-gutter: var(--spacing-xl);
@@ -23,6 +24,10 @@
   max-width: calc(var(--page-width-form) + 2 * var(--page-gutter));
 }
 
+.page-column--feed {
+  max-width: calc(var(--page-width-feed) + 2 * var(--page-gutter));
+}
+
 .page-column--reading {
   max-width: calc(var(--page-width-reading) + 2 * var(--page-gutter));
 }
@@ -33,4 +38,15 @@
 
 .page-column--fill {
   height: 100%;
+}
+
+.page-column--bar {
+  padding-block: var(--spacing-sm) 0;
+}
+
+// The area a page scrolls in, and a bar above it. Both keep room for the scroll bar, so a centred column has
+// the same edges in the two. Only where the bar shows: elsewhere a page without a scroll bar needs no room.
+// A page with no column, such as a game, fills the area to its edge.
+.page-scroll:has(> .page-column) {
+  @media (max-width: $mobile-large-breakpoint) { scrollbar-gutter: stable }
 }

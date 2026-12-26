@@ -13,7 +13,7 @@ export function taggedIn(stored: string, mentions: readonly BoardPerson[]): Boar
 }
 
 /** Only the block rules that tell where code is. */
-const blocks = new MarkdownIt('zero').enable(['code', 'fence', 'blockquote', 'list']);
+export const blocks = new MarkdownIt('zero').enable(['code', 'fence', 'blockquote', 'list']);
 
 function backslashesBefore(text: string, at: number): number {
   let n = 0;

@@ -152,6 +152,22 @@ describe('BoardPostComponent', () => {
     expect(deleted).toEqual(['bnt_1']);
   });
 
+  it('tells the board of a delete that ends after the post is closed', () => {
+    create(post({ canDelete: true }));
+    const late = jasmine.createSpy('late');
+    fixture.componentRef.setInput('lateWrite', late);
+    const answer = new Subject<void>();
+    service.removeNote.and.returnValue(answer);
+    openMenu();
+    element('.post__delete').click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelectorAll('.dialog__actions button')[1] as HTMLElement).click();
+    fixture.destroy();
+    expect(late).not.toHaveBeenCalled();
+    answer.next();
+    expect(late).toHaveBeenCalledTimes(1);
+  });
+
   it('saves an edit with the pictures kept', () => {
     const component = create(post({ canEdit: true, attachments: [{ id: 'bat_1', url: 'data:,' } as never] }));
     service.updateNote.and.returnValue(of(post({ content: 'New', editedAt: 1 })));
@@ -201,6 +217,30 @@ describe('BoardPostComponent', () => {
     fixture.destroy();
     answer.next(post());
     expect(late).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the board of a reaction that ends after the post is closed, and of no refused one', () => {
+    create(post());
+    const late = jasmine.createSpy('late');
+    fixture.componentRef.setInput('lateWrite', late);
+    fixture.detectChanges();
+    const answers = { LIKE: new Subject<void>(), LOVE: new Subject<void>() } as Record<string, Subject<void>>;
+    service.react.and.callFake((_, emoji) => answers[emoji]);
+    fixture.nativeElement.querySelectorAll('.reaction')[0].click();
+    fixture.nativeElement.querySelectorAll('.reaction')[1].click();
+    fixture.destroy();
+    expect(late).not.toHaveBeenCalled();
+    answers['LIKE'].next();
+    answers['LOVE'].error(new HttpErrorResponse({ status: 500 }));
+    expect(late).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no Move where no board is on screen', () => {
+    create(post({ canMove: true }));
+    expect(element('.post__move')).not.toBeNull();
+    fixture.componentRef.setInput('movable', false);
+    fixture.detectChanges();
+    expect(element('.post__move')).toBeNull();
   });
 
   it('asks before X, the backdrop, Esc or Move drops a written comment', () => {

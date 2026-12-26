@@ -14,6 +14,7 @@
             [comment]="comment"
             [lessonId]="lessonId()"
             [marked]="marked() === comment.id"
+            [lateWrite]="lateWrite()"
             (reply)="replyTo(comment)"
             (jump)="jumpTo($event)"
             (saved)="onSaved($event)"
@@ -46,6 +47,8 @@
     #box
     [(value)]="draft"
     [(people)]="draftPeople"
+    [pictures]="pictures"
+    [saving]="sending()"
     [lessonId]="lessonId()"
     placeholder="Write a comment..."
     ariaLabel="Comment text"
@@ -54,7 +57,7 @@
   @if (length() >= countFrom) {
     <p class="composer__count text-body-small" [class.composer__count--over]="length() > max">{{ length() }} / {{ max }}</p>
   }
-  <app-board-pictures [draft]="pictures" [lessonId]="lessonId()" [disabled]="sending()" />
+  <app-board-pictures [draft]="pictures" [disabled]="sending()" />
   @if (error()) {
     <p class="composer__error text-body-medium" role="alert">{{ error() }}</p>
   }

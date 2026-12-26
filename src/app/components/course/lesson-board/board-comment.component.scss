@@ -6,6 +6,7 @@
 }
 
 .comment {
+  position: relative;
   display: flex;
   gap: var(--spacing-sm);
   padding: var(--spacing-xs);
@@ -25,9 +26,17 @@
 
 .comment__head {
   display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+}
+
+.comment__who {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--spacing-sm);
+  column-gap: var(--spacing-sm);
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -83,18 +92,85 @@
   gap: var(--spacing-sm);
 }
 
-.comment__actions {
+// Above the comment's top edge by no more than the gap to the one before.
+.comment__bar {
+  --lift: calc(-1 * (var(--spacing-sm) + var(--spacing-xs)));
+  position: absolute;
+  top: var(--lift);
+  right: var(--spacing-xs);
   display: flex;
-  gap: var(--spacing-md);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+  // Not `visibility`: Tab must reach the buttons. Unseen, it lets a press through.
+  opacity: 0;
+  pointer-events: none;
 }
 
-.comment__action {
-  min-height: 28px;
+.comment:hover .comment__bar,
+.comment__bar:focus-within,
+.comment__bar--open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.comment__bar-button {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
   padding: 0;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
   background: none;
   color: var(--text-secondary-color);
 
-  &:hover:not(:disabled) { background: none; transform: none; text-decoration: underline }
+  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+
+  .material-icons { font-size: 18px }
+}
+
+.comment__options { position: relative }
+
+.comment__menu {
+  position: absolute;
+  // Over the bars of the comments below.
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  width: 160px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-lg);
+}
+
+.comment__menu-item {
+  justify-content: flex-start;
+  gap: var(--spacing-sm);
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  background: none;
+
+  &:hover:not(:disabled) { transform: none }
+  &:hover, &:focus-visible { background: var(--surface-hover) }
+
+  .material-icons { font-size: 18px }
 }
 
 .comment__delete { color: var(--error-color) }
+
+// Always there on touch, so it takes its own room beside the name and the time.
+@media (hover: none) {
+  .comment__bar {
+    position: static;
+    flex-shrink: 0;
+    margin-top: var(--lift);
+    border: none;
+    background: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .comment__bar-button { width: 44px; height: 44px }
+}

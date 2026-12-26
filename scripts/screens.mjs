@@ -8,22 +8,29 @@
 // --census also writes <picture name>.json beside each picture: the styles of its text and typing boxes (scripts/type-census.mjs).
 // --layout also writes <picture name>.layout.json: each page column's gaps and width (scripts/layout-census.mjs), and
 // <moment>-wide.layout.json: the same in a 1920 by 1080 window, with no picture (at 1440 a wide column beside a sidebar
-// fills its area, so it cannot be seen off centre). It fails the run, one line per broken rule, when a column is off
-// centre, lacks the page's gutter, is not the width its name says or names another than its moment's (WIDTHS), or when a
+// fills its area, so it cannot be seen off centre), and <moment>-narrow.layout.json, 710 by 800: the burger shows and the
+// narrower columns are centred. It fails the run, one line per broken rule, when a column is off
+// centre, starts on another line than the burger, lacks the page's gutter, is not the width its name says or names another than its moment's (WIDTHS), or when a
 // moment other than login and attempt has no column.
 //
 // Moments (routes in src/app/app.routes.ts): login, dashboard, profile, lesson-summary, lesson-exercises,
 // lesson-submissions, lesson-submissions-sheet (the first exercise opened and its first question pressed, so the side
 // sheet of hand-ins is open), attempt (an exercise attempt whose first exercise is multiple choice), manage-material,
+// manage-material-empty (no module yet), manage-material-add (the title box of a new module), manage-material-outline (Fast Create with a paste),
 // manage-enrollment, manage-lesson (lesson detail), manage-editor (exercise editor), manage-game-questions,
 // manage-submissions (the lessons with hand-ins), manage-submissions-students (one lesson, By student),
+// manage-submissions-mark-all (the question "Mark all as reviewed" asks first),
 // manage-submissions-student (one student's lesson: the review and the answers), manage-submissions-questions (one
 // lesson, By question, its first question, a multiple choice one, chosen), course-home (the course's home as a student
 // sees it while the course has no lesson yet, else the app goes on to the first lesson), course-games (the Games page)
+// course-notes (the Hall of notes, with a post of every kind), course-notes-open (a note of it with its comments),
+// note-format, comment-format and comment-edit-format (text selected in the box of a note, a new comment and an edited
+// comment, so the formatting bar shows), note-pictures-full (a note edited with its four pictures), comment-actions (a
+// comment's bar with its menu open),
 // manage-fisher-quizzes (Tangerine Fisher's quiz list) and bell (the dashboard with the notification panel open; opening it
 // clears the bell's number, which the other moments with a navbar show).
-// lesson-exercises, attempt, course-home and course-games are seen as a student (`learner`), the rest as the teacher.
-// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 42 files for the 21 moments.
+// lesson-exercises, attempt, course-home, course-games and the moments of notes and comments are seen as a student (`learner`), the rest as the teacher.
+// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 64 files for the 32 moments.
 // manage-submissions-student and manage-submissions-questions are taller (their `height`), so the whole screen is in one
 // picture: the manage area scrolls inside the window.
 //
@@ -50,7 +57,20 @@ const LESSON = 'les_pic';
 const L = `/course/${COURSE}/lesson/${LESSON}`;
 const M = `/course/${COURSE}/manage`;
 // twoLessons: the module holds a second lesson, so the lesson screen shows its Previous and Next bar
-// route: where to go; text: shown once the screen has its data; show: scrolled into view before the picture; steps: [selector to click, text or selector awaited after]
+// route: where to go; text: shown once the screen has its data; show: scrolled into view before the picture; steps: [selector to click or script to run, selector awaited after]
+// types `text` in a box and selects `word` of it
+const selectIn = (box, word, text) => `(() => {
+  const area = document.querySelector('${box} textarea');
+  const text = ${JSON.stringify(text ?? null)};
+  if (text !== null) { area.value = text; area.dispatchEvent(new Event('input', { bubbles: true })); }
+  area.focus();
+  const at = area.value.indexOf('${word}');
+  area.setSelectionRange(at, at + ${word.length});
+})()`;
+// a paste into Fast Create with a line of each kind the preview words
+const OUTLINE = 'Here is your outline:\n1. Unit 1: Stories\n- Reading a story\n- Writing your own story\n\n2. Unit 2: Poems\n- Rhyme and rhythm\n- Thơ lục bát\n- Rhyme and rhythm';
+const OPEN_NOTE = ['.post__comments', '.layer .comments__list'];
+const EDIT_NOTE = [['.layer .post__kebab', '.layer .post__edit'], ['.layer .post__edit', 'app-board-composer textarea']];
 const MOMENTS = {
   login: { route: '/login', text: 'Sign in', signedIn: false },
   dashboard: { route: '/', text: 'Math Club' },
@@ -61,8 +81,15 @@ const MOMENTS = {
   'lesson-submissions-sheet': { route: `${L}/submissions`, text: 'Reading check', steps: [['.exercise-card--clickable', '.question-item'], ['.question-item', '.submission-message']] },
   attempt: { route: `${L}/attempt`, text: 'Who is the main character', learner: true, show: '.answer-review__comment' },
   'manage-material': { route: `${M}/material`, text: 'Reading a story' },
+  'manage-material-empty': { route: `${M}/material`, text: 'No modules yet', noModules: true },
+  'manage-material-add': { route: `${M}/material`, text: 'Reading a story', steps: [['.material-header__add button', '.module-add-form']] },
+  'manage-material-outline': { route: `${M}/material`, text: 'Reading a story', height: { desktop: 1250, phone: 1450 }, steps: [
+    [{ run: `document.querySelector('.material-header__actions button').click()` }, '.outline textarea'],
+    [{ run: selectIn('.outline', 'Here', OUTLINE) }, '.preview'],
+  ] },
   'manage-submissions': { route: `${M}/submissions`, text: 'handed in' },
   'manage-submissions-students': { route: `${M}/submissions/lesson/${LESSON}`, text: 'exercises handed in' },
+  'manage-submissions-mark-all': { route: `${M}/submissions/lesson/${LESSON}`, text: 'exercises handed in', steps: [['.student-list__head button', '[role="dialog"]']] },
   'manage-submissions-student': { route: `${M}/submissions/lesson/${LESSON}/student/usr_linh`, text: 'left to review', height: { desktop: 1800, phone: 2330 } },
   'manage-submissions-questions': { route: `${M}/submissions/lesson/${LESSON}?view=questions`, text: 'Open hand-in', height: { desktop: 1200, phone: 1500 } },
   'manage-enrollment': { route: `${M}/enrollment`, text: 'Bao Le' },
@@ -71,6 +98,13 @@ const MOMENTS = {
   'manage-game-questions': { route: `${M}/game-questions`, text: 'What is the capital of France' },
   'course-home': { route: `/course/${COURSE}`, text: 'Select a lesson from the sidebar', learner: true, noLessons: true },
   'course-games': { route: `/course/${COURSE}/games`, text: 'Pick a game to play', learner: true },
+  'course-notes': { route: `/course/${COURSE}/notes`, text: 'You have seen every note', learner: true, height: { desktop: 3000, phone: 2900 } },
+  'course-notes-open': { route: `/course/${COURSE}/notes`, text: 'You have seen every note', learner: true, steps: [OPEN_NOTE] },
+  'note-format': { route: `/course/${COURSE}/notes`, text: 'You have seen every note', learner: true, steps: [OPEN_NOTE, ...EDIT_NOTE, [{ run: selectIn('app-board-composer', 'main character') }, '.tools']] },
+  'note-pictures-full': { route: `/course/${COURSE}/notes?note=bnt_feed_7`, text: 'You have seen every note', learner: true, steps: EDIT_NOTE },
+  'comment-format': { route: `/course/${COURSE}/notes`, text: 'You have seen every note', learner: true, steps: [OPEN_NOTE, [{ run: selectIn('.composer', 'hungry', 'The fox is only hungry.') }, '.tools']] },
+  'comment-edit-format': { route: `/course/${COURSE}/notes`, text: 'You have seen every note', learner: true, steps: [OPEN_NOTE, ['.comment__edit-button', '.comment__edit textarea'], [{ run: selectIn('.comment__edit', 'crow') }, '.tools']] },
+  'comment-actions': { route: `/course/${COURSE}/notes`, text: 'You have seen every note', learner: true, steps: [OPEN_NOTE, ['.comment__more', '.comment__menu']] },
   'manage-fisher-quizzes': { route: `${M}/fisher-quizzes`, text: 'Animals and their homes' },
   bell: { route: '/', text: 'Math Club', steps: [['.bell-btn', '.line']] },
 };
@@ -80,13 +114,18 @@ const SIZES = [
 ];
 const CENSUS = process.argv.includes('--census');
 const LAYOUT = process.argv.includes('--layout');
-// --layout's second window, measured only
-const WIDE = { name: 'wide', width: 1920, height: 1080, mobile: false };
+// --layout's other windows, measured only
+const MEASURED = [
+  { name: 'wide', width: 1920, height: 1080, mobile: false },
+  { name: 'narrow', width: 710, height: 800, mobile: false },
+];
 // moments --layout allows to have no page column
 const NO_COLUMN = new Set(['login', 'attempt']);
 // the width each other moment's column must name; a moment not listed is wide
 const WIDTHS = {
   profile: 'form', 'manage-lesson': 'reading', 'manage-editor': 'reading',
+  'course-notes': 'feed', 'course-notes-open': 'feed', 'note-format': 'feed', 'note-pictures-full': 'feed',
+  'comment-format': 'feed', 'comment-edit-format': 'feed', 'comment-actions': 'feed',
 };
 const [OUT, ...ASKED] = process.argv.slice(2).filter(a => a !== '--census' && a !== '--layout');
 if (!OUT || ASKED.some(m => !(m in MOMENTS))) {
@@ -142,6 +181,8 @@ const question = (exId, i, content, meta) => ({ id: `q_${exId}_${i}`, exerciseId
 let learner = false;
 // set per moment: the course has its module but no lesson in it
 let noLessons = false;
+// set per moment: the course has no module
+let noModules = false;
 // set per moment: the module holds a second lesson
 let twoLessons = false;
 // a student's view of the multiple choice questions: options carry the text only
@@ -283,6 +324,37 @@ const BOARD_NOTES = [
 ];
 const BOARD = { width: 2000, height: 1500, noteSize: 240, gap: 20, maxNotes: 15, maxNotesPerPerson: 2, myNoteCount: 1, notes: BOARD_NOTES };
 
+// ---- the Hall of notes: short on its colour, one picture, long, three pictures, four, two, and a list ------------------
+const picture = (id, sky, hill) => ({
+  id, kind: 'IMAGE', contentType: 'image/svg+xml', sizeBytes: 900, createdAt: T0,
+  url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="${sky}"/><path d="M0 440 220 200 400 400 580 240 800 460V600H0z" fill="${hill}"/></svg>`)}`,
+});
+const PICTURES = [picture('att_1', '#bfe3f5', '#2f6b57'), picture('att_2', '#f7cfa8', '#6e3b47'), picture('att_3', '#cfd8f3', '#3a4678'), picture('att_4', '#d9efd0', '#3f7038')];
+const person = ({ id, name }) => ({ id, name, avatarUrl: null });
+const reaction = (emoji, count, mine = false) => ({ emoji, count, mine, people: STUDENTS.slice(0, count).map(person) });
+const feedNote = (n, color, user, content, pictures, reactions, commentCount, more = {}) => ({
+  lessonTitle: 'Reading a story',
+  note: {
+    ...boardNote(`bnt_feed_${n}`, 500, 500, 0, color, user, reactions.reduce((sum, r) => sum + r.count, 0), commentCount),
+    lessonId: LESSON, content, mentions: [person(STUDENTS[0])], attachments: PICTURES.slice(0, pictures), reactions,
+    editedAt: null, canEdit: false, canDelete: false, canMove: false, ...more,
+  },
+});
+const LONG = Array.from({ length: 8 }, (_, i) => `Paragraph ${i + 1}: read the beginning twice before you choose what the problem of the story is.`).join('\n\n');
+const FEED = [
+  feedNote(1, 'PINK', STUDENTS[0], 'The fox is the main character, not the crow! 🦊', 0, [reaction('LIKE', 3, true), reaction('LOVE', 2)], 2, { canEdit: true, canDelete: true, canMove: true, editedAt: T0 }),
+  feedNote(2, 'BLUE', STUDENTS[1], 'I drew the place where the story begins.', 1, [reaction('WOW', 2)], 0),
+  feedNote(3, 'GREEN', teacher, `Well done, <@usr_linh>.\n\n${LONG}`, 0, [], 12),
+  feedNote(4, 'ORANGE', { id: 'usr_long', name: 'Nguyen Hoang Bao Chau' }, 'Three scenes, in order.', 3, [reaction('LIKE', 1)], 1),
+  feedNote(5, 'YELLOW', STUDENTS[2], 'Why does the crow drop the cheese?', 0, [], 0),
+  feedNote(6, 'GREEN', STUDENTS[3], 'Two more, and four below.', 2, [], 0),
+  feedNote(7, 'BLUE', STUDENTS[3], '- one\n- two', 4, [], 0, { canEdit: true }),
+];
+const feedComment = (n, user, content, more = {}) => ({
+  id: `bcm_${n}`, noteId: 'bnt_feed_1', author: person(user), content, mentions: [], attachments: [], reactions: [], replyTo: null,
+  replyToDeleted: false, editedAt: null, createdAt: T0, canEdit: false, canDelete: false, ...more,
+});
+
 // ---- reviewing: By student's two lists and Linh's lesson -------------------------------------------------------------
 const reviewRow = s => ({
   user: STUDENTS[s], exercisesHandedIn: handedIn(s).length, exerciseCount: 3,
@@ -350,7 +422,8 @@ function fixture(method, path, query) {
     return ok({ course: courseBody(), modules: [{ ...MODULE, lessonCount: 2, lessons: [lessonBody(), second] }] });
   }
   // a negative token: the client neither reads nor writes its cached syllabus, so no other moment's one gets in or out
-  if ((noLessons || twoLessons) && exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: { SYLLABUS: -1 } });
+  if ((noLessons || noModules || twoLessons) && exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: { SYLLABUS: -1 } });
+  if (noModules && exact(`/api/v1/courses/${COURSE}/syllabus`)) return ok({ course: courseBody(), modules: [] });
   if (noLessons && exact(`/api/v1/courses/${COURSE}/syllabus`)) return ok({ course: courseBody(), modules: [{ ...MODULE, lessonCount: 0, submissionCount: 0, lessons: [] }] });
   if (exact(`/api/v1/courses/${COURSE}/last-updates`)) return ok({ courseId: COURSE, lastUpdates: {} });
   if (exact(`/api/v1/courses/${COURSE}/games/tangerine-fisher/quizzes`)) return ok({ items: FISHER_QUIZZES, nextCursor: null });
@@ -361,6 +434,11 @@ function fixture(method, path, query) {
   if (exact(`/api/v1/lessons/${LESSON}`)) return ok({ ...lessonBody(), module: { id: MODULE.id, title: MODULE.title, orderIndex: 0 }, summary: SUMMARY, exercises: exercisesBody() });
   if (exact(`/api/v1/lessons/${LESSON}/summary`)) return ok(SUMMARY);
   if (exact(`/api/v1/lessons/${LESSON}/board`)) return ok(BOARD);
+  if (exact(`/api/v1/courses/${COURSE}/board-notes`)) return ok(query.get('cursor') ? { items: FEED.slice(3), nextCursor: null } : { items: FEED.slice(0, 3), nextCursor: 'older' });
+  if (exact('/api/v1/board-notes/bnt_feed_1')) return ok(FEED[0].note);
+  if (exact('/api/v1/board-notes/bnt_feed_1/comments')) return ok({ items: [feedComment(2, teacher, 'Look at who wants the cheese.'), feedComment(1, STUDENTS[1], 'I thought it was the crow.', { canEdit: true, canDelete: true })], nextCursor: null });
+  if (exact('/api/v1/board-notes/bnt_feed_7')) return ok(FEED[6].note);
+  if (exact('/api/v1/board-notes/bnt_feed_7/comments')) return ok({ items: [], nextCursor: null });
   if (exact(`/api/v1/lessons/${LESSON}/exercises`)) {
     const expand = (query.get('expand') || '').split(',');
     if (expand.includes('myMarks')) {
@@ -575,8 +653,11 @@ async function main() {
       for (const name of ASKED.length ? ASKED : Object.keys(MOMENTS)) {
         const moment = MOMENTS[name];
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: moment.height?.[size.name] ?? size.height, deviceScaleFactor: 1, mobile: size.mobile });
+        // makes a phone's `(hover: none)` true
+        await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: size.mobile });
         learner = moment.learner === true;
         noLessons = moment.noLessons === true;
+        noModules = moment.noModules === true;
         twoLessons = moment.twoLessons === true;
         if (sessionId) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sessionId });
         sessionId = null;
@@ -591,8 +672,12 @@ async function main() {
         await waitFor(hasText(moment.text), `"${moment.text}" on ${name}`);
         for (const [clickSel, awaited] of moment.steps ?? []) {
           await sleep(300);
-          await waitFor(`!!document.querySelector(${JSON.stringify(clickSel)})`, clickSel);
-          await value(`document.querySelector(${JSON.stringify(clickSel)}).click()`);
+          if (clickSel.run) {
+            await value(clickSel.run);
+          } else {
+            await waitFor(`!!document.querySelector(${JSON.stringify(clickSel)})`, clickSel);
+            await value(`document.querySelector(${JSON.stringify(clickSel)}).click()`);
+          }
           await waitFor(`!!document.querySelector(${JSON.stringify(awaited)})`, awaited);
         }
         // brought to the middle, clear of the sticky header and footer
@@ -605,9 +690,11 @@ async function main() {
         if (LAYOUT) {
           await measure(name, size);
           if (size.name === 'desktop') {
-            await cdp.send('Emulation.setDeviceMetricsOverride', { width: WIDE.width, height: WIDE.height, deviceScaleFactor: 1, mobile: WIDE.mobile });
-            await sleep(500);
-            await measure(name, WIDE);
+            for (const { width, height, mobile, name: size } of MEASURED) {
+              await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+              await sleep(500);
+              await measure(name, { name: size });
+            }
           }
         }
         console.log(`saved ${file}`);

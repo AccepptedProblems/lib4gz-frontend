@@ -59,6 +59,14 @@ describe('BoardCommentsComponent', () => {
     return event;
   }
 
+  /** Delete is in the "More actions" menu. */
+  function pressDelete(): void {
+    element('.comment__more').click();
+    fixture.detectChanges();
+    element('.comment__delete').click();
+    fixture.detectChanges();
+  }
+
   beforeEach(() => {
     service = jasmine.createSpyObj<BoardService>('BoardService', [
       'comments', 'addComment', 'updateComment', 'removeComment', 'reactComment', 'unreactComment', 'people', 'upload',
@@ -277,6 +285,93 @@ describe('BoardCommentsComponent', () => {
     expect(element('.comment__delete')).toBeNull();
   });
 
+  it('shows each person the actions they may do, and none while editing', () => {
+    const labels = (n: number) =>
+      Array.from(all('app-board-comment')[n].querySelectorAll('.comment__bar button')).map(b => b.getAttribute('aria-label'));
+    create({
+      items: [comment(3), comment(2, { canDelete: true }), comment(1, { canEdit: true, canDelete: true })],
+      nextCursor: null,
+    });
+    expect(labels(0)).toEqual(['Reply', 'Edit', 'More actions']);
+    expect(labels(1)).toEqual(['Reply', 'More actions']);
+    expect(labels(2)).toEqual(['Reply']);
+    element('.comment__edit-button').click();
+    fixture.detectChanges();
+    expect(labels(0)).toEqual([]);
+    expect(labels(1)).toEqual(['Reply', 'More actions']);
+  });
+
+  it('has Delete only in the open menu, which Esc closes without telling the post', () => {
+    create({ items: [comment(1, { canDelete: true })], nextCursor: null });
+    const heard = jasmine.createSpy('outside');
+    host().addEventListener('keydown', heard);
+    const more = element('.comment__more');
+    expect(element('.comment__delete')).toBeNull();
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    more.click();
+    fixture.detectChanges();
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(element('.comment__delete'));
+    key(element('.comment__delete'), 'Escape');
+    expect(element('.comment__delete')).toBeNull();
+    expect(document.activeElement).toBe(more);
+    expect(heard).not.toHaveBeenCalled();
+    key(more, 'Escape');
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the menu on Tab either way, and gives the focus back after a cancelled delete', () => {
+    create({ items: [comment(1, { canDelete: true })], nextCursor: null });
+    const more = element('.comment__more');
+    for (const shiftKey of [false, true]) {
+      more.click();
+      fixture.detectChanges();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      element('.comment__delete').dispatchEvent(tab);
+      fixture.detectChanges();
+      expect(tab.defaultPrevented).toBeFalse();
+      expect(element('.comment__menu')).toBeNull();
+      expect(document.activeElement).toBe(more);
+    }
+    pressDelete();
+    expect(element('.comment__menu')).toBeNull();
+    all('.dialog__actions button')[0].click();
+    fixture.detectChanges();
+    expect(element('.dialog__title')).toBeNull();
+    expect(document.activeElement).toBe(more);
+    expect(service.removeComment).not.toHaveBeenCalled();
+  });
+
+  it('closes the menu on a press outside, which beside the post does nothing else', () => {
+    create({ items: [comment(2, { canDelete: true }), comment(1, { canDelete: true })], nextCursor: null });
+    const layer = document.createElement('div');
+    const post = scrolling();
+    document.body.appendChild(layer).appendChild(post);
+    const heard = jasmine.createSpy('layer');
+    layer.addEventListener('pointerdown', heard);
+    const press = (target: HTMLElement) => {
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    const open = () => {
+      element('.comment__more').click();
+      fixture.detectChanges();
+    };
+    open();
+    press(element('.comment__delete'));
+    expect(element('.comment__menu')).not.toBeNull();
+    press(all('.comment__more')[1]);
+    expect(element('.comment__menu')).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(2);
+    open();
+    press(layer);
+    expect(element('.comment__menu')).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(2);
+    press(layer);
+    expect(heard).toHaveBeenCalledTimes(3);
+    layer.remove();
+  });
+
   it('cancels an unchanged edit on Esc, asks before dropping a changed one, and keeps Esc from the post', () => {
     create({ items: [comment(1, { canEdit: true })], nextCursor: null });
     const heard = jasmine.createSpy('outside');
@@ -301,14 +396,27 @@ describe('BoardCommentsComponent', () => {
     const reply = comment(2, { replyTo: { id: 'bcm_1', author: an, excerpt: 'Comment 1' } });
     create({ items: [reply, comment(1, { canDelete: true })], nextCursor: null });
     service.removeComment.and.returnValue(of(undefined));
-    element('.comment__delete').click();
-    fixture.detectChanges();
+    pressDelete();
     expect(service.removeComment).not.toHaveBeenCalled();
     all('.dialog__actions button')[1].click();
     fixture.detectChanges();
     expect(service.removeComment).toHaveBeenCalledOnceWith('bcm_1');
     expect(texts()).toEqual(['Comment 2']);
     expect(element('.comment__deleted')).not.toBeNull();
+  });
+
+  it('tells the board of a delete that ends after the post is closed', () => {
+    create({ items: [comment(1, { canDelete: true })], nextCursor: null });
+    const late = jasmine.createSpy('late');
+    fixture.componentRef.setInput('lateWrite', late);
+    const answer = new Subject<void>();
+    service.removeComment.and.returnValue(answer);
+    pressDelete();
+    all('.dialog__actions button')[1].click();
+    fixture.destroy();
+    expect(late).not.toHaveBeenCalled();
+    answer.next();
+    expect(late).toHaveBeenCalledTimes(1);
   });
 
   it('reacts to a comment, and a reload meanwhile does not undo the press', fakeAsync(() => {

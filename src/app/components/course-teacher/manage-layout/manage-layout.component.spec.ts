@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { ReviewService } from '../../../services';
 import { ToastService } from '../../../shared/components/toast/toast.component';
 import { ManageLayoutComponent } from './manage-layout.component';
 
@@ -341,6 +342,15 @@ describe('ManageLayoutComponent sidebar', () => {
       harness.detectChanges();
       expect(badge()).toBeNull();
       lessonsRead('crs_2').flush({ toReview: 2, lessons: [] });
+      harness.detectChanges();
+      expect(badge()).toBe('2');
+    });
+
+    it('is read again when a lesson is marked as reviewed', async () => {
+      await rows('/course/crs_1/manage/material');
+      answerLessons(5);
+      TestBed.inject(ReviewService).allReviewed.next();
+      lessonsRead('crs_1').flush({ toReview: 2, lessons: [] });
       harness.detectChanges();
       expect(badge()).toBe('2');
     });

@@ -1,120 +1,122 @@
-<div class="layer" (pointerdown)="onLayerPress($event)" (click)="onLayerClick($event)">
-  <!-- Focus stays in the post, so its Esc is heard here and not when the editor or the confirm has it. -->
-  <div
-    class="post"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Note"
-    tabindex="-1"
-    cdkTrapFocus
-    [cdkTrapFocusAutoCapture]="true"
-    [style.--note-frame]="note() ? 'var(--board-note-' + note()!.color.toLowerCase() + ')' : null"
-    (keydown.escape)="onEscape($event)"
-  >
-    <header class="post__head">
-      @if (note(); as note) {
-        <lib-avatar [src]="note.author.avatarUrl" [name]="note.author.name" />
-        <div class="post__who">
-          <span class="text-title-medium post__name">{{ note.author.name }}</span>
-          <span class="text-body-small post__time">
-            {{ note.createdAt | date: 'MMM d, y, h:mm a' }}
-            @if (note.editedAt) {
-              <span class="post__edited">(edited)</span>
-            }
-          </span>
-        </div>
-        @if (note.canEdit || note.canDelete) {
-          <div class="post__options">
-            <button
-              #menuButton
-              type="button"
-              class="post__icon-button post__kebab"
-              aria-label="Note options"
-              aria-haspopup="menu"
-              [attr.aria-expanded]="menuOpen()"
-              (click)="menuOpen.set(!menuOpen())"
-            >
-              <span class="material-icons" aria-hidden="true">more_vert</span>
-            </button>
-            @if (menuOpen()) {
-              <div
-                #menu
-                class="post__menu"
-                role="menu"
-                aria-label="Note options"
-                (keydown.arrowdown)="onMenuArrow($event)"
-                (keydown.arrowup)="onMenuArrow($event)"
-                (keydown.tab)="closeMenu()"
-              >
-                @if (note.canEdit) {
-                  <button type="button" role="menuitem" class="post__menu-item post__edit" (click)="closeMenu(); startEdit()">
-                    <span class="material-icons" aria-hidden="true">edit</span>
-                    Edit
-                  </button>
-                }
-                @if (note.canDelete) {
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="post__menu-item post__delete"
-                    (click)="closeMenu(); confirmingDelete.set(true)"
-                  >
-                    <span class="material-icons" aria-hidden="true">delete</span>
-                    Delete
-                  </button>
-                }
-              </div>
-            }
+@if (!only()) {
+  <div class="layer" (pointerdown)="onLayerPress($event)" (click)="onLayerClick($event)">
+    <!-- Focus stays in the post, so its Esc is heard here and not when the editor or the confirm has it. -->
+    <div
+      class="post"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Note"
+      tabindex="-1"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      [style.--note-frame]="note() ? 'var(--board-note-' + note()!.color.toLowerCase() + ')' : null"
+      (keydown.escape)="onEscape($event)"
+    >
+      <header class="post__head">
+        @if (note(); as note) {
+          <lib-avatar [src]="note.author.avatarUrl" [name]="note.author.name" />
+          <div class="post__who">
+            <span class="text-title-medium post__name">{{ note.author.name }}</span>
+            <span class="text-body-small post__time">
+              {{ note.createdAt | date: 'MMM d, y, h:mm a' }}
+              @if (note.editedAt) {
+                <span class="post__edited">(edited)</span>
+              }
+            </span>
           </div>
-        }
-      }
-      <button type="button" class="post__icon-button post__close" aria-label="Close" (click)="requestClose()">
-        <span class="material-icons" aria-hidden="true">close</span>
-      </button>
-    </header>
-
-    @if (note(); as note) {
-      <div class="post__text text-body-large" [innerHTML]="note.content | boardMarkdown: note.mentions"></div>
-
-      @if (note.attachments.length) {
-        <ul class="post__pictures">
-          @for (picture of note.attachments; track picture.id; let i = $index) {
-            <li>
-              <button type="button" class="post__picture" [attr.aria-label]="'Open picture ' + (i + 1)" (click)="openPicture(i)">
-                <img [src]="picture.url" [alt]="'Picture ' + (i + 1)" />
+          @if (note.canEdit || note.canDelete) {
+            <div class="post__options">
+              <button
+                #menuButton
+                type="button"
+                class="post__icon-button post__kebab"
+                aria-label="Note options"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="menuOpen()"
+                (click)="menuOpen.set(!menuOpen())"
+              >
+                <span class="material-icons" aria-hidden="true">more_vert</span>
               </button>
-            </li>
+              @if (menuOpen()) {
+                <div
+                  #menu
+                  class="post__menu"
+                  role="menu"
+                  aria-label="Note options"
+                  (keydown.arrowdown)="onMenuArrow($event)"
+                  (keydown.arrowup)="onMenuArrow($event)"
+                  (keydown.tab)="closeMenu()"
+                >
+                  @if (note.canEdit) {
+                    <button type="button" role="menuitem" class="post__menu-item post__edit" (click)="closeMenu(); startEdit()">
+                      <span class="material-icons" aria-hidden="true">edit</span>
+                      Edit
+                    </button>
+                  }
+                  @if (note.canDelete) {
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="post__menu-item post__delete"
+                      (click)="closeMenu(); confirmingDelete.set(true)"
+                    >
+                      <span class="material-icons" aria-hidden="true">delete</span>
+                      Delete
+                    </button>
+                  }
+                </div>
+              }
+            </div>
           }
-        </ul>
+        }
+        <button type="button" class="post__icon-button post__close" aria-label="Close" (click)="requestClose()">
+          <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      @if (note(); as note) {
+        <div class="post__text text-body-large" [innerHTML]="note.content | boardMarkdown: note.mentions"></div>
+
+        @if (note.attachments.length) {
+          <ul class="post__pictures">
+            @for (picture of note.attachments; track picture.id; let i = $index) {
+              <li>
+                <button type="button" class="post__picture" [attr.aria-label]="'Open picture ' + (i + 1)" (click)="openPicture(i)">
+                  <img [src]="picture.url" [alt]="'Picture ' + (i + 1)" />
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        <app-board-reactions
+          [reactions]="note.reactions"
+          [send]="sendReaction"
+          (settled)="onReacted($event)"
+          (failed)="onReactionFailed($event)"
+        />
+
+        @if (note.canMove && movable()) {
+          <!-- A desktop drags instead. -->
+          <lib-button class="post__move" variant="secondary" size="sm" (buttonClick)="requestMove(note.id)">Move</lib-button>
+        }
+
+        <app-board-comments
+          [noteId]="noteId()"
+          [lessonId]="note.lessonId"
+          [commentId]="commentId()"
+          [lateWrite]="lateWrite()"
+          (changed)="changed.emit()"
+          (gone)="gone.emit()"
+        />
+      } @else if (loadError()) {
+        <p class="text-body-large post__status" role="alert">{{ loadError() }}</p>
+      } @else {
+        <p class="text-body-large post__status">Loading...</p>
       }
-
-      <app-board-reactions
-        [reactions]="note.reactions"
-        [send]="sendReaction"
-        (settled)="onReacted($event)"
-        (failed)="onReactionFailed($event)"
-      />
-
-      @if (note.canMove) {
-        <!-- A desktop drags instead. -->
-        <lib-button class="post__move" variant="secondary" size="sm" (buttonClick)="requestMove(note.id)">Move</lib-button>
-      }
-
-      <app-board-comments
-        [noteId]="noteId()"
-        [lessonId]="note.lessonId"
-        [commentId]="commentId()"
-        [lateWrite]="lateWrite()"
-        (changed)="changed.emit()"
-        (gone)="gone.emit()"
-      />
-    } @else if (loadError()) {
-      <p class="text-body-large post__status" role="alert">{{ loadError() }}</p>
-    } @else {
-      <p class="text-body-large post__status">Loading...</p>
-    }
+    </div>
   </div>
-</div>
+}
 
 @if (editor(); as draft) {
   <app-board-composer

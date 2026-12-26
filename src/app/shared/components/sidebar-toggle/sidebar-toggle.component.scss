@@ -1,0 +1,30 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+
+$button: 44px;
+$icon: 24px;
+// The empty space at the left of the "menu" drawing, inside its 24 px box.
+$bearing: 3px;
+
+:host {
+  display: none;
+  flex-shrink: 0;
+  overflow: hidden;
+
+  @media (max-width: bp.$mobile-large-breakpoint) { display: block }
+}
+
+.toggle {
+  width: $button;
+  height: $button;
+  // The lines of the icon, not the button's invisible box, stand on the content's edge.
+  margin-left: calc(($icon - $button) / 2 - $bearing);
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary-color);
+
+  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+
+  // Until the icon font arrives the box would be as wide as the word "menu".
+  .material-icons { width: $icon; overflow: hidden; font-size: $icon }
+}

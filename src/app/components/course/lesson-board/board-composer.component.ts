@@ -39,13 +39,15 @@ export const NOTE_TEXT_MAX = 2000;
       <app-board-text-box
         [(value)]="content"
         [(people)]="people"
+        [pictures]="pictures()"
+        [saving]="saving()"
         [lessonId]="lessonId()"
         placeholder="Write your note..."
         ariaLabel="Note text"
         [minRows]="4"
       />
       <p class="count text-body-small" [class.count--over]="length() > max">{{ length() }} / {{ max }}</p>
-      <app-board-pictures [draft]="pictures()" [lessonId]="lessonId()" [disabled]="saving()" />
+      <app-board-pictures [draft]="pictures()" [disabled]="saving()" />
       @if (error()) {
         <p class="error text-body-medium" role="alert">{{ error() }}</p>
       }

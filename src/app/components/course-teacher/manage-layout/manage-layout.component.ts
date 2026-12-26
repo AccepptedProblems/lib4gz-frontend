@@ -9,6 +9,7 @@ import { CourseResponse } from '../../../shared/models';
 import {
   ButtonComponent,
   PageColumnComponent,
+  SidebarToggleComponent,
   SkeletonComponent,
   TextareaComponent,
 } from '../../../shared/components';
@@ -34,6 +35,7 @@ interface SidebarNavItem {
     FormsModule,
     ButtonComponent,
     PageColumnComponent,
+    SidebarToggleComponent,
     SkeletonComponent,
     TextareaComponent,
   ],
@@ -93,6 +95,8 @@ export class ManageLayoutComponent implements OnInit {
       )),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(count => this.toReview.set(count));
+
+    this.reviewService.allReviewed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.readToReview$.next());
 
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const id = params.get('id');

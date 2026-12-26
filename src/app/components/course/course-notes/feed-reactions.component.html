@@ -1,0 +1,54 @@
+<span
+  #likes
+  class="likes"
+  (pointerenter)="onEnter($event)"
+  (pointerleave)="onLeave($event)"
+  (focusout)="onFocusOut($event)"
+  (keydown.escape)="onEscape($event)"
+>
+  @if (open()) {
+    <span class="pick" role="group" aria-label="Reactions">
+      @for (reaction of shown(); track reaction.emoji) {
+        <button
+          type="button"
+          class="pick__one"
+          [class.pick__one--mine]="reaction.mine"
+          [attr.aria-pressed]="reaction.mine"
+          [attr.aria-label]="reaction.label + ', ' + reaction.count"
+          [title]="reaction.names || reaction.label"
+          (click)="choose(reaction.emoji, $event)"
+        >
+          <span aria-hidden="true">{{ reaction.sign }}</span>
+        </button>
+      }
+    </span>
+  }
+  <button
+    type="button"
+    class="act thumb"
+    [class.act--on]="liked()"
+    [attr.aria-pressed]="liked()"
+    [attr.aria-label]="'Like, ' + total() + (total() === 1 ? ' reaction' : ' reactions')"
+    (pointerdown)="onThumbDown($event)"
+    (pointerup)="onThumbUp($event)"
+    (pointercancel)="onThumbUp($event)"
+    (contextmenu)="onContextMenu($event)"
+    (click)="onThumb()"
+  >
+    <span class="act__icon" [class]="liked() ? 'material-icons' : 'material-symbols-outlined'" aria-hidden="true">thumb_up</span>
+    @if (total()) {
+      <span class="text-label-large">{{ total() }}</span>
+    }
+  </button>
+  <button #more type="button" class="more" aria-label="Choose a reaction" [attr.aria-expanded]="open()" (click)="openByKey()">
+    <span class="material-icons" aria-hidden="true">expand_less</span>
+  </button>
+</span>
+
+<ng-content />
+
+<span class="faces" aria-hidden="true">
+  @for (face of faces(); track face.emoji) {
+    <span class="face" [title]="face.names">{{ face.sign }}</span>
+  }
+</span>

@@ -107,3 +107,9 @@ export interface UpdateBoardCommentRequest {
   content: string;
   attachmentIds: string[];
 }
+
+/** One note in a course's Hall of notes. */
+export interface CourseNote {
+  note: BoardNoteResponse;
+  lessonTitle: string;
+}

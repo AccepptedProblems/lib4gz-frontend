@@ -1,0 +1,14 @@
+// One press in the bar under a post: an icon and its count.
+@mixin act {
+  // From the left, so an icon with no count stands on the line of those that have one.
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--spacing-sm);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary-color);
+
+  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+}
