@@ -115,7 +115,7 @@ the same rules, in steps 3 and 4):
 
 1. **Add a text census to the picture scripts.** Touch only `scripts/screens.mjs`,
    `scripts/fisher-editor.mjs`, one new file `scripts/type-census.mjs`, and the paragraphs
-   about those scripts in `CLAUDE.md`. `type-census.mjs` exports one string of page code:
+   about those scripts in the notes. `type-census.mjs` exports one string of page code:
    walk every visible text node (skip `script`, `style`, zero-size and hidden elements, and
    any element whose first font family contains `Material`), read the parent's computed
    `font-size`, `line-height`, `font-weight`, `letter-spacing` and `color`, and return the
@@ -133,12 +133,11 @@ the same rules, in steps 3 and 4):
    moments alone. Then run both into a "before" folder outside the repository — verify:
    `npm run build && node scripts/screens.mjs <before> --census` exits 0 with 34 pictures
    and 34 JSON files (the script draws 17 moments since the review-answer work); `node scripts/fisher-editor.mjs <before>/fisher --census` exits 0 with
-   one JSON file per picture; both scripts still run without `--census`; `scripts/check-docs.sh` exits 0
-   or prints only reminders older than this step; the diff check names only the four files.
+   one JSON file per picture; both scripts still run without `--census`; the diff check names only the four files.
 
 2. **Change the tokens and the global rules.** Touch only
    `src/assets/design-system/_typography.scss`, `theme/theme-mint.scss`,
-   `components/_button.scss`, `components/_input.scss` and the design-system `CLAUDE.md`.
+   `components/_button.scss`, `components/_input.scss` and the design-system notes.
    - `_typography.scss`: set the role tokens to the table; `--title-large-size` becomes
      `var(--font-size-m)`. Map `h1` to headline-medium, `h2` to title-large, `h3` to
      title-medium, `h4` to title-small, `p` to body-large; leave `h5` and `h6`. On `body` add
@@ -151,7 +150,7 @@ the same rules, in steps 3 and 4):
      `font-weight: 600`. `.sm` keeps 14 px. `.lg` gets 16 px on 24.
    - `_input.scss`: delete the phone-only `font-size`, `font-weight` and placeholder block of
      `.medium-input`; the inherit rule now gives 16/24 at every width.
-   - Design-system `CLAUDE.md`: remove the ".text-body-small is bold" gotcha; name each
+   - Design-system notes: remove the ".text-body-small is bold" gotcha; name each
      class's role in one line.
 
    Leave `_form.scss`, `--font-size-*`, `--font-weight-*`, spacing, colour and every component
@@ -212,9 +211,7 @@ the same rules, in steps 3 and 4):
    diff check names only `shared/components`.
 
 6. **Close out.** Run both scripts with `--census` into an "after" folder and give the owner
-   both folders. Update each module `CLAUDE.md` whose folder changed, run
-   `scripts/check-docs.sh`, set this plan to DONE — verify: `scripts/check-docs.sh` is clean;
-   `npm run build` passes inside the style budget; the spec run passes;
+   both folders. Set this plan to DONE — verify: `npm run build` passes inside the style budget; the spec run passes;
    `grep -rnE "font-weight:\s*500|font-weight-medium" src/app src/assets --include=*.scss --include=*.ts | grep -v -e games/ -e "font-weight-medium: 500"`
    prints nothing.
 
@@ -241,4 +238,4 @@ Interfaces between steps: step 1 gives every later step the census files; step 2
 - [x] Step 5
 - [x] Step 6
 
-Last session 2026-12-22: the owner said to start on branch `review-answer`. Steps 1 to 5 are ticked, each after an independent review's own run of its verify clause (steps 1 and 3 on their second review; two rows in `harness-log.md`). Step 5's review: build clean, 1,743 specs passed, 0 failed, 39 skipped; across all 61 census files only sizes 12, 14, 16, 20, 24, 28 at 400, 600, 700, apart from the kept items and the recorded exceptions; every phone page title 24/28; no text or box reads pure black; no box lost a colour of its own to the new rule; the weight 500 grep prints nothing; no file under `src/app/games` changed. Larger badges on a phone: an exercise name wraps beside its badge on the manage lesson page, and the enrolment table's Status column is cut at the edge until swiped (a fix would go in the enrolment stylesheet). For the owner's eye: in one student's review a question and its answer look the same (both 16/24 regular), so only order tells them apart where no "Right answer" line sits between; the side sheet's title is 16/24, the same as the card names inside it; "Seconds, 5 to 120" reads as heavy as its legend; about 27 lines still carry the undefined class `text-secondary` and draw dark; the attempt screen's sticky tabs slide under its header (older); a selected chip's count is white on white (older, read from code). From step 3: four meta lines turned grey and the dashboard search box is 320 px wide. Read from code or a scratch page only, not in the app: register, invite, Games page, 404, new exercise, Fisher quiz list, dialogs, toasts, the code input, the navbar menu, the bank picker. Only Brave was used. Step 6 is ticked on its second review (the first rejected two false sentences in the design-system `CLAUDE.md`; third row in `harness-log.md`): build clean, 1,743 specs passed, 0 failed, 39 skipped; `scripts/check-docs.sh` exits 0 with four reminders (auth, home, layout, profile), whose files were read and are still true; the weight 500 grep prints nothing. Measured over the 61 census files, before to after: distinct text styles 42 to 17; weights 400, 500, 600, 700 to 400, 600, 700; pure black text nodes 208 to 0; pure black typing boxes 49 to 0. The lasting rules are in `src/assets/design-system/CLAUDE.md`, and the Fisher quiz editor's own sizes in `src/app/components/course-teacher/CLAUDE.md`. The before and after pictures are in the session's scratch folder (temporary). The plan is DONE; the owner deletes this file. Committed on 2026-12-23 as part of `64fdb78` on `review-answer`, together with the answer review screens, on the owner's word; released the same day with `3a9825e` (pushed to `production` and deployed to Firebase).
+Last session 2026-12-22: the owner said to start on branch `review-answer`. Steps 1 to 5 are ticked, each after an independent review's own run of its verify clause (steps 1 and 3 on their second review; two rows in `harness-log.md`). Step 5's review: build clean, 1,743 specs passed, 0 failed, 39 skipped; across all 61 census files only sizes 12, 14, 16, 20, 24, 28 at 400, 600, 700, apart from the kept items and the recorded exceptions; every phone page title 24/28; no text or box reads pure black; no box lost a colour of its own to the new rule; the weight 500 grep prints nothing; no file under `src/app/games` changed. Larger badges on a phone: an exercise name wraps beside its badge on the manage lesson page, and the enrolment table's Status column is cut at the edge until swiped (a fix would go in the enrolment stylesheet). For the owner's eye: in one student's review a question and its answer look the same (both 16/24 regular), so only order tells them apart where no "Right answer" line sits between; the side sheet's title is 16/24, the same as the card names inside it; "Seconds, 5 to 120" reads as heavy as its legend; about 27 lines still carry the undefined class `text-secondary` and draw dark; the attempt screen's sticky tabs slide under its header (older); a selected chip's count is white on white (older, read from code). From step 3: four meta lines turned grey and the dashboard search box is 320 px wide. Read from code or a scratch page only, not in the app: register, invite, Games page, 404, new exercise, Fisher quiz list, dialogs, toasts, the code input, the navbar menu, the bank picker. Only Brave was used. Step 6 is ticked on its second review (the first rejected two false sentences in the design-system notes; third row in `harness-log.md`): build clean, 1,743 specs passed, 0 failed, 39 skipped; the weight 500 grep prints nothing. Measured over the 61 census files, before to after: distinct text styles 42 to 17; weights 400, 500, 600, 700 to 400, 600, 700; pure black text nodes 208 to 0; pure black typing boxes 49 to 0. The lasting rules are in the design-system notes, and the Fisher quiz editor's own sizes in the course-teacher notes. The before and after pictures are in the session's scratch folder (temporary). The plan is DONE; the owner deletes this file. Committed on 2026-12-23 as part of `64fdb78` on `review-answer`, together with the answer review screens, on the owner's word; released the same day with `3a9825e` (pushed to `production` and deployed to Firebase).

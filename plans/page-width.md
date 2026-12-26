@@ -72,7 +72,7 @@ the space beside the sidebar; teacher lists get wider.
 
 Facts every step relies on:
 
-- A component stylesheet may import only `_breakpoint.scss` (design system `CLAUDE.md`). So
+- A component stylesheet may import only `_breakpoint.scss`. So
   the shared rule is a **global class plus custom properties**, never a mixin a component
   includes.
 - Spec runs are serialised machine-wide with the lock `/tmp/lib4gz-karma.lock`. One test
@@ -244,13 +244,12 @@ The interface between steps (step 2 makes it, every later step uses it):
    copy) and after, in `plans/page-width-pictures/wide/`: at 1440 the teacher lists look the
    same before and after. If
    the owner changes a width, change the token only and rerun step 8's verify. Then add the
-   layout rule to `src/assets/design-system/CLAUDE.md` (the three tokens, the class, "a
+   layout rule to the design-system notes (the three tokens, the class, "a
    screen never sets its page width; it names `pageWidth` on its route", the two
    exceptions), replace design principle 3's "Centred content uses `max-width` with auto
-   margins", update the `CLAUDE.md` of each folder touched and the `--layout` flag in the
-   repository `CLAUDE.md`. Check `../docs/` for any sentence about where content sits.
-   Verify: `npm run build` passes; the whole spec suite passes under the lock;
-   `scripts/check-docs.sh` passes; `--layout` exits 0.
+   margins", update the notes of each folder touched and the `--layout` flag in the
+   repository notes.
+   Verify: `npm run build` passes; the whole spec suite passes under the lock; `--layout` exits 0.
 
 ## Out of scope
 

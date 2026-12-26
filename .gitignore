@@ -37,7 +37,7 @@ testem.log
 Thumbs.db
 
 # Project-specific
-# Claude Code: per-machine settings only; skills and CLAUDE.md files are tracked
+# Claude Code: per-machine settings only; skills are tracked
 .claude/settings.local.json
 .firebase/
 .github/
