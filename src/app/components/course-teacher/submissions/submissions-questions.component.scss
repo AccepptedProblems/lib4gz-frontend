@@ -6,7 +6,10 @@
 .error { margin: 0; color: var(--error-color) }
 
 .split { display: grid; grid-template-columns: minmax(0, min(280px, 43%)) minmax(0, 1fr); align-items: start; gap: var(--spacing-md) }
-.split--narrow { grid-template-columns: minmax(0, 1fr) }
+// a flex column, not a grid: a grid row would hold the sticky stepper in its own height
+.split--narrow { display: flex; flex-direction: column; align-items: stretch }
+.split:not(.split--narrow) { scroll-margin-top: var(--spacing-md) }
+.split--held { min-height: calc(100dvh - 64px) }
 .chosen { gap: var(--spacing-md); min-width: 0 }
 
 .card {
@@ -15,7 +18,19 @@
 }
 
 .list { display: flex; flex-direction: column; gap: var(--spacing-sm); min-width: 0 }
-.list__title { margin: var(--spacing-xs) 0 0; overflow-wrap: anywhere }
+.list > * { flex-shrink: 0 }
+// 64px is the navbar; the padding leaves room for the rows' shadows, which the scroll would cut
+.list--beside {
+  $room: var(--spacing-sm);
+  $edge: calc(var(--spacing-md) - #{$room});
+  position: sticky; top: $edge; overflow-y: auto;
+  max-height: max(240px, calc(100dvh - 64px - var(--list-top, #{$edge}) - #{$edge}));
+  margin: calc(-1 * #{$room}); padding: $room;
+}
+.list__title {
+  margin: var(--spacing-xs) 0 0; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 .item {
   display: flex; flex-direction: column; gap: var(--spacing-xs); padding: 12px; border-left: 3px solid transparent;
   border-radius: var(--radius-md); background: var(--neutral-color-0); box-shadow: var(--shadow-md); text-decoration: none;
@@ -34,7 +49,13 @@
 .item--on .item__text { font-weight: var(--title-small-weight) }
 .item__numbers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) }
 
-.stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm) }
+.stepper {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm);
+  margin-inline: calc(-1 * var(--page-gutter)); padding: var(--spacing-sm) var(--page-gutter);
+  background: var(--surface-page);
+}
+.stepper__pick .material-icons { vertical-align: middle }
 .stepper__count { color: var(--text-primary-color) }
 .tally { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--spacing-sm) }
 .tally__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs) var(--spacing-sm) }

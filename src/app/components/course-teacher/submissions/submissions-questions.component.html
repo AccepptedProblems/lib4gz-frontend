@@ -9,48 +9,22 @@
   </div>
 } @else {
   @if (chosen(); as chosen) {
-    <div class="split" [class.split--narrow]="narrow()">
+    <div class="split" [class.split--narrow]="narrow()" [class.split--held]="held()">
       @if (narrow()) {
         <nav class="stepper" aria-label="Questions">
           <lib-button class="stepper__previous" variant="secondary" size="sm" ariaLabel="Previous question" [disabled]="index() === 0" (buttonClick)="go(index() - 1)">
             <span class="material-icons" aria-hidden="true">chevron_left</span>
           </lib-button>
-          <span class="text-title-medium stepper__count">Question {{ index() + 1 }} of {{ total() }}</span>
+          <lib-button class="stepper__pick" variant="tertiary" size="sm" [ariaLabel]="'Question ' + (index() + 1) + ' of ' + total() + ', choose a question'" (buttonClick)="pick()">
+            <span class="text-title-medium stepper__count">Question {{ index() + 1 }} of {{ total() }}</span>
+            <span class="material-icons" aria-hidden="true">expand_more</span>
+          </lib-button>
           <lib-button class="stepper__next" variant="secondary" size="sm" ariaLabel="Next question" [disabled]="index() === total() - 1" (buttonClick)="go(index() + 1)">
             <span class="material-icons" aria-hidden="true">chevron_right</span>
           </lib-button>
         </nav>
       } @else {
-        <nav class="list" aria-label="Questions">
-          @for (group of groups(); track group.id) {
-            <!-- An open answer's one row carries the title: no heading over it. -->
-            @if (group.type !== ExerciseType.OPEN_ANSWER) {
-              <h3 class="text-title-medium muted list__title">{{ group.title }}</h3>
-            }
-            @for (entry of group.questions; track entry.question.id; let i = $index) {
-              <a
-                class="item"
-                [class.item--on]="entry.question.id === chosen.entry.question.id"
-                [class.item--apart]="group.type === ExerciseType.OPEN_ANSWER"
-                [attr.aria-current]="entry.question.id === chosen.entry.question.id ? 'true' : null"
-                [routerLink]="[]"
-                [queryParams]="{ q: entry.question.id }"
-                queryParamsHandling="merge"
-                [replaceUrl]="true"
-              >
-                <span class="text-body-medium item__text">{{ group.questions.length > 1 ? i + 1 + '. ' : '' }}{{ entry.question.content || group.title }}</span>
-                <span class="item__numbers">
-                  @if (entry.toMark > 0) {
-                    <lib-badge variant="primary">{{ entry.toMark }} to mark</lib-badge>
-                  } @else {
-                    <span class="text-body-medium muted">0 to mark</span>
-                  }
-                  <span class="text-body-medium muted">{{ entry.comments }} {{ entry.comments === 1 ? 'comment' : 'comments' }}</span>
-                </span>
-              </a>
-            }
-          }
-        </nav>
+        <ng-container [ngTemplateOutlet]="list" />
       }
 
       <div class="stack chosen">
@@ -117,3 +91,43 @@
     <lib-empty-state icon="quiz" message="This lesson has no questions." />
   }
 }
+
+@if (narrow()) {
+  <lib-side-sheet title="Questions" size="sm" [open]="picking()" (close)="picking.set(false)">
+    <ng-container [ngTemplateOutlet]="list" />
+  </lib-side-sheet>
+}
+
+<ng-template #list>
+  <nav class="list" [class.list--beside]="!narrow()" aria-label="Questions">
+    @for (group of groups(); track group.id) {
+      <!-- An open answer's one row carries the title: no heading over it. -->
+      @if (group.type !== ExerciseType.OPEN_ANSWER) {
+        <h3 class="text-title-medium muted list__title">{{ group.title }}</h3>
+      }
+      @for (entry of group.questions; track entry.question.id; let i = $index) {
+        <a
+          class="item"
+          [class.item--on]="entry.question.id === chosenId()"
+          [class.item--apart]="group.type === ExerciseType.OPEN_ANSWER"
+          [attr.aria-current]="entry.question.id === chosenId() ? 'true' : null"
+          [routerLink]="[]"
+          [queryParams]="{ q: entry.question.id }"
+          queryParamsHandling="merge"
+          [replaceUrl]="true"
+          (click)="picking.set(false)"
+        >
+          <span class="text-body-medium item__text">{{ group.questions.length > 1 ? i + 1 + '. ' : '' }}{{ entry.question.content || group.title }}</span>
+          <span class="item__numbers">
+            @if (entry.toMark > 0) {
+              <lib-badge variant="primary">{{ entry.toMark }} to mark</lib-badge>
+            } @else {
+              <span class="text-body-medium muted">0 to mark</span>
+            }
+            <span class="text-body-medium muted">{{ entry.comments }} {{ entry.comments === 1 ? 'comment' : 'comments' }}</span>
+          </span>
+        </a>
+      }
+    }
+  </nav>
+</ng-template>

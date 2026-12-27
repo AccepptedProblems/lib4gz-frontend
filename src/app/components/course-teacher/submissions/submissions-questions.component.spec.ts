@@ -1,8 +1,9 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
-import { Router, provideRouter } from '@angular/router';
+import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SubmissionsLessonComponent } from './submissions-lesson.component';
 import { SubmissionsQuestionsComponent } from './submissions-questions.component';
@@ -66,17 +67,39 @@ const text = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').t
 /** As it is laid out: Angular drops the spaces between elements. */
 const shown = (node: HTMLElement) => node.innerText.replace(/\s+/g, ' ').trim();
 
+function longLesson(): ReviewQuestionsResponse {
+  return {
+    exercises: [{
+      id: 'ex_long', title: 'Use the square of opposition to find the answers to these problems. '.repeat(5),
+      type: ExerciseType.TEXT_ANSWER, orderIndex: 0,
+      questions: Array.from({ length: 30 }, (_, i) => ({
+        question: question('q_' + (i + 1), i, 'Problem ' + (i + 1)), answers: 9, toMark: 9, comments: 0, tally: null,
+      })),
+    }],
+  };
+}
+
+@Component({
+  imports: [RouterOutlet],
+  template: '<main class="page-scroll" style="height: calc(100vh - 64px); overflow-y: auto"><router-outlet /></main>',
+})
+class FrameComponent {}
+
 describe('SubmissionsQuestionsComponent', () => {
   let harness: RouterTestingHarness;
   let http: HttpTestingController;
   let el: HTMLElement;
   let frameWidth = '';
+  let frameHeight = '';
   const frame = () => window.frameElement as HTMLElement;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([{ path: 'course/:id/manage/submissions/lesson/:lessonId', component: SubmissionsLessonComponent }]),
+        provideRouter([{
+          path: '', component: FrameComponent,
+          children: [{ path: 'course/:id/manage/submissions/lesson/:lessonId', component: SubmissionsLessonComponent }],
+        }]),
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -84,6 +107,7 @@ describe('SubmissionsQuestionsComponent', () => {
     // Headless opens under the breakpoint: the desktop layout needs a wider test page.
     frameWidth = frame().style.width;
     frame().style.width = '1024px';
+    frameHeight = frame().style.height;
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
   });
@@ -91,6 +115,7 @@ describe('SubmissionsQuestionsComponent', () => {
   afterEach(() => {
     http.verify();
     frame().style.width = frameWidth;
+    frame().style.height = frameHeight;
   });
 
   async function settle(): Promise<void> {
@@ -423,5 +448,138 @@ describe('SubmissionsQuestionsComponent', () => {
     const lists = http.match(r => r.url === STUDENTS);
     expect(lists.map(r => r.request.params.get('list'))).toEqual(['toReview', 'reviewed']);
     lists.forEach(r => r.flush({ items: [], nextCursor: null }));
+  });
+
+  describe('in a long lesson', () => {
+    const page = () => document.querySelector<HTMLElement>('.page-scroll')!;
+    const many = (from = 'a') => Array.from({ length: 9 }, (_, i) => row(from + i, { answer: 'Line\n'.repeat(6) }));
+    const box = (node: Element) => node.getBoundingClientRect();
+    /** Inside the part of the scrolling area a person sees. */
+    const onScreen = (node: Element, area: Element = page()) =>
+      box(node).top >= box(area).top - 1 && box(node).bottom <= box(area).bottom + 1;
+    const list = () => el.querySelector<HTMLElement>('.list')!;
+    const sheet = () => el.querySelector<HTMLElement>('.side-sheet');
+    const bar = () => el.querySelector<HTMLElement>('.stepper')!;
+    const count = () => text(el.querySelector('.stepper__count'));
+    const picker = () => el.querySelector<HTMLButtonElement>('.stepper__pick button')!;
+
+    beforeEach(() => frame().style.height = '700px');
+
+    async function scrollTo(top: number): Promise<void> {
+      page().scrollTop = top;
+      await settle();
+      expect(page().scrollTop).toBe(top);
+    }
+
+    it('keeps the list on screen beside the answers, with a scroll of its own and short headings', async () => {
+      await open('?view=questions', longLesson());
+      await answers(many());
+      expect(onScreen(list())).withContext('before a scroll').toBeTrue();
+      const short = box(list()).height;
+      await scrollTo(900);
+      await new Promise(done => setTimeout(done, 100));
+      expect(onScreen(list())).withContext('after a scroll').toBeTrue();
+      expect(box(list()).height).toBeGreaterThan(short);
+      expect(list().scrollHeight).toBeGreaterThan(list().clientHeight);
+      const title = el.querySelector('.list__title')!;
+      expect(box(title).height).toBeLessThanOrEqual(2 * parseFloat(getComputedStyle(title).lineHeight) + 1);
+    });
+
+    it('shows the answers from the top when a question is picked far down', async () => {
+      await open('?view=questions', longLesson());
+      await answers(many());
+      await scrollTo(900);
+      await click(items()[29]);
+      const top = box(el.querySelector('.chosen .card')!).top;
+      await answers(many('b'), null, 'q_30');
+      const card = el.querySelector('.chosen .card')!;
+      expect(box(card).top).withContext('no jump when the answers arrive').toBeCloseTo(top, 0);
+      expect(onScreen(card)).toBeTrue();
+      expect(box(card).top - box(page()).top).toBeLessThan(40);
+      expect(onScreen(items()[29], list())).toBeTrue();
+    });
+
+    it('leaves the page where it is on a mark and on Load more', async () => {
+      await open('?view=questions', longLesson());
+      await answers(many(), 'next');
+      await scrollTo(900);
+      await click(button('Right', cards()[4]));
+      markCall('a4').flush(answer('a4', { mark: 'RIGHT', updatedAt: 20 }));
+      await settle();
+      expect(page().scrollTop).toBe(900);
+      await click(button('Load more'));
+      await answers(many('b'));
+      expect(cards().length).toBe(18);
+      expect(page().scrollTop).toBe(900);
+    });
+
+    it('opens on the last question with its row in view and the page at its top', async () => {
+      await open('?view=questions&q=q_30', longLesson());
+      await answers(many(), null, 'q_30');
+      expect(onScreen(items()[29], list())).toBeTrue();
+      expect(onScreen(items()[29])).toBeTrue();
+      expect(page().scrollTop).toBe(0);
+    });
+
+    describe('on a phone', () => {
+      beforeEach(() => frame().style.width = '390px');
+
+      it('picks any question in two presses from the bar, which stays on screen', async () => {
+        await open('?view=questions', longLesson());
+        await answers(many());
+        await scrollTo(900);
+        expect(onScreen(bar())).toBeTrue();
+        expect(sheet()).toBeNull();
+
+        await click(picker());
+        expect(items().length).toBe(30);
+        await click(items()[29]);
+        expect(sheet()).toBeNull();
+        expect(count()).toBe('Question 30 of 30');
+        expect(TestBed.inject(Router).url).toBe(`${PAGE}?view=questions&q=q_30`);
+        await answers(many('b'), null, 'q_30');
+        expect(onScreen(bar())).toBeTrue();
+        expect(box(el.querySelector('.chosen .card')!).top).toBeGreaterThanOrEqual(box(bar()).bottom);
+
+        await click(picker());
+        expect(onScreen(items()[29], el.querySelector('.side-sheet__body')!)).toBeTrue();
+      });
+
+      it('closes on the current question and on each way out, changing and reading nothing', async () => {
+        await open('?view=questions&q=q_2', longLesson());
+        await answers(many(), null, 'q_2');
+        const ways = [
+          () => items()[1].click(),
+          () => button('Close panel').click(),
+          () => el.querySelector<HTMLElement>('.side-sheet-backdrop')!.click(),
+          () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+        ];
+        for (const leave of ways) {
+          await click(picker());
+          expect(sheet()).not.toBeNull();
+          leave();
+          await settle();
+          expect(sheet()).toBeNull();
+          expect(count()).toBe('Question 2 of 30');
+          expect(cards().length).toBe(9);
+        }
+      });
+
+      it('closes the sheet when the window widens, and it stays closed on the way back', async () => {
+        await open('?view=questions', longLesson());
+        await answers(many());
+        await click(picker());
+        const resized = async (width: string) => {
+          frame().style.width = width;
+          await new Promise(done => setTimeout(done, 100));
+          await settle();
+        };
+        await resized('1024px');
+        expect(sheet()).toBeNull();
+        expect(el.querySelector('.list--beside')).not.toBeNull();
+        await resized('390px');
+        expect(sheet()).toBeNull();
+      });
+    });
   });
 });

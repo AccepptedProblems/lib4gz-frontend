@@ -21,7 +21,8 @@
 // manage-submissions (the lessons with hand-ins), manage-submissions-students (one lesson, By student),
 // manage-submissions-mark-all (the question "Mark all as reviewed" asks first),
 // manage-submissions-student (one student's lesson: the review and the answers), manage-submissions-questions (one
-// lesson, By question, its first question, a multiple choice one, chosen), course-home (the course's home as a student
+// lesson, By question, its first question, a multiple choice one, chosen), manage-submissions-long (By question in a lesson of
+// 24 questions, scrolled down its answers) and manage-submissions-long-list (the same, its list opened on a phone), course-home (the course's home as a student
 // sees it while the course has no lesson yet, else the app goes on to the first lesson), course-games (the Games page)
 // course-notes (the Hall of notes, with a post of every kind), course-notes-open (a note of it with its comments),
 // note-format, comment-format and comment-edit-format (text selected in the box of a note, a new comment and an edited
@@ -30,7 +31,7 @@
 // manage-fisher-quizzes (Tangerine Fisher's quiz list) and bell (the dashboard with the notification panel open; opening it
 // clears the bell's number, which the other moments with a navbar show).
 // lesson-exercises, attempt, course-home, course-games and the moments of notes and comments are seen as a student (`learner`), the rest as the teacher.
-// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 64 files for the 32 moments.
+// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 68 files for the 34 moments.
 // manage-submissions-student and manage-submissions-questions are taller (their `height`), so the whole screen is in one
 // picture: the manage area scrolls inside the window.
 //
@@ -92,6 +93,8 @@ const MOMENTS = {
   'manage-submissions-mark-all': { route: `${M}/submissions/lesson/${LESSON}`, text: 'exercises handed in', steps: [['.student-list__head button', '[role="dialog"]']] },
   'manage-submissions-student': { route: `${M}/submissions/lesson/${LESSON}/student/usr_linh`, text: 'left to review', height: { desktop: 1800, phone: 2330 } },
   'manage-submissions-questions': { route: `${M}/submissions/lesson/${LESSON}?view=questions`, text: 'Open hand-in', height: { desktop: 1200, phone: 1500 } },
+  'manage-submissions-long': { route: `${M}/submissions/lesson/${LESSON}?view=questions&q=q_ex_long_14`, text: 'Open hand-in', longLesson: true, steps: [[{ run: `document.querySelector('.page-scroll:has(app-submissions-questions)').scrollTop = 500` }, '.split']] },
+  'manage-submissions-long-list': { route: `${M}/submissions/lesson/${LESSON}?view=questions&q=q_ex_long_14`, text: 'Open hand-in', longLesson: true, steps: [[{ run: `document.querySelector('.stepper__pick button')?.click()` }, '.list']] },
   'manage-enrollment': { route: `${M}/enrollment`, text: 'Bao Le' },
   'manage-lesson': { route: `${M}/material/lesson/${LESSON}`, text: 'Reflection essay' },
   'manage-editor': { route: `${M}/exercise/ex_mc/edit?lessonId=${LESSON}`, text: 'Who is the main character' },
@@ -185,6 +188,7 @@ let noLessons = false;
 let noModules = false;
 // set per moment: the module holds a second lesson
 let twoLessons = false;
+let longLesson = false;
 // a student's view of the multiple choice questions: options carry the text only
 const mcQuestionsStudent = () => MC_CONTENT.map((c, i) => question('ex_mc', i, c, { options: OPTIONS[i].map(text => ({ text })) }));
 // the editor's view: options carry the right answer
@@ -382,6 +386,20 @@ const reviewQuestions = () => ({
     }),
   })),
 });
+const longReviewQuestions = () => ({
+  exercises: ['a', 'b'].map((part, p) => ({
+    id: `ex_long_${part}`, type: 'TEXT_ANSWER', orderIndex: p,
+    title: `${p ? 'II' : 'I'}. Use the traditional square of opposition to find the answers to these problems. When a statement is given as false, simply enter an “F” into the square and compute, if possible, the other truth values.`,
+    questions: Array.from({ length: 12 }, (_, i) => ({
+      question: question('ex_long', p * 12 + i, `If “All fashion fads are products of commercial brainwashing” is ${i % 2 ? 'false' : 'true'}, what is the truth value of the following statements?\na. No fashion fads are products of commercial brainwashing.\nb. Some fashion fads are products of commercial brainwashing.`, {}),
+      answers: 4, toMark: i % 3 ? 4 : 0, comments: i % 4, tally: null,
+    })),
+  })),
+});
+const longReviewAnswers = () => STUDENTS.map((user, s) => ({
+  user, submissionId: `sub_long_${s}`, attachments: [],
+  answer: { ...answerOf(0, 'ex_mc', 0), id: `ans_long_${s}`, questionId: 'q_ex_long_14', answer: 'a. F\nb. T\nc. F', mark: null, markSource: null, teacherComment: null },
+}));
 const reviewAnswers = () => handedInBy('ex_mc').map(s => ({
   user: STUDENTS[s], submissionId: `sub_ex_mc_${s}`, attachments: [], answer: answerOf(s, 'ex_mc', 0),
 }));
@@ -467,6 +485,8 @@ function fixture(method, path, query) {
   if (exact(`/api/v1/courses/${COURSE}/review/lessons`)) return ok({ toReview: 3, lessons: [{ lessonId: LESSON, lessonTitle: 'Reading a story', moduleTitle: MODULE.title, handedIn: 4, toReview: 3, notHandedIn: 1 }] });
   if (exact(`/api/v1/lessons/${LESSON}/review/students`)) return ok({ items: reviewLists()[query.get('list')], nextCursor: null });
   if (exact(`/api/v1/lessons/${LESSON}/review/students/usr_linh`)) return ok(studentReview());
+  if (longLesson && exact(`/api/v1/lessons/${LESSON}/review/questions`)) return ok(longReviewQuestions());
+  if (longLesson && exact('/api/v1/questions/q_ex_long_14/review/answers')) return ok({ items: longReviewAnswers(), nextCursor: null });
   if (exact(`/api/v1/lessons/${LESSON}/review/questions`)) return ok(reviewQuestions());
   if (exact('/api/v1/questions/q_ex_mc_0/review/answers')) return ok({ items: reviewAnswers(), nextCursor: null });
   if (exact(`/api/v1/courses/${COURSE}/game-questions/counts`)) return ok({ total: GAME_QUESTIONS.length, modules: [{ moduleId: 'mod_pic', count: GAME_QUESTIONS.length }] });
@@ -659,6 +679,7 @@ async function main() {
         noLessons = moment.noLessons === true;
         noModules = moment.noModules === true;
         twoLessons = moment.twoLessons === true;
+        longLesson = moment.longLesson === true;
         if (sessionId) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sessionId });
         sessionId = null;
         if (moment.signedIn === false) {

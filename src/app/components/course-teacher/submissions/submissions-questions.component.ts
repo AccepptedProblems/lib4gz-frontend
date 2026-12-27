@@ -1,12 +1,14 @@
-import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, NgZone, afterNextRender, computed, inject, input, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, Subscription, of } from 'rxjs';
-import { catchError, map, switchMap } from 'rxjs/operators';
+import { catchError, map, pairwise, startWith, switchMap } from 'rxjs/operators';
 import { ReviewService } from '../../../services';
 import { ExerciseType, ReviewAnswerRow, ReviewQuestionsResponse, StudentAnswerResponse } from '../../../shared/models';
 import {
-  AvatarComponent, BadgeComponent, ButtonComponent, EmptyStateComponent, SkeletonComponent, ToastService,
+  AvatarComponent, BadgeComponent, ButtonComponent, EmptyStateComponent, SideSheetComponent, SkeletonComponent,
+  ToastService,
 } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { ReviewAnswerComponent } from '../../course/review-answer/review-answer.component';
@@ -26,8 +28,8 @@ const commented = (a: StudentAnswerResponse) => !!a.teacherComment?.trim();
 @Component({
   selector: 'app-submissions-questions',
   imports: [
-    AvatarComponent, BadgeComponent, ButtonComponent, EmptyStateComponent, ReviewAnswerComponent, RouterLink,
-    SkeletonComponent,
+    AvatarComponent, BadgeComponent, ButtonComponent, EmptyStateComponent, NgTemplateOutlet, ReviewAnswerComponent,
+    RouterLink, SideSheetComponent, SkeletonComponent,
   ],
   templateUrl: './submissions-questions.component.html',
   styleUrl: './submissions-questions.component.scss',
@@ -41,12 +43,18 @@ export class SubmissionsQuestionsComponent {
   private readonly toast = inject(ToastService);
   private readonly marks = inject(AnswerMarksService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly zone = inject(NgZone);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   courseId = input.required<string>();
   lessonId = input.required<string>();
 
-  /** Under the breakpoint: one question at a time, no list. */
+  /** Under the breakpoint: the list opens in a sheet, from the bar over the answers. */
   narrow = signal(matchMedia(NARROW).matches);
+  picking = signal(false);
+  /** Keeps a screen's height under the bar, so the page does not fall back to its header while new answers load. */
+  held = signal(false);
 
   state = signal<ReadState>('loading');
   errorMessage = signal('');
@@ -64,7 +72,7 @@ export class SubmissionsQuestionsComponent {
   index = computed(() => Math.max(0, this.all().findIndex(x => x.entry.question.id === this.query()?.get('q'))));
   chosen = computed(() => this.all()[this.index()]);
   total = computed(() => this.all().length);
-  private readonly chosenId = computed(() => this.chosen()?.entry.question.id ?? null);
+  chosenId = computed<string | null>(() => this.chosen()?.entry.question.id ?? null);
 
   tally = computed(() => {
     const entry = this.chosen()?.entry;
@@ -96,9 +104,15 @@ export class SubmissionsQuestionsComponent {
 
   constructor() {
     const media = matchMedia(NARROW);
-    const follow = () => this.narrow.set(media.matches);
+    const follow = () => {
+      this.narrow.set(media.matches);
+      this.picking.set(false);
+      this.afterRender(() => this.showRow());
+    };
     media.addEventListener('change', follow);
     this.destroyRef.onDestroy(() => media.removeEventListener('change', follow));
+
+    this.afterRender(() => this.followPage());
 
     // switchMap drops the answer of an older read, so one for a lesson or question already left never lands.
     this.load$.pipe(
@@ -146,7 +160,21 @@ export class SubmissionsQuestionsComponent {
     });
 
     toObservable(this.lessonId).pipe(takeUntilDestroyed()).subscribe(() => this.load());
-    toObservable(this.chosenId).pipe(takeUntilDestroyed()).subscribe(id => this.open(id));
+    toObservable(this.chosenId).pipe(startWith(null), pairwise(), takeUntilDestroyed()).subscribe(([left, id]) => {
+      const above = !!left && !!id && this.topIsAbove();
+      if (above) this.held.set(true);
+      this.open(id);
+      this.afterRender(() => {
+        this.showRow();
+        if (above) this.host.querySelector('.split')?.scrollIntoView({ block: 'start' });
+      });
+    });
+  }
+
+  /** Opens the list of questions, under the breakpoint. */
+  pick(): void {
+    this.picking.set(true);
+    this.afterRender(() => this.showRow());
   }
 
   /** Moves to the question at a place. */
@@ -158,6 +186,8 @@ export class SubmissionsQuestionsComponent {
   /** The first read of the lesson's questions, or Retry after a failed one. */
   load(): void {
     this.state.set('loading');
+    this.picking.set(false);
+    this.held.set(false);
     this.errorMessage.set('');
     this.exercises.set([]);
     this.counted.clear();
@@ -220,6 +250,52 @@ export class SubmissionsQuestionsComponent {
 
   canMark(row: ReviewAnswerRow): boolean {
     return hasAnswer(this.chosen().exercise.type, row.answer, row.attachments);
+  }
+
+  private afterRender(run: () => void): void {
+    afterNextRender(run, { injector: this.injector });
+  }
+
+  /** The list ends where the screen does, wherever the page has scrolled and however tall the header over it is. */
+  private followPage(): void {
+    const page = this.host.closest('.page-scroll');
+    if (!page) return;
+    const fit = () => this.fitList();
+    const sizes = new ResizeObserver(fit);
+    this.zone.runOutsideAngular(() => {
+      page.addEventListener('scroll', fit, { passive: true });
+      Array.from(page.children).forEach(child => sizes.observe(child));
+    });
+    this.destroyRef.onDestroy(() => {
+      page.removeEventListener('scroll', fit);
+      sizes.disconnect();
+    });
+  }
+
+  private fitList(): void {
+    const list = this.host.querySelector('.list--beside');
+    const page = list?.closest('.page-scroll');
+    if (!list || !page) return;
+    const top = list.getBoundingClientRect().top - page.getBoundingClientRect().top;
+    this.host.style.setProperty('--list-top', `${Math.max(0, top)}px`);
+  }
+
+  /** Moves the list alone: scrollIntoView would move the page under it too. */
+  private showRow(): void {
+    this.fitList();
+    const row = this.host.querySelector('.item--on');
+    const box = row?.closest('.list--beside, .side-sheet__body');
+    if (!row || !box) return;
+    const at = row.getBoundingClientRect();
+    const area = box.getBoundingClientRect();
+    if (at.top >= area.top && at.bottom <= area.bottom) return;
+    box.scrollTop += at.top - area.top - (area.height - at.height) / 2;
+  }
+
+  private topIsAbove(): boolean {
+    const split = this.host.querySelector('.split');
+    const page = split?.closest('.page-scroll');
+    return !!split && !!page && split.getBoundingClientRect().top < page.getBoundingClientRect().top;
   }
 
   private stopMore(): void {
