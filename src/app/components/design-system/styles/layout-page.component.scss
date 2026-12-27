@@ -1,0 +1,31 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+
+:host {
+  --ds-mobile-breakpoint: #{bp.$mobile-breakpoint};
+  --ds-mobile-large-breakpoint: #{bp.$mobile-large-breakpoint};
+  --ds-tablet-portrait-breakpoint: #{bp.$tablet-portrait-breakpoint};
+  --ds-tablet-landscape-breakpoint: #{bp.$tablet-landscape-breakpoint};
+  --ds-desktop-breakpoint: #{bp.$desktop-breakpoint};
+  --ds-desktop-large-breakpoint: #{bp.$desktop-large-breakpoint};
+}
+
+ul {
+  margin: 0 0 var(--spacing-lg);
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin-bottom: var(--spacing-md);
+}
+
+.bar {
+  box-sizing: border-box;
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--primary-color-200);
+  color: var(--primary-color-900);
+}

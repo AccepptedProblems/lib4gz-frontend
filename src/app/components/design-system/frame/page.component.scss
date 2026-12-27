@@ -1,0 +1,61 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, var(--page-width-reading)) 180px;
+  justify-content: center;
+  gap: var(--spacing-2xl);
+  padding: var(--spacing-2xl) var(--page-gutter);
+
+  @media (max-width: bp.$tablet-landscape-breakpoint) { grid-template-columns: minmax(0, var(--page-width-reading)) }
+  @media (max-width: bp.$mobile-large-breakpoint) { padding-top: var(--spacing-md) }
+}
+
+:host(.wide) { grid-template-columns: minmax(0, var(--page-width-wide)) }
+
+.page__head { margin-bottom: var(--spacing-2xl) }
+
+.page__kind {
+  margin-bottom: var(--spacing-sm);
+  color: var(--primary-color-700);
+}
+
+.page__title { margin-bottom: var(--spacing-sm) }
+
+.page__lead {
+  max-width: 640px;
+  margin: 0;
+  color: var(--text-secondary-color);
+}
+
+.contents {
+  position: sticky;
+  top: var(--spacing-2xl);
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+
+  @media (max-width: bp.$tablet-landscape-breakpoint) { display: none }
+}
+
+.contents__title { margin-bottom: var(--spacing-sm) }
+
+.contents__link {
+  padding: 6px 0 6px var(--spacing-md);
+  border-left: 1px solid var(--neutral-color-3);
+  color: var(--text-secondary-color);
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color-700);
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-radius: var(--radius-sm);
+    box-shadow:
+      0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
+      0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+  }
+}

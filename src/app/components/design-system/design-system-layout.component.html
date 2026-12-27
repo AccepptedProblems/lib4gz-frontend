@@ -1,0 +1,39 @@
+<aside class="rail">
+  <ng-container [ngTemplateOutlet]="menu" />
+</aside>
+
+<div class="main">
+  <lib-sidebar-toggle (pressed)="menuOpen.set(true)" />
+  <main>
+    <router-outlet />
+  </main>
+</div>
+
+<lib-side-sheet title="Design system" size="sm" position="start" [open]="menuOpen()" (close)="menuOpen.set(false)">
+  <ng-container [ngTemplateOutlet]="menu" />
+</lib-side-sheet>
+
+<ng-template #menu>
+  <nav class="menu" aria-label="Design system">
+    <a class="menu__link menu__link--top text-title-medium" routerLink="/design-system" routerLinkActive="menu__link--active"
+      ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">
+      <span class="material-icons" aria-hidden="true">grid_view</span>
+      Lib4GZ design system
+    </a>
+
+    <p class="menu__title text-title-small">Styles</p>
+    @for (style of styles; track style.slug) {
+      <a class="menu__link text-body-medium" [routerLink]="['/design-system/styles', style.slug]" routerLinkActive="menu__link--active"
+        ariaCurrentWhenActive="page">{{ style.name }}</a>
+    }
+
+    <p class="menu__title text-title-small">Components</p>
+    @for (group of groups; track group.name) {
+      <p class="menu__group text-body-small">{{ group.name }}</p>
+      @for (doc of group.docs; track doc.slug) {
+        <a class="menu__link text-body-medium" [routerLink]="['/design-system/components', doc.slug]" routerLinkActive="menu__link--active"
+          ariaCurrentWhenActive="page">{{ doc.name }}</a>
+      }
+    }
+  </nav>
+</ng-template>

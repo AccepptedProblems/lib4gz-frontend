@@ -1,0 +1,21 @@
+<app-ds-page heading="Lib4GZ design system" [contents]="false"
+  lead="The colors, text styles and components every screen is built from. Each example is the real component, and each value is read from the running app.">
+  @for (section of sections; track section.name) {
+    <section>
+      <h2 class="text-headline-small">{{ section.name }}</h2>
+      <div class="cards">
+        @for (card of section.cards; track card.slug) {
+          <div class="card">
+            <div class="card__preview" inert aria-hidden="true">
+              <app-ds-preview [slug]="card.slug" />
+            </div>
+            <div class="card__text">
+              <h3 class="text-title-large"><a [routerLink]="card.link">{{ card.name }}</a></h3>
+              <p class="text-body-medium">{{ card.summary }}</p>
+            </div>
+          </div>
+        }
+      </div>
+    </section>
+  }
+</app-ds-page>

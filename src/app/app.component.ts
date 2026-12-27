@@ -18,6 +18,7 @@ export class AppComponent {
   private readonly hiddenRoutes = ['/login', '/register', '/register/complete'];
   private readonly hiddenRoutePatterns = [
     /^\/invite\//,
+    /^\/design-system(?:[/?#]|$)/,
     /^\/course\/[^/]+\/manage\/exercise\//,
     /^\/course\/[^/]+\/manage\/fisher-quizzes\/[^/?#]+/,
     /^\/course\/[^/]+\/lesson\/[^/]+\/attempt/,

@@ -11,7 +11,7 @@
 // fills its area, so it cannot be seen off centre), and <moment>-narrow.layout.json, 710 by 800: the burger shows and the
 // narrower columns are centred. It fails the run, one line per broken rule, when a column is off
 // centre, starts on another line than the burger, lacks the page's gutter, is not the width its name says or names another than its moment's (WIDTHS), or when a
-// moment other than login and attempt has no column.
+// moment other than login, attempt and the design system's has no column.
 //
 // Moments (routes in src/app/app.routes.ts): login, dashboard, profile, lesson-summary, lesson-exercises,
 // lesson-submissions, lesson-submissions-sheet (the first exercise opened and its first question pressed, so the side
@@ -29,9 +29,10 @@
 // comment, so the formatting bar shows), note-pictures-full (a note edited with its four pictures), comment-actions (a
 // comment's bar with its menu open),
 // manage-fisher-quizzes (Tangerine Fisher's quiz list) and bell (the dashboard with the notification panel open; opening it
-// clears the bell's number, which the other moments with a navbar show).
+// clears the bell's number, which the other moments with a navbar show). design-system (the index), design-system-color, design-system-button and
+// design-system-dialog (a dialog open) are pages of the design system, seen signed out.
 // lesson-exercises, attempt, course-home, course-games and the moments of notes and comments are seen as a student (`learner`), the rest as the teacher.
-// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 68 files for the 34 moments.
+// Sizes: 1440 by 900 and a phone's 390 by 844. Files are named <moment>-<desktop|phone>.png: 76 files for the 38 moments.
 // manage-submissions-student and manage-submissions-questions are taller (their `height`), so the whole screen is in one
 // picture: the manage area scrolls inside the window.
 //
@@ -110,6 +111,10 @@ const MOMENTS = {
   'comment-actions': { route: `/course/${COURSE}/notes`, text: 'You have seen every note', learner: true, steps: [OPEN_NOTE, ['.comment__more', '.comment__menu']] },
   'manage-fisher-quizzes': { route: `${M}/fisher-quizzes`, text: 'Animals and their homes' },
   bell: { route: '/', text: 'Math Club', steps: [['.bell-btn', '.line']] },
+  'design-system': { route: '/design-system', text: 'Page column', signedIn: false, height: { desktop: 4500, phone: 9000 } },
+  'design-system-color': { route: '/design-system/styles/color', text: 'Whiteboard', signedIn: false, height: { desktop: 3800, phone: 4600 } },
+  'design-system-button': { route: '/design-system/components/button', text: 'In a template', signedIn: false, height: { desktop: 3600, phone: 5000 } },
+  'design-system-dialog': { route: '/design-system/components/dialog', text: 'In a template', signedIn: false, steps: [[{ run: `[...document.querySelectorAll('app-ds-example button')].at(-1).click()` }, '[role="dialog"]']] },
 };
 const SIZES = [
   { name: 'desktop', width: 1440, height: 900, mobile: false },
@@ -123,7 +128,7 @@ const MEASURED = [
   { name: 'narrow', width: 710, height: 800, mobile: false },
 ];
 // moments --layout allows to have no page column
-const NO_COLUMN = new Set(['login', 'attempt']);
+const NO_COLUMN = new Set(['login', 'attempt', 'design-system', 'design-system-color', 'design-system-button', 'design-system-dialog']);
 // the width each other moment's column must name; a moment not listed is wide
 const WIDTHS = {
   profile: 'form', 'manage-lesson': 'reading', 'manage-editor': 'reading',

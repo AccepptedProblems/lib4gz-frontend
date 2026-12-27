@@ -1,0 +1,107 @@
+:host {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.fill { width: 100%; max-width: 240px; box-sizing: border-box }
+.small { zoom: .7 }
+.glyph { font-size: 64px; color: var(--primary-color-600) }
+.shown { display: block }
+.brand { color: var(--primary-color-600) }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+
+  &--tight { gap: 0 }
+  &--icons span { font-size: 32px; color: var(--primary-color-700) }
+}
+
+.dot {
+  width: 64px;
+  height: 64px;
+  margin: 0 -8px;
+  border-radius: var(--radius-full);
+
+  &--dark { background: var(--primary-color-900) }
+  &--main { background: var(--primary-color-600) }
+  &--mid { background: var(--primary-color-300) }
+  &--light { background: var(--primary-color-100) }
+}
+
+.steps {
+  display: grid;
+  gap: var(--spacing-sm);
+
+  i { display: block; height: 14px; border-radius: var(--radius-xs); background: var(--primary-color-400) }
+  i:nth-child(1) { width: var(--spacing-md) }
+  i:nth-child(2) { width: var(--spacing-xl) }
+  i:nth-child(3) { width: var(--spacing-3xl) }
+  i:nth-child(4) { width: var(--spacing-5xl) }
+}
+
+.corner {
+  width: 56px;
+  height: 56px;
+  background: var(--primary-color-400);
+
+  &--sm { border-radius: var(--radius-sm) }
+  &--lg { border-radius: var(--radius-xl) }
+  &--full { border-radius: var(--radius-full) }
+}
+
+.lift {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+
+  &--sm { box-shadow: var(--shadow-sm) }
+  &--md { box-shadow: var(--shadow-md) }
+  &--lg { box-shadow: var(--shadow-lg) }
+}
+
+.track {
+  width: 180px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, var(--primary-color-100), var(--primary-color-300));
+}
+
+.track__ball {
+  display: block;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  border-radius: var(--radius-full);
+  background: var(--primary-color-600);
+}
+
+.window {
+  display: flex;
+  gap: var(--spacing-sm);
+  box-sizing: border-box;
+  width: 180px;
+  height: 112px;
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+}
+
+.window__rail { width: 36px; border-radius: var(--radius-sm); background: var(--primary-color-200) }
+.window__page { flex: 1; margin: 0 var(--spacing-md); border-radius: var(--radius-sm); background: var(--primary-color-400) }
+
+.panel {
+  display: grid;
+  gap: var(--spacing-sm);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 240px;
+  padding: var(--spacing-md);
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+}

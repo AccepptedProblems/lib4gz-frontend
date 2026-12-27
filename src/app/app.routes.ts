@@ -18,6 +18,8 @@ export const routes: Routes = [
   // Invite link: open to anyone, full screen, so it sits before the layout route
   { path: 'invite/:token', title: 'Course invite · Lib4GZ', loadComponent: () => import('./components/auth/invite/invite.component').then(m => m.InviteComponent) },
 
+  { path: 'design-system', title: 'Design system · Lib4GZ', loadChildren: () => import('./components/design-system/design-system.routes').then(m => m.DESIGN_SYSTEM_ROUTES) },
+
   // Dashboard and Profile, in the frame with no sidebar. An address that matches neither child falls through
   // to the routes below. The empty address stays in this route, and the Dashboard child takes it.
   {

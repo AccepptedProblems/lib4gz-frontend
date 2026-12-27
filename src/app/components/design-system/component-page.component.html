@@ -1,0 +1,75 @@
+<app-ds-page [kind]="doc.group" [heading]="doc.name" [lead]="doc.summary">
+  <app-ds-section anchor="overview" heading="Overview">
+    <ng-container *ngComponentOutlet="doc.examples" />
+    <h3 class="text-title-medium">In a template</h3>
+    <pre tabindex="0" aria-label="Code example"><code>{{ doc.usage }}</code></pre>
+  </app-ds-section>
+
+  <app-ds-section anchor="specs" heading="Specs">
+    @if (inputs.length) {
+      <h3 class="text-title-medium">Inputs</h3>
+      <app-ds-table label="Inputs" [columns]="['Name', 'Type', 'Default', 'What it does']" [rows]="inputs" [code]="[0, 1, 2]" />
+    }
+    @if (outputs.length) {
+      <h3 class="text-title-medium">Outputs</h3>
+      <app-ds-table label="Outputs" [columns]="['Name', 'Sends', 'When']" [rows]="outputs" [code]="[0, 1]" />
+    }
+    @if (methods.length) {
+      <h3 class="text-title-medium">Service methods</h3>
+      <app-ds-table label="Service methods" [columns]="['Name', 'Arguments', 'What it does']" [rows]="methods" [code]="[0, 1]" />
+    }
+    @if (sizes().length) {
+      <h3 class="text-title-medium">Sizes</h3>
+      <p class="hint text-body-medium">Measured from the examples above, at this window's width.</p>
+      <app-ds-table label="Sizes" [columns]="['Example', 'Height', 'Padding', 'Corner', 'Text']" [rows]="sizes()" [code]="[]" />
+    }
+    <h3 class="text-title-medium">States</h3>
+    <ul>
+      @for (state of doc.states; track state) {
+        <li>{{ state }}</li>
+      }
+    </ul>
+    @if (tokens.length) {
+      <h3 class="text-title-medium">Tokens it uses</h3>
+      <app-ds-token-table label="Tokens it uses" [tokens]="tokens" />
+    }
+  </app-ds-section>
+
+  <app-ds-section anchor="guidelines" heading="Guidelines">
+    <div class="advice">
+      <div class="advice__card advice__card--use">
+        <h3 class="text-title-medium"><span class="material-icons" aria-hidden="true">check_circle</span>Use it</h3>
+        <ul>
+          @for (line of doc.use; track line) {
+            <li>{{ line }}</li>
+          }
+        </ul>
+      </div>
+      <div class="advice__card advice__card--avoid">
+        <h3 class="text-title-medium"><span class="material-icons" aria-hidden="true">block</span>Use something else</h3>
+        <ul>
+          @for (line of doc.avoid; track line) {
+            <li>{{ line }}</li>
+          }
+        </ul>
+      </div>
+    </div>
+    <h3 class="text-title-medium">In the app today</h3>
+    <ul>
+      @for (line of doc.today; track line) {
+        <li>{{ line }}</li>
+      }
+    </ul>
+  </app-ds-section>
+
+  <app-ds-section anchor="accessibility" heading="Accessibility">
+    @if (keys.length) {
+      <app-ds-table label="Keys" [columns]="['Key', 'What it does']" [rows]="keys" />
+    }
+    <ul>
+      @for (line of doc.accessibility; track line) {
+        <li>{{ line }}</li>
+      }
+    </ul>
+  </app-ds-section>
+</app-ds-page>

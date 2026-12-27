@@ -1,0 +1,56 @@
+@switch (slug()) {
+  @case ('color') {
+    <div class="row row--tight">
+      <span class="dot dot--dark"></span><span class="dot dot--main"></span><span class="dot dot--mid"></span><span class="dot dot--light"></span>
+    </div>
+  }
+  @case ('typography') { <span class="text-display-large">Aa</span> }
+  @case ('spacing') { <div class="steps"><i></i><i></i><i></i><i></i></div> }
+  @case ('shape') { <div class="row"><span class="corner corner--sm"></span><span class="corner corner--lg"></span><span class="corner corner--full"></span></div> }
+  @case ('elevation') { <div class="row"><span class="lift lift--sm"></span><span class="lift lift--md"></span><span class="lift lift--lg"></span></div> }
+  @case ('motion') { <div class="track"><span class="track__ball"></span></div> }
+  @case ('icons') {
+    <div class="row row--icons">
+      <span class="material-icons">edit</span><span class="material-icons">add</span><span class="material-icons">check_circle</span>
+      <span class="material-symbols-outlined">notifications</span>
+    </div>
+  }
+  @case ('layout') { <div class="window"><span class="window__rail"></span><span class="window__page"></span></div> }
+
+  @case ('button') { <div class="row"><lib-button>Save</lib-button><lib-button variant="secondary">Cancel</lib-button></div> }
+  @case ('input') { <lib-input class="fill" label="Full name" [formControl]="name" /> }
+  @case ('textarea') { <lib-textarea class="fill" label="Comment" value="Read the first page again." [minRows]="2" /> }
+  @case ('otp-input') { <lib-otp-input class="small" [formControl]="code" /> }
+  @case ('small-input') { <input class="small-input fill" type="text" value="The old fisherman" tabindex="-1" /> }
+  @case ('chip') { <div class="row"><lib-chip label="All" value="all" [selected]="true" /><lib-chip label="Pending" value="pending" [count]="3" /></div> }
+  @case ('checkbox') {
+    <div class="checkbox-container">
+      <label class="checkbox text-body-large"><input type="checkbox" checked />Allow photos</label>
+      <label class="checkbox text-body-large"><input type="checkbox" />Allow links</label>
+    </div>
+  }
+  @case ('select-box') {
+    <div class="select-box-container fill">
+      <select class="select-box"><option>Unit 1: Stories</option></select>
+      <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>
+    </div>
+  }
+  @case ('badge') { <div class="row"><lib-badge variant="success">Approved</lib-badge><lib-badge variant="warning">Needs revision</lib-badge><lib-badge>Draft</lib-badge></div> }
+  @case ('empty-state') { <lib-empty-state class="small" icon="quiz" message="This lesson has no questions." /> }
+  @case ('progress-bar') { <lib-progress-bar class="fill" [value]="60" [showLabel]="true" /> }
+  @case ('skeleton') {
+    <div class="panel"><lib-skeleton width="80%" height="20px" /><lib-skeleton /><lib-skeleton width="55%" /></div>
+  }
+  @case ('spinner') { <span class="brand"><lib-spinner color="inherit" /></span> }
+  @case ('card') { <lib-card class="fill"><strong class="text-title-medium">Reading a story</strong><br /><span class="text-body-medium">3 exercises</span></lib-card> }
+  @case ('tabs') { <lib-tabs [tabs]="tabs" activeTab="student" /> }
+  @case ('breadcrumb') { <lib-breadcrumb [items]="crumbs" /> }
+  @case ('sidebar-toggle') { <lib-sidebar-toggle class="shown" /> }
+  @case ('avatar') { <div class="row"><lib-avatar name="Linh Tran" size="sm" /><lib-avatar name="Minh Pham" /><lib-avatar name="An Nguyen" size="lg" /></div> }
+
+  @case ('toast') { <span class="material-icons glyph">notifications_active</span> }
+  @case ('dialog') { <span class="material-icons glyph">picture_in_picture</span> }
+  @case ('side-sheet') { <span class="material-icons glyph">view_sidebar</span> }
+  @case ('photo-viewer') { <span class="material-icons glyph">photo_library</span> }
+  @case ('page-column') { <span class="material-icons glyph">view_week</span> }
+}

@@ -1,0 +1,20 @@
+<app-ds-page kind="Styles" heading="Layout" lead="Each screen names one of four widths, and its frame puts the page in the middle.">
+  <app-ds-section anchor="widths" heading="Page widths">
+    <ul>
+      @for (width of widths; track width.name) {
+        <li [attr.data-token]="width.name">
+          <span class="bar text-label-medium" [style.width]="'calc(100% * (' + width.value.replace('px', '') + ' / 1120))'" data-value>{{ width.value }}</span>
+          <span class="text-body-medium"><code>{{ width.name }}</code> · {{ width.use }}</span>
+        </li>
+      }
+    </ul>
+    <p>The number is the content's width. The gutters sit outside it. A game names <code>none</code> and fills its frame.</p>
+  </app-ds-section>
+  <app-ds-section anchor="breakpoints" heading="Screen sizes">
+    <p>Sass variables from <code>_breakpoint.scss</code>. A rule applies up to and including the width.</p>
+    <app-ds-table label="Screen sizes" [columns]="['Variable', 'Width', 'For']" [rows]="breakpoints()" />
+  </app-ds-section>
+  <app-ds-section anchor="parts" heading="Fixed sizes">
+    <app-ds-token-table label="Fixed sizes" [tokens]="parts" />
+  </app-ds-section>
+</app-ds-page>
