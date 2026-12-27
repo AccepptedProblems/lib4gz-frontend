@@ -3,7 +3,8 @@ import { C } from '../constants';
 import { motionOf } from '../device';
 import { RankRow } from '../engine/wire';
 import { fishPortrait } from '../look/fish';
-import { backdrop, button, clipped, label, plate, setupStage } from '../look/ui';
+import { button, clipped, label, listRow, panel, setupStage, slip } from '../look/ui';
+import { backdrop } from './backdrop';
 import { visitsOf } from '../visit';
 import { Fades } from './fade';
 import { SCENE } from './keys';
@@ -31,7 +32,7 @@ export interface RankingStart {
 }
 
 /** Gold, silver and bronze. */
-export const MEDALS = [0xffc83d, 0xc9d3de, 0xe0995a] as const;
+export const MEDALS = [0xe6a82c, 0xc6cdc4, 0xdf9478] as const;
 
 /**
  * The final ranking: the top three on a podium, the rest in columns, the player's own row marked. It reads only what
@@ -73,16 +74,17 @@ export class RankingScene extends Phaser.Scene {
   private draw(d: RankingStart): void {
     backdrop(this);
     button(this, R.back.x, R.barY, 'Back', () => this.leave(), { w: R.back.w, h: R.touch, quiet: true });
-    clipped(this, STAGE.w / 2, K.titleY, d.title, 1000, { size: UI.font.heading, bold: true, typed: true, color: UI.colors.text });
+    panel(this, (STAGE.w - K.head.w) / 2, K.head.y, K.head.w, K.head.h);
+    clipped(this, STAGE.w / 2, K.titleY, d.title, K.head.w - 40, { size: UI.font.heading, typed: true, color: UI.colors.text });
     const facts = ['Final ranking', d.early ? 'ended early' : '', d.finishedAt ? formatDate(d.finishedAt) : ''].filter(Boolean).join('  ·  ');
-    label(this, STAGE.w / 2, K.factsY, facts, { size: R.small, bold: true, color: UI.colors.text });
+    label(this, STAGE.w / 2, K.factsY, facts, { size: R.small, color: UI.colors.text });
     if (d.leave) this.notice(d.leave);
     const mine = d.rows.find(r => r.id === d.me);
     if (mine) {
-      label(this, STAGE.w / 2, K.mineY, `You came ${ordinal(mine.place)} of ${d.rows.length} with ${points(mine.points)}`, { size: R.text, bold: true, color: UI.colors.text });
+      label(this, STAGE.w / 2, K.mineY, `You came ${ordinal(mine.place)} of ${d.rows.length} with ${points(mine.points)}`, { size: R.text, color: UI.colors.text });
     }
     if (d.rows.length === 0) {
-      label(this, STAGE.w / 2, STAGE.h / 2, 'Nobody played this game.', { size: UI.font.heading, color: UI.colors.text });
+      label(this, STAGE.w / 2, STAGE.h / 2, 'Nobody played this game.', { size: UI.font.heading, halo: true });
       return;
     }
     this.podium(d);
@@ -102,14 +104,14 @@ export class RankingScene extends Phaser.Scene {
     else this.count?.setText(countWords(left));
   }
 
-  /** The host's notice on a dark plate under the columns, and "Back to Home in N" under it: the count's text is set every frame, never drawn again. */
+  /** The host's notice on a slip of paper under the columns, and "Back to Home in N" under it: the count's text is set every frame, never drawn again. */
   private notice(L: NonNullable<RankingStart['leave']>): void {
     const P = K.leave;
     const x = (STAGE.w - P.w) / 2;
     const objects = [
-      plate(this, x, P.y, P.w, P.h, R.dark, P.alpha, 0xffffff),
-      label(this, STAGE.w / 2, P.y + P.noticeDy, L.notice, { size: R.small, bold: true, color: UI.colors.onAccent }),
-      (this.count = label(this, STAGE.w / 2, P.y + P.countDy, countWords(Math.ceil(L.ms / 1000)), { size: R.small, color: UI.colors.onAccent })),
+      slip(this, x, P.y, P.w, P.h),
+      label(this, STAGE.w / 2, P.y + P.noticeDy, L.notice, { size: R.small }),
+      (this.count = label(this, STAGE.w / 2, P.y + P.countDy, countWords(Math.ceil(L.ms / 1000)), { size: R.small })),
     ];
     this.fades?.draw('ranking', { notice: objects }, this.time.now);
   }
@@ -123,15 +125,15 @@ export class RankingScene extends Phaser.Scene {
       const row = d.rows[i];
       if (!row) continue;
       const top = K.podiumTop - rise;
-      const own = row.id === d.me;
       const medal = MEDALS[Math.min(MEDALS.length, Math.max(1, row.place)) - 1];
       this.podiumShown.push({ id: row.id, medal });
-      plate(this, x - W / 2, top, W, H, own ? UI.colors.tangerine : medal, own ? 0.95 : 0.9, own ? 0xffffff : medal);
-      label(this, x - W / 2 + 34, top + 32, ordinal(row.place), { size: 36, bold: true, color: UI.colors.text });
-      const portrait = fishPortrait(this, row.look, K.portrait).setPosition(x + 40, top + 54);
+      slip(this, x - W / 2, top, W, H, medal);
+      label(this, x - W / 2 + 34, top + 32, ordinal(row.place), { size: 36, color: UI.colors.text });
+      if (row.id === d.me) label(this, x - W / 2 + 34, top + 68, 'YOU', { size: R.small });
+      const portrait = fishPortrait(this, row.look, K.portrait).setPosition(x + 40, top + 48);
       this.add.existing(portrait);
       this.bobbing.push({ node: portrait, y: portrait.y, phase: i * 1.3 });
-      clipped(this, x, top + H - 60, row.name, W - 30, { size: R.text, bold: true, typed: true });
+      clipped(this, x, top + H - 60, row.name, W - 30, { size: R.text, typed: true });
       label(this, x, top + H - 24, points(row.points), { size: R.small, color: UI.colors.text });
     }
   }
@@ -145,12 +147,11 @@ export class RankingScene extends Phaser.Scene {
       const col = Math.floor(i / K.perColumn);
       const x = left + col * (K.columnW + K.columnGap);
       const y = K.rowsY + (i % K.perColumn) * (K.rowH + K.rowGap);
-      const own = row.id === d.me;
-      plate(this, x, y, K.columnW, K.rowH, own ? UI.colors.tangerine : 0xffffff, own ? 0.95 : 0.85, own ? 0xffffff : 0xffffff);
-      label(this, x + 32, y + K.rowH / 2, ordinal(row.place), { size: R.small, bold: true, color: UI.colors.text });
-      this.add.existing(fishPortrait(this, row.look, K.rowH - 8).setPosition(x + 92, y + K.rowH / 2));
-      clipped(this, x + 124, y + K.rowH / 2, row.name, K.columnW - 124 - 134, { size: R.small, typed: true, originX: 0, bold: own });
-      label(this, x + K.columnW - 16, y + K.rowH / 2, points(row.points), { size: R.small, originX: 1, color: UI.colors.text });
+      listRow(this, x, y, K.columnW, K.rowH, row.id === d.me);
+      label(this, x + 34, y + K.rowH / 2, ordinal(row.place), { size: R.small, color: UI.colors.text });
+      this.add.existing(fishPortrait(this, row.look, K.rowH - 8).setPosition(x + 88, y + K.rowH / 2));
+      const won = label(this, x + K.columnW - 16, y + K.rowH / 2, row.points.toLocaleString('en-US'), { size: R.small, originX: 1 });
+      clipped(this, x + K.nameX, y + K.rowH / 2, row.name, K.columnW - K.nameX - won.width - 16 - 12, { size: R.small, typed: true, originX: 0 });
     });
   }
 

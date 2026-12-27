@@ -4,7 +4,7 @@ import { Art, characters, safeText } from './bake';
 import { drawHook, drawTag, HookMode } from './hook-draw';
 import { Box, Pt } from './ink';
 import { LAYER } from './layers';
-import { stageScale } from './ui';
+import { accentRoom, stageScale } from './ui';
 
 /**
  * A hook with the tag that carries one answer. A scene creates four at the sea's hook points
@@ -19,8 +19,10 @@ const T = C.tag;
 export interface HookState {
   /** An option, up to 200 characters, Vietnamese included. Empty: an empty hook with no tag. */
   answer: string;
+  /** The tag's fit in its question's row (`fitTags`), given with its answer. Null: the answer is fitted alone. */
+  fit: TagFit | null;
   /**
-   * carrying: the answer on the hook; aimed: the player's own choice, made and not yet bitten (a tangerine outline and a pop);
+   * carrying: the answer on the hook; aimed: the player's own choice, made and not yet bitten (a red outline and a pop);
    * locked: the player's own choice once their fish has bitten;
    * right: at the reveal, the right hook, lit up; dimmed: at the reveal, every other hook.
    */
@@ -30,12 +32,12 @@ export interface HookState {
 }
 
 export interface Hook {
-  /** The hook itself. Add it directly to the scene; it sits at `LAYER.hook`, above the jellyfish school. Its origin is the hook's point. */
+  /** The hook itself. Add it directly to the scene; it sits at `LAYER.hook`. Its origin is the hook's point. */
   readonly object: Phaser.GameObjects.Container;
   /**
    * The tag, above its hook toward the shore. Add it directly to the scene; it sits at
-   * `LAYER.tag`, above every fish, every name and the school, so a fish three times normal size at
-   * the hook never covers it. Its origin is the hook's point.
+   * `LAYER.tag`, above every fish and every name, so not even the biggest fish at
+   * the hook covers it. Its origin is the hook's point.
    */
   readonly tag: Phaser.GameObjects.Container;
   /** The lines of text the tag shows after wrapping and shrinking: empty for an empty hook. */
@@ -62,23 +64,31 @@ function widthOf(text: string, px: number): number {
 }
 
 /**
- * Greedy wrap: each line takes the most characters that fit, found by binary search (a measure
- * is the cost, not the characters), then backs up to the last space if the run ends inside a word.
+ * Greedy wrap: each line takes the most characters that fit, searched outward from the last line's
+ * length and then by halves (a measure is the cost, not the characters), then backs up to the last space if the run ends inside a word.
  * A word wider than a line breaks between graphemes.
  */
 function wrap(text: string, px: number, inner: number): string[] {
   const chars = characters(text);
   const lines: string[] = [];
   const n = chars.length;
+  let last = Math.max(1, Math.round(inner / (px * 0.6)));
   let i = 0;
   while (i < n) {
     if (chars[i] === ' ') { i++; continue; }
     let lo = i + 1; // one character always goes on a line
     let hi = n;
+    let mid = i + last;
+    let jump = 1;
+    let below = false;
+    let above = false;
     while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (widthOf(chars.slice(i, mid).join(''), px) <= inner) lo = mid; else hi = mid - 1;
+      mid = Math.max(lo + 1, Math.min(hi, mid));
+      if (widthOf(chars.slice(i, mid).join(''), px) <= inner) { lo = mid; below = true; } else { hi = mid - 1; above = true; }
+      mid = below && above ? (lo + hi + 1) >> 1 : below ? mid + jump : mid - jump;
+      jump *= 2;
     }
+    last = lo - i;
     let end = lo;
     if (end < n && chars[end] !== ' ') {
       let space = end - 1;
@@ -91,8 +101,8 @@ function wrap(text: string, px: number, inner: number): string[] {
   return lines;
 }
 
-/** How tall a tag of `lines` lines at `px` is above its foot, the pointer included: what `fitTag` counts, an upper bound of the real tag. */
-export const tagHeight = (lines: number, px: number): number => T.pointer + Math.ceil((lines * px * T.lineGap + T.pad) / 4) * 4;
+/** How tall a tag of `lines` lines at `px` is above its foot, the pointer included: a little over what its text takes. */
+export const tagHeight = (lines: number, px: number): number => T.pointer + Math.ceil((lines * px * T.lineGap + T.pad) / 2) * 2;
 
 /** What a tag may take: room above its foot and, when even `C.tag.minPx` does not fit, width. */
 export interface TagRoom {
@@ -105,53 +115,62 @@ export interface TagRoom {
 export interface TagFit {
   lines: string[];
   px: number;
-  /** The widest line, in stage units. */
-  width: number;
-  /** The width the lines were wrapped for: `maxWidth`, or `room.wide` when the tag had to widen. */
-  cap: number;
+  /** The plate, without its pointer: the same for every tag of a row. */
+  w: number;
+  h: number;
+}
+
+export interface TagRow {
+  tags: TagFit[];
+  /** False only when the smallest letters in the widest plate still need more than `room.height`. */
+  fits: boolean;
 }
 
 /**
- * Fits an answer into a tag, never cutting it. The font shrinks from `startPx` toward `floorPx`
- * while the answer needs more than `C.tag.maxLines` lines; at the floor the tag takes as many lines
- * as it needs. When that tag would still reach above `room.height`, the font keeps shrinking by 2,
- * only as far as it takes, down to `C.tag.minPx`; if even that does not fit, the tag widens to
- * `room.wide` and tries the sizes again. Only then may it overflow. A word wider than a line breaks
- * between characters. Needs the tag's face (Open Sans) loaded to measure.
+ * Fits the answers of one question into equal tags, never cutting one: one width, one height, one letter size, the
+ * largest at which every answer fits. The font shrinks from `startPx` toward `floorPx` while an answer needs more than
+ * `C.tag.maxLines` lines; at the floor the tags take as many lines as the longest answer needs. When they would still
+ * reach above `room.height`, the font keeps shrinking by 2, only as far as it takes, down to `C.tag.minPx`; if even that
+ * does not fit, the tags widen to `room.wide` and try the sizes again. Only then may they overflow. A word wider than a
+ * line breaks between characters. An empty answer has no lines and counts for nothing. Needs the tag's face loaded.
  */
-export function fitTag(answer: string, maxWidth: number = T.maxW, room: TagRoom = {}): TagFit {
-  const text = answer.normalize('NFC').replace(/\s+/g, ' ').trim();
-  if (text === '') return { lines: [], px: T.startPx, width: 0, cap: maxWidth };
+export function fitTags(answers: readonly string[], maxWidth: number = T.maxW, room: TagRoom = {}): TagRow {
+  const texts = answers.map(a => a.normalize('NFC').replace(/\s+/g, ' ').trim());
+  const used = texts.filter(t => t !== '');
   const height = room.height ?? Infinity;
-  const letters = text.replace(/ /g, '');
-  /** The fewest lines `px` can need at line width `inner`: the letters' own width over a line, a little under for kerning. Costs one measure. */
-  const least = (px: number, inner: number): number => Math.max(1, Math.ceil((0.98 * widthOf(letters, px)) / inner));
-  const done = (lines: string[], px: number, cap: number): TagFit => ({ lines, px, width: Math.max(...lines.map(l => widthOf(l, px))), cap });
-  const fit = (cap: number, from: number): { lines: string[]; px: number; fits: boolean } => {
+  const letters = used.map(t => t.replace(/ /g, ''));
+  /** The fewest lines the longest answer can need: the letters' own width over a line, a little under for kerning. One measure an answer. */
+  const least = (px: number, inner: number): number => Math.max(1, ...letters.map(l => Math.ceil((0.98 * widthOf(l, px)) / inner)));
+  const tooMany = (lines: number, px: number): boolean => (px > T.floorPx && lines > T.maxLines) || tagHeight(lines, px) > height;
+  const fit = (cap: number, from: number): { wrapped: string[][]; px: number; fits: boolean } => {
     const inner = cap - 2 * T.pad;
-    let lines: string[] = [];
-    let px = from;
-    for (; px >= T.minPx; px -= 2) {
+    let wrapped: string[][] = [];
+    for (let px: number = from; px >= T.minPx; px -= 2) {
       // a size that cannot come out right is not wrapped at all; the smallest always is
-      const need = least(px, inner);
-      if (px > T.minPx && (px > T.floorPx ? need > T.maxLines : tagHeight(need, px) > height)) continue;
-      lines = wrap(text, px, inner);
-      if ((px <= T.floorPx || lines.length <= T.maxLines) && tagHeight(lines.length, px) <= height) return { lines, px, fits: true };
+      if (px > T.minPx && tooMany(least(px, inner), px)) continue;
+      wrapped = [];
+      for (const t of used) {
+        wrapped.push(wrap(t, px, inner));
+        if (px > T.minPx && tooMany(wrapped[wrapped.length - 1].length, px)) break;
+      }
+      if (!wrapped.some(l => tooMany(l.length, px))) return { wrapped, px, fits: true };
     }
-    return { lines, px: px + 2, fits: false };
+    return { wrapped, px: T.minPx, fits: false };
   };
   let r = fit(maxWidth, T.startPx);
-  let cap = maxWidth;
+  let w = maxWidth;
   if (!r.fits && (room.wide ?? maxWidth) > maxWidth) {
-    cap = room.wide!;
-    r = fit(cap, T.floorPx);
+    w = room.wide!;
+    r = fit(w, T.floorPx);
   }
-  return done(r.lines, r.px, cap);
+  const h = tagHeight(Math.max(1, ...r.wrapped.map(l => l.length)), r.px) - T.pointer;
+  let next = 0;
+  return { tags: texts.map(t => ({ lines: t === '' ? [] : r.wrapped[next++], px: r.px, w, h })), fits: r.fits };
 }
 
 /**
  * The widest a tag over a hook at stage `x` may grow without leaving the stage (`C.tag.edge` from
- * the edge) or touching a tag as wide as it over a neighbour in `hookXs`: pass it as `HookRoom.wide`.
+ * the edge) or touching a tag as wide as it over a neighbour in `hookXs`: pass it as `TagRoom.wide`.
  */
 export function tagWideAt(x: number, hookXs: readonly number[]): number {
   const room = [2 * (x - T.edge), 2 * (C.ui.stage.w - T.edge - x)];
@@ -167,6 +186,9 @@ export interface HookRoom {
   wide?: number;
 }
 
+const sameFit = (a: TagFit | null, b: TagFit | null): boolean =>
+  a === b || (a !== null && b !== null && a.px === b.px && a.w === b.w && a.h === b.h);
+
 export function createHook(scene: Phaser.Scene, at: Pt, maxWidth: number = T.maxW, room: HookRoom = {}): Hook {
   return new HookView(scene, at, maxWidth, room);
 }
@@ -181,13 +203,14 @@ class HookView implements Hook {
   private readonly tagArt: Art;
   private text: Phaser.GameObjects.Text | null = null;
   private keyText: Phaser.GameObjects.Text | null = null;
-  private state: HookState = { answer: '', mode: 'carrying', key: null };
+  private state: HookState = { answer: '', fit: null, mode: 'carrying', key: null };
   private destroyed = false;
   /** The time of the first tick in `aimed`: the pop counts from it. Null outside that mode. */
   private popAt: number | null = null;
 
   private tagSize = { w: 0, h: 0 };
   private shownAnswer: string | null = null;
+  private shownFit: TagFit | null = null;
   private textMode: HookMode = 'carrying';
   private readonly at: Pt;
 
@@ -237,26 +260,24 @@ class HookView implements Hook {
   }
 
   private apply(): void {
-    const { answer, mode, key } = this.state;
+    const { answer, fit: given, mode, key } = this.state;
     this.hook.show(`hook:${mode}`, g => drawHook(g, mode));
     this.object.setAlpha(mode === 'dimmed' ? 0.55 : 1);
-    if (answer !== this.shownAnswer) {
-      // a new answer: fit it and make its text. A change of mode alone only restyles what is there.
+    if (answer !== this.shownAnswer || !sameFit(given, this.shownFit)) {
+      // a new answer or a new row: make its text. A change of mode alone only restyles what is there.
       this.shownAnswer = answer;
+      this.shownFit = given;
       this.text?.destroy();
       this.text = null;
-      const fit = fitTag(answer, this.maxWidth, { height: this.at.y - T.lift - (this.room.top ?? T.edge), wide: this.room.wide });
+      const fit = given ?? fitTags([answer], this.maxWidth, { height: this.at.y - T.lift - (this.room.top ?? T.edge), wide: this.room.wide }).tags[0];
       this.lines = fit.lines;
       this.fontPx = fit.px;
       if (fit.lines.length > 0) {
         this.text = safeText(this.scene, {
           text: fit.lines.join('\n'),
-          style: { fontFamily: C.ui.read.stack, fontSize: `${fit.px}px`, fontStyle: C.ui.read.weight, align: 'center', color: mode === 'dimmed' ? C.ui.colors.muted : C.ui.colors.text, resolution: stageScale(this.scene) },
+          style: { fontFamily: C.ui.read.stack, fontSize: `${fit.px}px`, fontStyle: C.ui.read.weight, align: 'center', color: mode === 'dimmed' ? C.printText.muted : C.printText.ink, resolution: stageScale(this.scene), padding: accentRoom(fit.px) },
         }).setOrigin(0.5, 0.5);
-        this.tagSize = {
-          w: Math.min(fit.cap, Math.max(T.minW, Math.ceil((fit.width + 2 * T.pad) / 8) * 8)),
-          h: Math.ceil((this.text.height + T.pad) / 4) * 4,
-        };
+        this.tagSize = { w: fit.w, h: fit.h };
         this.textMode = mode;
         this.text.setPosition(0, -T.pointer - this.tagSize.h / 2);
         this.tag.addAt(this.text, 1); // under the key's number, which `tag.list.find(Text)` must not meet first
@@ -272,7 +293,7 @@ class HookView implements Hook {
     const { w, h } = this.tagSize;
     if (mode !== this.textMode) {
       this.textMode = mode;
-      this.text.setColor(mode === 'dimmed' ? C.ui.colors.muted : C.ui.colors.text);
+      this.text.setColor(mode === 'dimmed' ? C.printText.muted : C.printText.ink);
     }
     const keyed = key !== null;
     this.tagArt.show(`hook-tag:${mode}:${w}:${h}:${keyed ? 'k' : ''}`, g => drawTag(g, w, h, mode, keyed));
@@ -280,7 +301,7 @@ class HookView implements Hook {
       if (!this.keyText) {
         this.keyText = safeText(this.scene, {
           text: '',
-          style: { fontFamily: C.ui.read.stack, fontSize: `${T.key.px}px`, fontStyle: '700', color: T.key.text, resolution: stageScale(this.scene) },
+          style: { fontFamily: C.ui.read.stack, fontSize: `${T.key.px}px`, fontStyle: '700', color: C.ui.colors.onDark, resolution: stageScale(this.scene) },
         }).setOrigin(0.5, 0.5);
         this.tag.add(this.keyText);
       }
@@ -290,7 +311,7 @@ class HookView implements Hook {
       this.keyText = null;
     }
     this.tagArt.node.setVisible(true);
-    this.tag.setAlpha(mode === 'dimmed' ? 0.7 : 1);
+    this.tag.setAlpha(1);
     this.place();
   }
 

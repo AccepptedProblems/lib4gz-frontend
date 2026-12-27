@@ -4,7 +4,8 @@ import { bridgeOf, ColumnPage, GameData, PageMove } from '../bridge';
 import { C } from '../constants';
 import { Confirm, confirmBox } from '../look/confirm';
 import { scrollThumb, ScrollThumb } from '../look/scroll-thumb';
-import { backdrop, button, type Button, clip, clipped, iconButton, label, listRow, panel, setupStage, wrapText } from '../look/ui';
+import { button, type Button, clip, clipped, iconButton, label, listRow, panel, setupStage, wrapText } from '../look/ui';
+import { backdrop } from './backdrop';
 import { Fades } from './fade';
 import { SCENE } from './keys';
 import { LobbyStart } from './lobby';
@@ -151,7 +152,7 @@ export class HomeScene extends Phaser.Scene {
       this.scroll = 0;
     }
     backdrop(this);
-    label(this, UI.pad, H.titleY, 'Tangerine Fisher', { size: UI.font.title, bold: true, originX: 0, color: UI.colors.onAccent });
+    label(this, UI.pad, H.titleY, 'Tangerine Fisher', { size: UI.font.title, originX: 0, color: UI.colors.danger, halo: true });
     if (data.teaches) this.teacher(data); else this.student(data);
     // The question survives a redraw, and goes when the room it asks about is no longer the one shown.
     if (this.closing && data.room?.id !== this.closing.id) this.closing = null;
@@ -227,8 +228,8 @@ export class HomeScene extends Phaser.Scene {
     const right = columnX + H.columnW - H.chevronRight;
     const off = this.busy || view.busy;
     const turn = (move: PageMove) => (): void => bridgeOf(this).intent('quizPage', move);
-    iconButton(this, right, y, H.chevron, 'right', turn('next'), 1, { plate: UI.colors.teal, disabled: off || !view.hasNext });
-    iconButton(this, right - H.chevronGap, y, H.chevron, 'left', turn('previous'), 1, { plate: UI.colors.teal, disabled: off || view.page === 1 });
+    iconButton(this, right, y, H.chevron, 'right', turn('next'), { quiet: true, disabled: off || !view.hasNext });
+    iconButton(this, right - H.chevronGap, y, H.chevron, 'left', turn('previous'), { quiet: true, disabled: off || view.page === 1 });
     if (view.failed) label(this, right - H.chevronGap - H.chevron / 2 - H.pagerFailGap, y, 'Could not load that page', { size: 18, color: UI.colors.danger, originX: 1 });
   }
 
@@ -274,7 +275,7 @@ export class HomeScene extends Phaser.Scene {
       rankings.push(put(ranking));
     });
     if (footer) put(label(this, x + rowW / 2, y + rows.length * step + H.footerGap, footer, { size: UI.font.small, color: more.failed ? UI.colors.danger : UI.colors.muted }));
-    clip(this, list, x, y, rowW, H.listH);
+    clip(this, list, x - UI.row.line, y - UI.row.line, rowW + 2 * UI.row.line, H.listH);
     const thumb = scrollThumb(this, H.rightX + H.columnW - H.thumbInset - H.thumbW, y, H.listH, content);
     thumb?.set(this.scroll);
     this.view = { x, y, w: rowW, h: H.listH, max, list, thumb, rankings };
@@ -364,12 +365,12 @@ export class HomeScene extends Phaser.Scene {
   }
   private column(x: number, top: number, heading: string): void {
     panel(this, x, top, H.columnW, H.columnH);
-    label(this, x + H.rowInset + 10, top + 34, heading, { size: UI.font.heading, bold: true, originX: 0 });
+    label(this, x + H.rowInset + 10, top + 34, heading, { size: UI.font.heading, originX: 0 });
   }
 
   /** The last refusal, in red; `originX` 0.5 centres it on `x`. */
   private note(x: number, y: number, width: number, originX = 0.5): void {
-    if (this.message) this.faded['notice'] = [wrapText(this, x, y, this.message, width, { size: UI.font.small, color: UI.colors.danger, originX, bold: true })];
+    if (this.message) this.faded['notice'] = [wrapText(this, x, y, this.message, width, { size: UI.font.small, color: UI.colors.danger, originX, halo: true })];
   }
 
   private enter(room: FisherRoom): void {

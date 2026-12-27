@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
 import { HOOKS } from '../engine/fakes';
-import { createHook } from '../look/hook';
-import { openSans } from '../testing/fonts';
+import { createHook, Hook } from '../look/hook';
+import { gameFonts } from '../testing/fonts';
 import { SpecClock } from '../testing/spec-clock';
-import { hookRoom, movedBox, tagShift } from './round-stage';
+import { fitRow, hookRoom, movedBox, TagBox, tagShift } from './round-stage';
 
 const R = C.round;
 const T = C.tag;
@@ -22,7 +22,7 @@ describe('tangerine fisher round tags', () => {
   class ProbeScene extends Phaser.Scene { constructor() { super('RoundTags'); } }
 
   beforeAll(async () => {
-    await openSans();
+    await gameFonts();
     game = new Phaser.Game({ type: Phaser.HEADLESS, width: STAGE.w, height: STAGE.h, audio: { noAudio: true }, banner: false, scene: [ProbeScene] });
     await clock.take(game);
     scene = game.scene.getScene('RoundTags');
@@ -40,45 +40,84 @@ describe('tangerine fisher round tags', () => {
   const backRight = R.back.x + R.back.w / 2;
   const badgeLeft = R.badge.x - R.badge.w / 2;
 
-  for (const [name, text] of Object.entries(CASES)) for (const fine of [false, true]) {
-    it(`puts ${name} whole on the stage at every hook, never under Back or the badge${fine ? ', with the key\'s number on every tag' : ''}`, () => {
-      const boxes = HOOKS.map((p, i) => {
-        const room = hookRoom(p.x, XS);
-        const hook = createHook(scene, p, undefined, room);
-        hook.setState({ answer: text, key: fine ? i + 1 : null });
-        expect(squash(hook.lines.join(''))).withContext(`${name}@${i}`).toBe(squash(text));
-        expect(hook.lines.some(l => l.includes('…'))).withContext(`${name}@${i}`).toBeFalse();
-        const box = movedBox(hook.tagBox!, p.x, tagShift(hook.tagBox!, p.x, room.wide));
-        hook.destroy();
-        const ctx = `${name}@${i}: ${JSON.stringify(box)}`;
-        expect(box.top).withContext(ctx).toBeGreaterThanOrEqual(T.edge - 0.01);
-        expect(box.bottom).withContext(ctx).toBeLessThanOrEqual(STAGE.h - T.edge + 0.01);
-        expect(box.left).withContext(ctx).toBeGreaterThanOrEqual(0);
-        expect(box.right).withContext(ctx).toBeLessThanOrEqual(STAGE.w);
-        if (box.left < backRight || box.right > badgeLeft) expect(box.top).withContext(`${ctx} under the bar`).toBeGreaterThanOrEqual(R.barBottom - 0.01);
-        return box;
+  const VN = 'Sông Cửu Long bồi đắp nên đồng bằng lớn nhất cả nước, chảy qua nhiều tỉnh miền Tây rồi đổ ra biển Đông. '.repeat(3);
+  const [short, middle, long] = ['Sông Đà', 'Sông Mê Kông (Cửu Long)', VN.slice(0, 200)];
+  /** The answers on hooks 0 to 3 as the server spreads them: two options use the middle hooks, three the first three. */
+  const ROWS: Record<string, string[]> = {
+    'four short': [short, 'Sông Hồng', 'A', 'B'],
+    'four with one of two lines': [short, middle, 'Sông Hồng', 'Sông Đồng Nai'],
+    'four with one of 200': [short, long, middle, 'A'],
+    'four of 200': [long, long, long, long],
+    'three with one of 200 at the end': [short, middle, long, ''],
+    'two short': ['', short, middle, ''],
+    'two with one of 200': ['', short, long, ''],
+    ...Object.fromEntries(Object.entries(CASES).map(([name, text]) => [`four of ${name}`, [text, text, text, text]])),
+    ...Object.fromEntries(Object.entries(CASES).map(([name, text]) => [`${name} beside short ones`, ['A', text, 'B', short]])),
+  };
+  interface Placed { hook: Hook; box: TagBox; text: Phaser.GameObjects.Text; k: number }
+  const row = (answers: string[], keys = false): (Placed | null)[] => {
+    const fitted = fitRow(answers, HOOKS);
+    return HOOKS.map((p, i) => {
+      if (answers[i] === '') return null;
+      const hook = createHook(scene, p);
+      hook.setState({ answer: answers[i], fit: fitted.tags[i], key: keys ? i + 1 : null });
+      const move = tagShift(hook.tagBox!, p.x, hookRoom(p.x, XS).wide, !fitted.fits);
+      const text = hook.tag.list.find((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text)!;
+      return { hook, box: movedBox(hook.tagBox!, p.x, move), text, k: move.k };
+    });
+  };
+
+  for (const [name, answers] of Object.entries(ROWS)) {
+    it(`gives ${name}: one width, one height, one letter size, whole and clear of Back and the badge`, () => {
+      const tags = row(answers);
+      const shown = tags.filter((t): t is Placed => t !== null);
+      const sizes = shown.map(t => [t.box.right - t.box.left, t.box.bottom - t.box.top, t.hook.fontPx * t.k].map(n => n.toFixed(3)).join(' x '));
+      expect(new Set(sizes).size).withContext(sizes.join(', ')).toBe(1);
+      tags.forEach((t, i) => {
+        if (!t) return;
+        const { box, hook, text } = t;
+        const at = `${name}@${i}: ${JSON.stringify(box)}`;
+        expect(squash(hook.lines.join(''))).withContext(at).toBe(squash(answers[i]));
+        expect(text.width).withContext(`${at} text wide`).toBeLessThanOrEqual(hook.tagBox!.right - hook.tagBox!.left);
+        expect(text.height).withContext(`${at} text high`).toBeLessThanOrEqual(hook.tagBox!.bottom - hook.tagBox!.top);
+        expect(box.top).withContext(at).toBeGreaterThanOrEqual(T.edge - 0.01);
+        expect(box.bottom).withContext(at).toBeLessThanOrEqual(STAGE.h - T.edge + 0.01);
+        expect(box.left).withContext(at).toBeGreaterThanOrEqual(0);
+        expect(box.right).withContext(at).toBeLessThanOrEqual(STAGE.w);
+        if (box.left < backRight || box.right > badgeLeft) expect(box.top).withContext(`${at} under the bar`).toBeGreaterThanOrEqual(R.barBottom - 0.01);
       });
-      for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1].right).withContext(`${name} tags ${i - 1} and ${i}`).toBeLessThan(boxes[i].left);
+      for (let i = 1; i < shown.length; i++) expect(shown[i - 1].box.right).withContext(`${name} tags ${i - 1} and ${i}`).toBeLessThan(shown[i].box.left);
+      shown.forEach(t => t.hook.destroy());
+    });
+
+    it(`keeps ${name} where they stand, and their tap boxes, with the keys' numbers on`, () => {
+      const plain = row(answers);
+      const keyed = row(answers, true);
+      expect(keyed.map(t => t?.box)).toEqual(plain.map(t => t?.box));
+      [...plain, ...keyed].forEach(t => t?.hook.destroy());
     });
   }
 
-  for (const [name, text] of Object.entries(CASES)) {
-    it(`keeps ${name} where it stands, and its tap box, whether or not a number shows: the number is decoration`, () => {
-      HOOKS.forEach((p, i) => {
-        const room = hookRoom(p.x, XS);
-        const hook = createHook(scene, p, undefined, room);
-        hook.setState({ answer: text, key: null });
-        const plain = { ...hook.tagBox! };
-        const move = tagShift(plain, p.x, room.wide);
-        const placed = movedBox(plain, p.x, move);
-        hook.setState({ key: i + 1 });
-        expect(hook.tagBox).withContext(`${name}@${i} box`).toEqual(plain);
-        expect(tagShift(hook.tagBox!, p.x, room.wide)).withContext(`${name}@${i} move`).toEqual(move);
-        expect(movedBox(hook.tagBox!, p.x, move)).withContext(`${name}@${i} placed`).toEqual(placed);
-        hook.destroy();
-      });
-    });
-  }
+  it('takes the largest letters at which every answer fits: the longest one decides for all', () => {
+    const px = (answers: string[]): number => fitRow(answers, HOOKS).tags[1].px;
+    expect(px([short, middle, 'A', 'B'])).toBe(T.startPx);
+    const alone = px(['', long, '', '']);
+    expect(alone).toBeLessThan(T.startPx);
+    expect(px(['', long, short, ''])).toBe(alone);
+    expect(px(['A', long, short, 'B'])).toBeLessThanOrEqual(alone);
+    expect(fitRow(['', '', '', ''], HOOKS).fits).toBeTrue();
+  });
+
+  it('gives a tag its new size when only its neighbours\' answers changed', () => {
+    const hook = createHook(scene, HOOKS[0]);
+    hook.setState({ answer: 'A', fit: fitRow(['A', 'B', 'C', 'D'], HOOKS).tags[0] });
+    const before = hook.tagBox!;
+    const next = fitRow(['A', long, 'C', 'D'], HOOKS).tags[0];
+    hook.setState({ answer: 'A', fit: next });
+    expect(hook.fontPx).toBe(next.px);
+    expect(hook.tagBox!.bottom - hook.tagBox!.top).toBeGreaterThan(before.bottom - before.top);
+    hook.destroy();
+  });
 
   it('moves an end tag inward when its room has space, else down under the bar, else scales it to fit', () => {
     const wide = hookRoom(HOOKS[0].x, XS).wide;

@@ -3,11 +3,9 @@ import { C } from '../constants';
 import { createAngler, anglerOffset, AnglerPose } from '../look/angler';
 import { createFish, depthOf, Fish, sizeOf } from '../look/fish';
 import { createHook, HookMode, tagWideAt } from '../look/hook';
-import { createJelly } from '../look/jelly';
-import { createSchool } from '../look/jelly';
 import { HOOK_EYE, LAYER } from '../look/layers';
+import { createLurker, createPuff, createTentacle } from '../look/lurker';
 import { createMark, createNet, Net, NetOutcome, PACK_SCALE, packFish } from '../look/net';
-import { createOctopus, OctopusPose } from '../look/octopus';
 import { createSea } from '../look/sea';
 import { clip, label, plate, stageScale } from '../look/ui';
 import type { Live } from './sheet';
@@ -17,13 +15,13 @@ type Add = (...l: Live[]) => void;
 
 const slot = (i: number): { x: number; y: number } => ({ x: 125 + 150 * (i % 10), y: 560 + 110 * Math.floor(i / 10) });
 
-/** The second screen of the contact sheet: the sea, the anglers, the hooks and tags, the octopus, the jellyfish and the net. */
+/** The second screen of the contact sheet: the sea, the anglers, the hooks and tags, the jellyfish and the net. */
 export function sceneryScreen(scene: Phaser.Scene): Live[] {
   const live: Live[] = [];
   const add: Add = (...l) => { live.push(...l); };
-  const text = (x: number, y: number, s: string, size = 18, originX = 0.5, color: string = UI.colors.onAccent): Phaser.GameObjects.Text => label(scene, x, y, s, { size, color, bold: true, originX });
+  const text = (x: number, y: number, s: string, size = 18, originX = 0.5, color: string = UI.colors.onDark): Phaser.GameObjects.Text => label(scene, x, y, s, { size, color, originX });
 
-  // Band 1: the bare sea with its shore, the anglers, and (below) the whole sea under the school
+  // Band 1: the bare sea with its shore, the anglers, and the whole sea with its four jellyfish
   text(20, 24, 'The bare sea (18%)', 18, 0);
   const sea = createSea(scene, C.sea);
   sea.object.setPosition(20, 42).setScale(0.18);
@@ -34,9 +32,8 @@ export function sceneryScreen(scene: Phaser.Scene): Live[] {
   // Band 2: hooks with tags
   hooks(scene, add, text);
 
-  // Band 3: octopus, jellyfish, school
-  octopi(scene, add, text);
-  jellies(scene, add, text);
+  // Band 3: the jellyfish
+  lurkers(scene, add, text);
 
   // Band 4: the net
   nets(scene, add, text);
@@ -115,56 +112,44 @@ function hooks(scene: Phaser.Scene, add: Add, text: (x: number, y: number, s: st
 
 type Text = (x: number, y: number, s: string, size?: number, originX?: number, color?: string) => Phaser.GameObjects.Text;
 
-/** The swim area, the waterline and the hooks as the server sends them. */
-const SWIM = { left: 20, right: 1580, top: 200, bottom: 880 };
+/** The hooks as the server sends them. */
 const HOOKS = [260, 620, 980, 1340].map(x => ({ x, y: 330 }));
 
-function octopi(scene: Phaser.Scene, add: Add, text: Text): void {
-  // each is drawn at a scale that keeps it inside its band: its mantle 112 up, its arms 230 down, times its growth
-  const specs: { x: number; pose: OctopusPose; streak: number | null; caption: string; k: number }[] = [
-    { x: 62, pose: 'arriving', streak: null, caption: 'arriving', k: 0.4 },
-    { x: 190, pose: 'holding', streak: 0, caption: 'holds 1x', k: 0.4 },
-    { x: 350, pose: 'holding', streak: 6, caption: 'holds 3x', k: 0.16 },
-    { x: 520, pose: 'spitting', streak: 3, caption: 'spits out 2x', k: 0.26 },
-  ];
-  for (const s of specs) {
-    const o = createOctopus(scene);
-    o.setPose(s.pose);
-    const g = s.streak === null ? 1 : sizeOf(s.streak);
-    o.setGrowth(g);
-    const parts: Phaser.GameObjects.GameObject[] = [];
-    const items: Live[] = [o];
-    let fish: Fish | null = null;
-    if (s.streak !== null) {
-      fish = createFish(scene, s.streak === 6 ? 'koi' : s.streak === 3 ? 'tangerine' : 'angel');
-      fish.setState({ name: '', streak: s.streak, slimed: s.pose === 'spitting' });
-      if (s.pose === 'spitting') {
-        // half out of the mouth, turned along the way out
-        const out = o.leaving(g);
-        fish.setPosition(out.x, out.y);
-        fish.object.setRotation(o.spit.angle);
-      } else fish.setPosition(o.belly.x, o.belly.y);
-      // a held fish shows through the mantle, under the octopus; a spat one is over it, so it reads as leaving
-      if (s.pose !== 'spitting') parts.push(fish.object);
-      items.push(fish);
-    }
-    parts.push(o.object);
-    if (fish && s.pose === 'spitting') parts.push(fish.object);
-    if (fish) parts.push(fish.label);
-    scene.add.container(s.x, 600 + 112 * g * s.k, parts).setScale(s.k);
-    add(...items);
-    text(s.x, 586, s.caption, 15);
-  }
+/** A jellyfish brought up at once, its time `rage` gone. */
+function risen(scene: Phaser.Scene, at: { x: number; y: number }, index: number, rage: number): ReturnType<typeof createLurker> {
+  const l = createLurker(scene, at, index);
+  l.setRage(rage);
+  l.setWaiting(true);
+  for (let t = 0; t <= C.lurker.riseMs; t += 100) l.tick(t, false);
+  return l;
 }
 
-function jellies(scene: Phaser.Scene, add: Add, text: Text): void {
-  [0, 1, 2].forEach(way => {
-    const j = createJelly(scene, way, 0.7);
-    j.object.setPosition(650 + way * 80, 650);
-    scene.add.existing(j.object);
-    add(j);
+function lurkers(scene: Phaser.Scene, add: Add, text: Text): void {
+  const k = 0.5;
+  [[90, 0, 'the clock starts'], [260, 0.5, 'half the time gone'], [430, 1, 'time is up']].forEach(([x, rage, caption], i) => {
+    const l = risen(scene, { x: 0, y: 0 }, i, rage as number);
+    scene.add.container(x as number, 660, [l.object]).setScale(k);
+    add(l);
+    text(x as number, 590, caption as string, 15);
   });
-  text(730, 594, 'three colourways', 15);
+  // a catch of each size, a bunch of four, and the ink left behind
+  const l = risen(scene, { x: 0, y: 0 }, 3, 1);
+  const parts: Phaser.GameObjects.GameObject[] = [l.object];
+  ([['koi', 0, -150, 30], ['tangerine', 3, 0, 150], ['puffer', 6, 170, 40]] as [string, number, number, number][]).forEach(([id, streak, x, y]) => {
+    const f = createFish(scene, id);
+    f.setState({ name: '', streak });
+    f.setPosition(x, y);
+    const arm = createTentacle(scene);
+    arm.place(l.root, { x, y: y + C.fish.lift * f.object.scaleY }, 1, sizeOf(streak));
+    parts.push(f.object, f.label, arm.object);
+    add(f);
+  });
+  const puff = createPuff(scene, { x: 330, y: 40 }, 1);
+  puff.play(0.4, true);
+  parts.push(puff.object);
+  scene.add.container(650, 650, parts).setScale(k);
+  add(l);
+  text(650, 590, 'it takes who did not answer, and leaves ink', 15);
 }
 
 function nets(scene: Phaser.Scene, add: Add, text: Text): void {
@@ -246,9 +231,8 @@ function closeViews(scene: Phaser.Scene, views: View[]): void {
 }
 
 /**
- * The layers as a scene builds them, over a part of the stage: a few fish of mixed sizes, the
- * school over them, two hooks with their tags and the player's own 3x fish with its name in front.
- * Fish and names are hidden by the school; the hooks, the lines, the tags and the own fish are not.
+ * The layers as a scene builds them, over a part of the stage: two jellyfish, pale fish of mixed sizes
+ * over them, two hooks with their tags and the player's own big fish with its name in front.
  */
 function layers(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void {
   const region = { x: 400, y: 120, w: 800, h: 450 };
@@ -271,14 +255,16 @@ function layers(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void 
     const f = createFish(scene, id as string);
     f.setState({ name: 'Ánh', streak: streak as number });
     f.setPosition(x as number, y as number);
-    f.object.setDepth(depthOf(streak as number));
+    f.object.setDepth(depthOf(streak as number)).setAlpha(C.lurker.pale);
+    f.label.setVisible(false);
     put(f.object, f.label);
     items.push(f);
   });
-  const school = createSchool(scene, SWIM, C.sea.waterline);
-  school.show();
-  put(school.object);
-  items.push(school);
+  [1, 2].forEach(i => {
+    const l = risen(scene, { x: HOOKS[i].x, y: C.lurker.y }, i, 0.6);
+    put(l.object);
+    items.push(l);
+  });
   [{ p: HOOKS[1], answer: 'Sông Mê Kông', mode: 'locked' as HookMode }, { p: HOOKS[2], answer: 'Hà Nội', mode: 'carrying' as HookMode }].forEach(({ p, answer, mode }) => {
     const h = createHook(scene, p);
     h.setState({ answer, mode });
@@ -342,7 +328,7 @@ function hookRow(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void
   text(at.x + (region.w * k) / 2, at.y + region.h * k + 14, 'a hook row at real proportions: the 200-character answer whole, over the shore, the asker\'s bubble clear of it', 13);
 }
 
-/** The whole sea at real proportions under the school: the shore, the waterline, the jellyfish down to the seabed. */
+/** The whole sea at real proportions with a jellyfish under each hook. */
 function wholeSea(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void {
   const region = { x: 0, y: 0, w: UI.stage.w, h: UI.stage.h };
   const k = 0.18;
@@ -350,16 +336,18 @@ function wholeSea(scene: Phaser.Scene, add: Add, text: Text, views: View[]): voi
   const { put } = openView(scene, views, at, region, k);
   const sea = createSea(scene, C.sea);
   put(sea.object);
-  const school = createSchool(scene, SWIM, C.sea.waterline);
-  school.show();
-  put(school.object);
-  add(sea, school);
-  text(at.x + (region.w * k) / 2, at.y + region.h * k + 14, 'the whole sea under the school', 13);
+  add(sea);
+  HOOKS.forEach((p, i) => {
+    const l = risen(scene, { x: p.x, y: C.lurker.y }, i, i / 3);
+    put(l.object);
+    add(l);
+  });
+  text(at.x + (region.w * k) / 2, at.y + region.h * k + 14, 'a jellyfish under each answer', 13);
 }
 
 /**
  * A net round that was not won, at real proportions: the sack hanging from the granddaughter's rope,
- * its neck at the waterline, the whole class of 30 fish at half size packed in it, one of them 3x,
+ * its neck at the waterline, the whole class of 30 fish at half size packed in it, one of them the biggest,
  * and one marked as the player's own.
  */
 function pulled(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void {
@@ -415,5 +403,5 @@ function pulled(scene: Phaser.Scene, add: Add, text: Text, views: View[]): void 
     destroy: () => { net.destroy(); mark.destroy(); },
   });
   add(...items);
-  text(at.x + (region.w * k) / 2, at.y + region.h * k + 12, 'pulled out: 30 fish at half size, one 3x, mine ringed', 13);
+  text(at.x + (region.w * k) / 2, at.y + region.h * k + 12, 'pulled out: 30 fish at half size, one the biggest, mine ringed', 13);
 }

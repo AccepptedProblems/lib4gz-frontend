@@ -40,8 +40,9 @@ export function timeBar(scene: Phaser.Scene, x: number, y: number, w: number): T
       if (px === drawn && color === drawnColor) return;
       drawn = px;
       drawnColor = color;
-      g.clear().fillStyle(B.track, B.trackAlpha).fillRoundedRect(left, top, full, B.h, B.h / 2);
-      if (px > 0) g.fillStyle(color, 1).fillRoundedRect(left, top, px, B.h, Math.min(B.h / 2, px / 2));
+      g.clear().fillStyle(B.track, B.trackAlpha).fillRect(left, top, full, B.h);
+      if (px > 0) g.fillStyle(color, 1).fillRect(left, top, px, B.h);
+      g.lineStyle(2, B.track, 1).strokeRect(left, top, full, B.h);
     },
   };
   bar.set(1, B.green);

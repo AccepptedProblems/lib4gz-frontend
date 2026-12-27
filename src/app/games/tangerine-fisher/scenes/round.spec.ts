@@ -8,11 +8,11 @@ import { slotPoint } from '../engine/swim';
 import { RoomState, Status } from '../engine/room';
 import { BrowserMessage, CLOSE, JoinedMsg, QuestionMsg, RevealRow, Snapshot, Standing } from '../engine/wire';
 import { FISH_IDS } from '../look/fish';
-import { School, SCHOOL_FADE_MS } from '../look/jelly';
 import { BAKE_MARGIN } from '../look/bake';
 import { PACK_SCALE } from '../look/net';
 import { finishedGame, room } from '../testing/fakes';
 import { brokenNotice, buttonsOf, HeadlessGame, headlessGame, mouse, mouseMove, pressReload, shown, tap, texts } from '../testing/scene';
+import { linesOf } from '../testing/fonts';
 import { SpecClock } from '../testing/spec-clock';
 import { DRAFT_KEY, SCENE } from './keys';
 import { LAYER } from '../look/layers';
@@ -195,6 +195,13 @@ describe('tangerine fisher rounds', () => {
     expect(field()).toBeNull();
   });
 
+  /** The spots whose jellyfish shows. */
+  const waiting = (): number[] => [0, 1, 2, 3].filter(i => stage().lurkerOf(i)?.object.visible);
+  /** Long enough for the jellyfish to come up and the other fish to pale. */
+  const UP = C.lurker.riseMs + 100;
+  /** From a reveal's start until every fish taken is at its hold. */
+  const TAKEN = R.reveal.outcomeMs + R.reveal.reachMs + R.reveal.dragMs + 900;
+
   /**
    * A player's hook round, from its lead-in to its reveal: the first half of the next specs. The server's swims follow the
    * reveal one frame later (`resultSwims`), unless `swimsAfter` is false.
@@ -212,23 +219,26 @@ describe('tangerine fisher rounds', () => {
     expect(sees('then tap the hook')).toBeFalse();
     expect(stage().hookOf(0)!.object.visible).toBeFalse();
     expect(stage().hookOf(0)!.lines).toEqual(['a']); // fitted while people read
-    expect(stage().schoolShown).toBeFalse();
+    expect(waiting()).toEqual([]);
     expect(stage().shows('usr_ana')).toBeTrue();
     expect(at('usr_ana')).toEqual(slotPoint(1));
     await press(HOOK[2].x, HOOK[2].y);
     expect(sent('tap')).toEqual([{ t: 'tap', x: HOOK[2].x, y: HOOK[2].y }]);
     await advance(NET.tapGapMs);
 
-    // The clock starts: hooks out, the school in, then every other fish and its name hidden outright.
+    // The clock starts: hooks out, a jellyfish up under each, every other fish a pale print with no name.
     await advance(5000);
     expect(stage().hookOf(2)!.object.visible).toBeTrue();
     expect(stage().hookOf(2)!.tag.visible).toBeTrue();
-    expect(stage().schoolShown).toBeTrue();
-    await play(SCHOOL_FADE_MS + 100);
-    expect(stage().shows('usr_ana')).toBeFalse();
-    expect(stage().shows('usr_bo')).toBeFalse();
-    expect(stage().fishOf('usr_ana')!.label.visible).toBeFalse();
+    await play(UP);
+    expect(waiting()).toEqual([0, 1, 2, 3]);
+    for (const id of ['usr_ana', 'usr_bo', 'usr_cy']) {
+      expect(stage().shownOf(id)!.alpha).withContext(id).toBeCloseTo(C.lurker.pale, 6);
+      expect(stage().fishOf(id)!.object.visible).withContext(id).toBeTrue();
+      expect(stage().fishOf(id)!.label.visible).withContext(id).toBeFalse();
+    }
     expect(stage().shows('usr_me')).toBeTrue();
+    expect(stage().shownOf('usr_me')!.alpha).toBe(1);
 
     // A tap near hook 2 sends the hook; one in open water a point. The fish moves on the server's swim only.
     await press(HOOK[2].x + 20, HOOK[2].y + 50);
@@ -284,10 +294,20 @@ describe('tangerine fisher rounds', () => {
     });
   }
 
+  it('draws the yellow edge round the player\'s own fish and no other', async () => {
+    await hookRoundToReveal();
+    const edged = [...stage()['fish']].filter(([, f]) => {
+      const [edge] = (f.view.object.list[0] as Phaser.GameObjects.Container).list as Phaser.GameObjects.Graphics[];
+      return edge.visible;
+    });
+    expect(stage()['fish'].size).toBeGreaterThan(2);
+    expect(edged.map(([id]) => id)).toEqual(['usr_me']);
+  });
+
   it('plays a hook round to its reveal and on to the ranking as a player', async () => {
     await hookRoundToReveal();
-    expect(stage().schoolShown).toBeFalse();
     expect(stage().shows('usr_ana')).toBeTrue();
+    expect(stage().shownOf('usr_ana')!.alpha).toBe(1);
     expect(sees('Right! +850 points.  You are 1st of 4')).toBeTrue();
     expect(sees('The answer: c')).toBeTrue();
     await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
@@ -301,12 +321,15 @@ describe('tangerine fisher rounds', () => {
     expect(at('usr_ana').y).toBeLessThan(C.sea.waterline);
     expect(stage().hookOf(0)!.object.y).toBeCloseTo(R.reveal.reelY, 0);
     expect(stage().hookOf(2)!.object.y).toBe(HOOK[2].y);
-    // the unanswered one swallowed and held where it was
-    const octopus = stage().octopusOf('usr_bo')!;
-    expect(octopus).not.toBeNull();
-    expect(at('usr_bo').x).toBeCloseTo(octopus.belly.x, 0);
-    expect(at('usr_bo').y).toBeCloseTo(octopus.belly.y, 0);
-    expect(Math.abs(octopus.object.x - slotPoint(2).x)).toBeLessThan(2);
+    // the unanswered one taken by the nearest jellyfish and held at its side; the others have sunk away
+    await play(800);
+    const hold = stage().heldOf('usr_bo')!;
+    expect(hold.hook).toBe(0);
+    expect(hold.ids).toEqual(['usr_bo']);
+    expect(at('usr_bo').x).toBeCloseTo(hold.at.x, 0);
+    expect(at('usr_bo').y).toBeCloseTo(hold.at.y, 0);
+    expect(Math.hypot(hold.at.x - HOOK[0].x, hold.at.y - C.lurker.y)).toBeLessThan(150);
+    expect(waiting()).toEqual([0]);
     // the right ones fatter, with their points; the fastest in the rainbow; my place on the badge
     expect(stage().shownOf('usr_me')!.streak).toBe(1);
     expect(stage().shownOf('usr_cy')!.streak).toBe(3);
@@ -336,11 +359,12 @@ describe('tangerine fisher rounds', () => {
     expect(h.live.timers()).toBe(0);
   });
 
-  it('breaks after a reveal: open sea and every fish, the swallowed one spat out slimed as it starts, each fish where the server says (the ones that bit at their places under their hooks), a point for a tap; then the next question', async () => {
+  it('breaks after a reveal: open sea and every fish, the taken one let go inked as it starts, in a cloud of ink, each fish where the server says (the ones that bit at their places under their hooks), a point for a tap; then the next question', async () => {
     await hookRoundToReveal();
     await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
-    const octopus = stage().octopusOf('usr_bo')!;
-    expect(at('usr_bo')).toEqual({ ...octopus.belly });
+    expect(stage().heldOf('usr_bo')).not.toBeNull();
+    expect(stage().shownOf('usr_bo')!.slimed).toBeFalse();
+    expect(stage().inkClouds).toBe(0);
     const held = round().visit!.live.state.swims;
     const again = async (id: string): Promise<void> => say(swim(id, held[id].from, held[id].to, held[id].at), 0);
     const near = (a: { x: number; y: number }, b: { x: number; y: number }, what: string): void => {
@@ -349,7 +373,7 @@ describe('tangerine fisher rounds', () => {
     };
     expect(at('usr_me').x).toBeCloseTo(PLACE.usr_me.x, 0);
     expect(at('usr_cy').x).toBeCloseTo(PLACE.usr_cy.x, 0);
-    // the break: the octopus spits Bo out where it holds him, as it starts
+    // the break: the jellyfish lets Bo go as it starts
     await say({ t: 'break', until: server() + 5000, rainbow: 'usr_me', slimed: ['usr_bo'] }, 16);
     // the server then says every swim again as it stands: the ones that bit at their places, each with the result's `at`
     for (const id of ['usr_me', 'usr_cy', 'usr_ana']) await again(id);
@@ -363,20 +387,20 @@ describe('tangerine fisher rounds', () => {
     near(at('usr_me'), PLACE.usr_me, 'me');
     near(at('usr_cy'), PLACE.usr_cy, 'cy');
     await play(128);
-    expect(stage().octopusOf('usr_bo')).toBe(octopus);
-    expect(at('usr_bo')).toEqual(octopus.leaving(1));
+    expect(stage().heldOf('usr_bo')).toBeNull();
+    expect(stage().inkClouds).toBe(1);
     expect(stage().shownOf('usr_bo')!.slimed).toBeTrue();
-    // open sea: no hook, no school, no question strip; every fish and the rainbow; a quiet line
+    // open sea: no hook, no jellyfish once it has sunk, no question strip; every fish and the rainbow; a quiet line
     expect(stage().hookOf(0)!.object.visible).toBeFalse();
     expect(stage().hookOf(2)!.tag.visible).toBeFalse();
-    expect(stage().schoolShown).toBeFalse();
     expect((round() as unknown as { strip: unknown }).strip).toBeNull();
     expect(sees('Next question in 5')).toBeTrue();
     expect(stage().shownOf('usr_me')!.rainbow).toBeTrue();
     for (const r of ROSTER) expect(stage().shows(r.id)).withContext(r.id).toBeTrue();
-    // free once spat out, slimed, and standing where its swim puts it: Bo none, so its slot
-    await play(R.spitMs);
-    expect(stage().octopusOf('usr_bo')).toBeNull();
+    // free, inked, and standing where its swim puts it: Bo none, so its slot
+    await play(Math.max(R.puffMs, C.lurker.sinkMs));
+    expect(stage().inkClouds).toBe(0);
+    expect(waiting()).toEqual([]);
     expect(stage().shownOf('usr_bo')!.slimed).toBeTrue();
     await play(1000);
     expect(at('usr_bo')).toEqual(slotPoint(2));
@@ -400,7 +424,7 @@ describe('tangerine fisher rounds', () => {
     await advance(2000, 2000);
     expect(at('usr_me')).toEqual(HOOK[0]);
 
-    // the next question: no fish put back, the server says my swim again as it stands, Bo still slimed and in no octopus, the hooks home
+    // the next question: no fish put back, the server says my swim again as it stands, Bo still inked and in no hold, the hooks home
     await opens(o => question(2, { opensAt: o, slimed: ['usr_bo'], rainbow: 'usr_me' }));
     await say(swim('usr_me', PLACE.usr_me, HOOK[0], round().visit!.live.state.swims['usr_me'].at), 0);
     await faded();
@@ -410,18 +434,18 @@ describe('tangerine fisher rounds', () => {
     expect(at('usr_ana')).toEqual({ x: 300, y: 700 });
     near(at('usr_cy'), PLACE.usr_cy, 'cy at the next lead-in');
     expect(at('usr_bo')).toEqual(slotPoint(2));
-    expect(stage().octopusOf('usr_bo')).toBeNull();
+    expect(stage().heldOf('usr_bo')).toBeNull();
     expect(stage().shownOf('usr_bo')!.slimed).toBeTrue();
     expect(stage().shownOf('usr_me')!.rainbow).toBeTrue();
     expect(stage().shownOf('usr_ana')!.streak).toBe(0);
     expect(stage().hookOf(0)!.object.visible).toBeFalse();
     await advance(5000, 5000);
     expect(at('usr_me')).toEqual(HOOK[0]);
-    expect(stage().octopusOf('usr_bo')).toBeNull();
+    expect(stage().heldOf('usr_bo')).toBeNull();
     expect(stage().hookOf(0)!.object.y).toBe(HOOK[0].y);
   });
 
-  it('shows a watching host every fish all the time, the count, and no school', async () => {
+  it('shows a watching host every fish in full all the time, the count, and the jellyfish', async () => {
     await hostIn({ phase: 'lobby' });
     await opens(o => question(1, { opensAt: o }));
     expect(sees('Watching')).toBeTrue();
@@ -430,10 +454,11 @@ describe('tangerine fisher rounds', () => {
     await say({ t: 'count', answered: 2, of: 4 });
     for (let i = 0; i < 4; i++) {
       await advance(300, 19);
-      expect(stage().schoolShown).toBeFalse();
       for (const r of ROSTER.slice(1)) expect(stage().shows(r.id)).withContext(r.id).toBeTrue();
     }
     expect(at('usr_ana').y).toBeLessThan(slotPoint(1).y);
+    expect(waiting()).toEqual([0, 1, 2, 3]);
+    expect(stage().shownOf('usr_ana')!.alpha).toBeGreaterThan(C.lurker.pale);
     expect(sees('2 of 4 answered')).toBeTrue();
     expect(stage().fishOf('usr_me')).toBeUndefined();
     await press(HOOK[1].x, HOOK[1].y);
@@ -454,7 +479,7 @@ describe('tangerine fisher rounds', () => {
     await advance(5000);
     expect(field()).not.toBeNull();
     expect(stage().net).not.toBeNull();
-    expect(stage().schoolShown).toBeFalse();
+    expect(waiting()).toEqual([]);
     for (const r of ROSTER) expect(stage().shows(r.id)).toBeTrue();
     // A tap swims in a net round too: a point, never a hook.
     await press(HOOK[1].x, HOOK[1].y);
@@ -501,7 +526,7 @@ describe('tangerine fisher rounds', () => {
     expect((round() as unknown as { strip: unknown }).strip).toBeNull();
     expect(at('usr_ana')).toEqual({ x: 700, y: 400 });
     expect(at('usr_bo')).toEqual(slotPoint(2));
-    expect(stage().octopusOf('usr_bo')).toBeNull();
+    expect(stage().heldOf('usr_bo')).toBeNull();
     expect(stage().shownOf('usr_bo')!.slimed).toBeTrue();
     expect(stage().shownOf('usr_cy')!.rainbow).toBeTrue();
     for (const r of ROSTER) expect(stage().shows(r.id)).withContext(r.id).toBeTrue();
@@ -698,13 +723,14 @@ describe('tangerine fisher rounds', () => {
   });
 
   it('lands a person who joins mid-question, mid-reveal or in a pause in the right phase from the snapshot alone', async () => {
-    // mid-question: the hooks out, the school in, my own swim
+    // mid-question: the hooks out, the jellyfish coming up, my own swim
     const S = 1_000_000;
     const q = question(3, { opensAt: S - 4000 });
     await studentIn({ phase: 'question', question: q, swims: [swim('usr_me', slotPoint(0), HOOK[1], S - 10_000)], count: { t: 'count', answered: 1, of: 4 } });
     await until(() => active(SCENE.round), 'the round');
     expect(stage().hookOf(1)!.object.visible).toBeTrue();
-    expect(stage().schoolShown).toBeTrue();
+    await play(64);
+    expect(waiting()).toEqual([0, 1, 2, 3]);
     expect(at('usr_me')).toEqual(HOOK[1]);
     expect(sees('1 of 4 answered')).toBeTrue();
     expect(sees('Question 3 of 5')).toBeTrue();
@@ -725,7 +751,8 @@ describe('tangerine fisher rounds', () => {
     await until(() => active(SCENE.round), 'the round');
     expect(sees('Right! +850 points.  You are 1st of 4')).toBeTrue();
     expect(stage().hookOf(2)!.object.visible).toBeTrue();
-    expect(stage().schoolShown).toBeFalse();
+    await play(TAKEN);
+    expect(stage().heldOf('usr_bo')).not.toBeNull();
     await clock.destroy(h.game);
 
     // a pause with an end, a wait with none, then resumed
@@ -1456,7 +1483,6 @@ describe('tangerine fisher rounds', () => {
     await say(swim('usr_ana', slotPoint(1), HOOK[0], server()));
     await say({ t: 'count', answered: 1, of: 3 });
     await advance(300, 19);
-    expect(stage().schoolShown).toBeFalse();
     expect(stage().shownOf('usr_ana')!.alpha).toBe(1);
     expect(stage().shownOf('usr_bo')!.alpha).toBe(0.5);
     expect(stage().shownOf('usr_cy')!.alpha).toBe(0.5);
@@ -1592,6 +1618,23 @@ describe('tangerine fisher rounds', () => {
     h.device.upright = true;
     await play(48);
     expect(sideways().cover.length).toBeGreaterThan(0);
+  });
+
+  it('keeps a full class of long names clear of their points in the ranking, and the badge\'s longest line inside its box', async () => {
+    await netRoundOpen();
+    const rows = Array.from({ length: 30 }, (_, i) => ({ id: `usr_${i}`, name: 'Nguyễn Hoàng Bảo Trâm', look: 'koi', points: 25_000 - i * 100, place: i + 1 }));
+    const line = shown(round()).find((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text && o.text.startsWith('Question '))!;
+    line.setText('Question 30 of 30');
+    expect(line.width).toBeLessThan(R.badge.w - 16);
+    await say(ended(rows));
+    await until(() => active(SCENE.ranking), 'the ranking');
+    const all = shown(h.game.scene.getScene(SCENE.ranking)).filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text);
+    for (const row of rows.slice(3)) {
+      const won = all.find(t => t.text === row.points.toLocaleString('en-US'))!;
+      const name = all.find(t => t.originX === 0 && t.y === won.y && t.x < won.x && t.x > won.x - R.ranking.columnW)!;
+      expect(name.text.length).withContext(`${row.place}: still a name`).toBeGreaterThan(8);
+      expect(name.x + name.width).withContext(`${row.place}: clear of its points`).toBeLessThan(won.x - won.width);
+    }
   });
 
   it('takes everyone to the ranking marked "ended early" on an early end, a player mid-answer included, and leaves no bar behind', async () => {
@@ -1822,18 +1865,20 @@ describe('tangerine fisher rounds', () => {
     expect(active(SCENE.round)).toBeTrue();
   });
 
-  it('stands still under reduced motion: the rainbow, the school and the octopus fade in place, the podium; the fish still swim; and it follows the setting live', async () => {
+  it('stands still under reduced motion: the rainbow, the jellyfish and their tentacles fade in place, the podium; the fish still swim; and it follows the setting live', async () => {
     await studentIn({ phase: 'lobby' });
     h.device.lessMotion = true;
     await opens(o => question(1, { opensAt: o, rainbow: 'usr_ana' }));
     await advance(5000);
     const ana = stage().fishOf('usr_ana')!;
     const fishTick = spyOn(ana, 'tick').and.callThrough();
-    const school = (stage() as unknown as { school: School }).school;
-    const schoolTick = spyOn(school, 'tick').and.callThrough();
+    const lurkerTick = spyOn(stage().lurkerOf(0)!, 'tick').and.callThrough();
     await play(160);
     expect(fishTick.calls.all().every(c => c.args[1] === false)).toBeTrue();
-    expect(schoolTick.calls.all().every(c => c.args[1] === false)).toBeTrue();
+    expect(lurkerTick).toHaveBeenCalled();
+    expect(lurkerTick.calls.all().every(c => c.args[1] === false)).toBeTrue();
+    expect(stage().lurkerOf(0)!.object.alpha).toBeLessThan(1);
+    expect(stage().lurkerOf(0)!.object.y).toBe(C.lurker.y);
     expect(fishTick).toHaveBeenCalled();
 
     // the fish still swim
@@ -1849,14 +1894,15 @@ describe('tangerine fisher rounds', () => {
     expect(fishTick.calls.mostRecent().args[1]).toBeTrue();
     h.device.lessMotion = true;
 
-    // the octopus fades in where it holds the fish: no rise
+    // the tentacle fades in, already round the fish: no reach
     await say(reveal(1, { right: 2, players: HOOK_REVEAL(), nextAt: server() + 5000 }));
     await play(R.reveal.outcomeMs + 100);
-    const octopus = stage().octopusOf('usr_bo')!;
-    const y = octopus.object.y;
-    expect(octopus.object.alpha).toBeLessThan(1);
-    await play(160);
-    expect(octopus.object.y).toBe(y);
+    expect(stage().heldOf('usr_bo')).not.toBeNull();
+    const tentacle = stage()['reveal']!.catches[0].tentacle!.object;
+    expect(tentacle.alpha).toBeLessThan(1);
+    expect((tentacle.list[tentacle.list.length - 1] as Phaser.GameObjects.Image).visible).toBeTrue();
+    await play(R.reveal.reachMs);
+    expect(tentacle.alpha).toBe(1);
 
     // the podium stands still
     h.live.net.last.say(ended([{ id: 'usr_me', name: 'me', look: 'koi', points: 850, place: 1 }, { id: 'usr_cy', name: 'cy', look: 'tang', points: 600, place: 2 }]));
@@ -1951,7 +1997,7 @@ describe('tangerine fisher rounds', () => {
     fits('player');
   });
 
-  it('moves nothing under reduced motion: anglers, hooks, the octopus, the net, the gains and the lobby\'s sea stand still; the net fades in place', async () => {
+  it('moves nothing under reduced motion: anglers, hooks, the jellyfish, the net, the gains and the lobby\'s sea stand still; the net fades in place', async () => {
     // the lobby's sea
     await studentIn({ phase: 'lobby' });
     h.device.lessMotion = true;
@@ -1965,7 +2011,7 @@ describe('tangerine fisher rounds', () => {
     await play(800);
     expect(moved(before, poses(lobbyScene, lobbyFish()))).withContext('the lobby').toEqual([]);
 
-    // a hook question's lead-in: the asker, the octopus holding a slimed fish
+    // a hook question's lead-in: the asker, an inked fish
     await opens(o => question(1, { opensAt: o, asker: 1, slimed: ['usr_bo'] }));
     await play(1000);
     before = poses(round(), roundFish());
@@ -1974,7 +2020,7 @@ describe('tangerine fisher rounds', () => {
 
     // the question open: anglers and hooks
     await advance(5000);
-    await play(SCHOOL_FADE_MS + 100);
+    await play(UP);
     before = poses(round(), roundFish());
     await play(800);
     expect(moved(before, poses(round(), roundFish()))).withContext('the open question').toEqual([]);
@@ -2085,7 +2131,7 @@ describe('tangerine fisher rounds', () => {
   it('lives through a fish whose slime went, hanging on a hook under a tag, on a real renderer: the class game that froze', async () => {
     await hostIn({ phase: 'lobby' }, Phaser.CANVAS); // baked textures, as in a browser; headless bakes none
     await opens(o => question(1, { opensAt: o, slimed: ['usr_ana'] }));
-    await advance(5000 + R.spitMs + 200);
+    await advance(5000 + R.puffMs + 200);
     expect(stage().shownOf('usr_ana')!.slimed).toBeTrue();
     await say(reveal(1, { right: 0, players: HOOK_REVEAL().filter(r => r.id !== 'usr_me'), nextAt: server() + 5000 }));
     await play(R.reveal.outcomeMs + R.reveal.reelMs + 400);
@@ -2503,7 +2549,7 @@ describe('tangerine fisher rounds', () => {
     await studentIn({ phase: 'lobby' });
     await opens(o => question(1, { opensAt: o, options: ['﷽'.repeat(200), 'b', 'c', 'd'] }));
     await advance(5000);
-    expect(stage().fishOf('usr_ana')!.label.depth).toBeLessThan(LAYER.net); // a hook round's names stay under the school
+    expect(stage().fishOf('usr_ana')!.label.depth).toBeLessThan(LAYER.net); // a hook round's names stay under its box
     const targets = stage().hookTargets();
     // hook 1's tag, well above its point's reach
     const t1 = targets[1].tag!;
@@ -2618,6 +2664,84 @@ describe('tangerine fisher rounds', () => {
     expect(sees('The answer: 6')).toBeTrue();
   });
 
+  /** A class of `n` in a hook question's clock with `options`, me among them, then a reveal in which nobody answered. */
+  async function nobodyAnswers(n: number, options: QuestionMsg['options'], right: number): Promise<string[]> {
+    const ids = [...ROSTER.map(r => r.id), ...Array.from({ length: n - ROSTER.length }, (_, i) => `usr_x${i}`)];
+    const players: Standing[] = ids.map((id, i) => ({ id, points: 0, streak: i % 7, place: 1 }));
+    await studentIn({ phase: 'question', question: question(1, { opensAt: 1_000_000 - 2000, options }), players });
+    await say(roster(...ids.map((id, i) => rosterRow(id, i, FISH_IDS[i % FISH_IDS.length]))));
+    await until(() => active(SCENE.round), 'the round');
+    await play(UP);
+    await say(reveal(1, { right, fastest: null, nextAt: server() + 20_000, players: ids.map(id => row(id, 'none', null, 0, 0, 0, 1)) }), 0);
+    return ids;
+  }
+
+  for (const { name, options, spots } of [
+    { name: 'two', options: [null, 'Sai', 'Đúng', null], spots: [1, 2] },
+    { name: 'three', options: ['6', '4', '5', null], spots: [0, 1, 2] },
+  ]) {
+    it(`sends jellyfish up under the ${name} answers in use only, and they take every fish of a class where nobody answered`, async () => {
+      const ids = await nobodyAnswers(4, options, spots[0]);
+      expect(waiting()).toEqual(spots);
+      await play(TAKEN);
+      for (const id of ids) expect(spots).withContext(id).toContain(stage().heldOf(id)!.hook);
+    });
+  }
+
+  it('takes a whole class of 30 that did not answer: twelve tentacles at most, bunches of near one size, every fish at its own hold in the sea, mine named', async () => {
+    const ids = await nobodyAnswers(30, ['a', 'b', 'c', 'd'], 2);
+    await play(TAKEN);
+    const catches = stage()['reveal']!.catches;
+    expect(catches.length).toBe(12);
+    expect(catches.flatMap(c => c.ids).sort()).toEqual([...ids].sort());
+    const sizes = catches.map(c => c.ids.length);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+    for (const id of ids) {
+      const hold = stage().heldOf(id)!;
+      expect(Math.hypot(at(id).x - hold.at.x, at(id).y - hold.at.y)).withContext(id).toBeLessThan(2);
+      expect(hold.at.y).withContext(id).toBeGreaterThan(C.sea.waterline + 100);
+      expect(hold.at.y).withContext(id).toBeLessThan(C.ui.stage.h - 60);
+      expect(stage().shownOf(id)!.named).withContext(id).toBe(id === 'usr_me');
+    }
+    expect(new Set(ids.map(id => JSON.stringify(stage().heldOf(id)!.at))).size).toBe(30);
+    const mine = catches.find(c => c.ids.includes('usr_me'))!;
+    expect(mine.ids[0]).toBe('usr_me');
+    expect(mine.tentacle!.object.depth).toBe(LAYER.ownGrip);
+  });
+
+  it('draws a crowd on one hook without scale lines but for my own fish, fewer fish with them, and gives them back after the reveal', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => (i === 0 ? 'usr_me' : `usr_x${i}`));
+    await studentIn({ phase: 'question', question: question(1, { opensAt: 1_000_000 - 2000 }), players: ids.map(id => ({ id, points: 0, streak: 0, place: 1 })) });
+    await say(roster(...ids.map((id, i) => rosterRow(id, i, FISH_IDS[i % FISH_IDS.length]))));
+    await until(() => active(SCENE.round), 'the round');
+    const crowded = ids.slice(0, C.fish.crowd + 1);
+    const bare = (): string[] => ids.filter(id => stage()['fish'].get(id)!.bare);
+    await play(200);
+    expect(bare()).toEqual([]);
+    await say(reveal(1, { right: 2, nextAt: server() + 5000, players: ids.map(id => (crowded.includes(id) ? row(id, 'right', 2, 500, 500, 1, 1) : row(id, 'wrong', 0, 0, 0, 0, 2))) }));
+    await play(600);
+    expect(bare()).toEqual(crowded.slice(1));
+    expect(stage().shownOf('usr_me')!.scale).withContext('my own is bigger').toBeCloseTo(C.fish.own, 5);
+    expect(stage().shownOf('usr_x1')!.scale).toBeCloseTo(1, 5);
+    await say({ t: 'break', until: server() + 5000, rainbow: null, slimed: [] });
+    await play(600);
+    expect(bare()).toEqual([]);
+  });
+
+  it('takes a player whose tap came too late to bite: the reveal\'s row decides, not where the fish is', async () => {
+    await studentIn({ phase: 'question', question: question(1, { opensAt: 1_000_000 - 2000 }) });
+    await until(() => active(SCENE.round), 'the round');
+    await play(UP);
+    await say(swim('usr_me', slotPoint(0), HOOK[2], server()));
+    await advance(100);
+    await say(reveal(1, { right: 2, fastest: 'usr_cy', nextAt: server() + 8000, players: HOOK_REVEAL().map(r => (r.id === 'usr_me' ? row('usr_me', 'none', null, 0, 0, 0, 3) : r)) }), 0);
+    await play(TAKEN);
+    const hold = stage().heldOf('usr_me')!;
+    expect(hold).not.toBeNull();
+    expect(at('usr_me').x).toBeCloseTo(hold.at.x, 0);
+    expect(at('usr_me').y).toBeCloseTo(hold.at.y, 0);
+  });
+
   it('shows a watching host the hooks of a question of three answers only, and a fish whose swim ends at the resting spot as still choosing', async () => {
     await hostIn({ phase: 'lobby' });
     await opens(o => question(1, { opensAt: o, options: ['6', '4', '5', null] }));
@@ -2695,7 +2819,7 @@ describe('tangerine fisher rounds', () => {
     expect(stripNow()).toEqual(lead);
   });
 
-  it('grows the box for a long question and keeps it for its result; the result\'s lines stay inside it', async () => {
+  it('grows the box for a long question and lets go of the room at its result, whose lines stay inside it', async () => {
     await studentIn({ phase: 'lobby' });
     const long = 'A very long question that goes on and on about many things so that it needs more than one line, ' + 'and then some more words to fill the box well past a few lines. '.repeat(6);
     await opens(o => question(1, { opensAt: o, asker: 1, text: long }));
@@ -2705,11 +2829,13 @@ describe('tangerine fisher rounds', () => {
     await advance(5000);
     expect(stripNow()).toEqual(lead);
     await say(reveal(1, { right: 2, players: HOOK_REVEAL(), nextAt: server() + 5000 }));
-    expect(stripNow()).toEqual(lead);
+    const result = stripNow()!;
+    expect(result.bottom).toBe(lead.bottom);
+    expect(result.bottom - result.top).withContext('two lines need no more').toBeLessThanOrEqual(R.strip.cellH + 2 * R.strip.pad + 1);
     const r = shown(round()).filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text && o.text.startsWith('Right!'));
     expect(r.length).toBe(1);
-    expect(r[0].getBounds().bottom).toBeLessThanOrEqual(lead.bottom);
-    expect(r[0].getBounds().top).toBeGreaterThanOrEqual(lead.top);
+    expect(linesOf(r[0]).bottom).toBeLessThanOrEqual(result.bottom);
+    expect(linesOf(r[0]).top).toBeGreaterThanOrEqual(result.top);
   });
 
   it('runs the time bar: full in the lead-in, draining with the clock, green then amber then red, none in the reveal', async () => {
@@ -3500,8 +3626,8 @@ describe('tangerine fisher rounds', () => {
       expect(sees('+0')).toBeFalse();
       expect(sees('YOU')).toBeTrue();
       expect(texts(round()).filter(t => t === '1,300').length).toBe(1);
-      // an arrow for Me (up) and Ana (down), none for the others, who show a dash; the reader's row has the cream bar under its tint
-      expect([0, 1, 2, 3].map(graphicsIn)).toEqual([4, 3, 2, 1]);
+      // an arrow for Me (up) and Ana (down), none for the others, who show a dash
+      expect([0, 1, 2, 3].map(graphicsIn)).toEqual([3, 3, 2, 1]);
       expect(texts(round()).filter(t => t === '–').length).toBe(2);
       // at the right of the sea, under the badge and above the break's line
       expect(B.top + B.rowH * 4).toBeLessThan(C.ui.stage.h - R.strip.edge - R.breakLine.h);
@@ -3580,7 +3706,7 @@ describe('tangerine fisher rounds', () => {
       expect(board().rows.map(r => [r.id, r.moved, r.gain, r.from, r.fresh])).toEqual([['usr_me', null, 0, null, false], ['usr_ana', null, 0, null, false], ['usr_cy', null, 0, null, false], ['usr_bo', null, 0, null, false]]);
       expect([0, 1, 2, 3].map(rowY)).toEqual([0, 1, 2, 3].map(i => slot(i)));
       expect(texts(round()).some(t => t.startsWith('+'))).toBeFalse();
-      expect([0, 1, 2, 3].map(graphicsIn)).toEqual([3, 2, 2, 1]);
+      expect([0, 1, 2, 3].map(graphicsIn)).toEqual([2, 2, 2, 1]);
     });
 
     it('moves no row by a jump when a player joins mid-slide: the newcomer appears at rest once the slide ends', async () => {
@@ -3911,10 +4037,10 @@ describe('tangerine fisher rounds', () => {
       expect(at('usr_ana')).withContext('in the lead-in the others stand where they were').toEqual(ANA_AT);
       expect(at('usr_bo')).toEqual(slotPoint(2));
       await advance(5000, 5000);
-      await play(SCHOOL_FADE_MS + 100);
+      await play(UP);
       expect(at('usr_me')).toEqual(ME_AT);
-      expect(stage().shows('usr_ana')).toBeFalse();
-      // what Ana does now stays hidden: the server sends none, and one that came would change nothing
+      expect(stage().shownOf('usr_ana')!.alpha).toBeCloseTo(C.lurker.pale, 6);
+      // what Ana does now stays hidden, a pale print where she was: the server sends none, and one that came would change nothing
       await say(swim('usr_ana', ANA_AT, HOOK[3], server()));
       await advance(1500, 1500);
       expect(at('usr_ana')).toEqual(ANA_AT);
@@ -4048,7 +4174,10 @@ describe('tangerine fisher rounds', () => {
       // Me swims from its place: only Me moves, with no jump
       await say(swim('usr_me', PLACE.usr_me, { x: 700, y: 800 }, server()), 0);
       expect(await biggestStep(3000)).toBeLessThanOrEqual(MOST);
-      expect(at('usr_me')).toEqual({ x: 700, y: 800 });
+      // its place is under the question's box: it waits on the box's top edge, clear of the words
+      const box = (round() as unknown as { strip: { top: number } }).strip;
+      expect(at('usr_me').x).toBe(700);
+      expect(at('usr_me').y + stage().fishOf('usr_me')!.below()).toBeCloseTo(box.top - 4, 1);
       atPlaces('the others still', ['usr_cy', 'usr_ana']);
     });
 
@@ -4136,7 +4265,7 @@ describe('tangerine fisher rounds', () => {
       // Ana goes back onto hook 2 in the break's last moment: a swim made before this question opened is no answer
       await say(swim('usr_ana', HOST_PLACE.usr_ana, HOOK[2], server() - 100), 0);
       await advance(5000, 100);
-      await play(SCHOOL_FADE_MS + 100);
+      await play(UP);
       expect(stage().shownOf('usr_ana')!.alpha).withContext('Ana has not answered').toBe(0.5);
       expect(stage().shownOf('usr_bo')!.alpha).toBe(0.5);
       await say(swim('usr_ana', HOOK[2], HOOK[1], server()));
@@ -4150,7 +4279,7 @@ describe('tangerine fisher rounds', () => {
         swims: [swim('usr_ana', slotPoint(1), HOOK[2], 1_000_000 - 3000), swim('usr_cy', slotPoint(3), HOOK[1], 1_000_000 - 9000)],
       });
       await until(() => active(SCENE.round), 'the round');
-      await play(SCHOOL_FADE_MS + 200);
+      await play(UP);
       expect(stage().shownOf('usr_ana')!.alpha).withContext('bit in this question').toBe(1);
       expect(stage().shownOf('usr_cy')!.alpha).withContext('a swim from before it opened').toBe(0.5);
       expect(stage().shownOf('usr_bo')!.alpha).toBe(0.5);
@@ -4207,7 +4336,7 @@ describe('tangerine fisher rounds', () => {
       atPlaces('after the sack');
     });
 
-    it('keeps the place of a fish that took no bite in the next hook result: the octopus takes it there, and after the spit it stands there again', async () => {
+    it('keeps the place of a fish that took no bite in the next hook result: the jellyfish takes it from there, and once let go it stands there again', async () => {
       await breakAfterBites();
       await opens(o => question(2, { opensAt: o }));
       await sayAgain(['usr_me']);
@@ -4216,13 +4345,11 @@ describe('tangerine fisher rounds', () => {
       await say(reveal(2, { right: 1, fastest: null, nextAt: server() + 8000, players: NONE_ROWS() }), 0);
       // the server says every swim after the result: nobody bit, so each as it stands
       await sayAgain();
-      await play(R.reveal.outcomeMs + R.reveal.arriveMs + 800);
-      expect(stage().octopusOf('usr_cy')).not.toBeNull();
-      expect(Math.hypot(at('usr_cy').x - PLACE.usr_cy.x, at('usr_cy').y - PLACE.usr_cy.y)).withContext('cy held where it stood').toBeLessThan(100);
+      await takenFrom('usr_cy', PLACE.usr_cy, 'cy');
       await say({ t: 'break', until: server() + 8000, rainbow: null, slimed: ['usr_me', 'usr_ana', 'usr_bo', 'usr_cy'] }, 0);
       await sayAgain();
-      await play(R.spitMs + 3000);
-      atPlaces('after the spit');
+      await play(R.puffMs + 3000);
+      atPlaces('once let go');
       // each taps and leaves
       await say(swim('usr_cy', PLACE.usr_cy, { x: 700, y: 700 }, server()), 0);
       await say(swim('usr_me', PLACE.usr_me, { x: 500, y: 600 }, server()), 0);
@@ -4240,7 +4367,7 @@ describe('tangerine fisher rounds', () => {
       near(at('usr_ana'), ANA_AT, 'ana away');
     }
 
-    it('after a reconnect in a hook question\'s lead-in shows every fish where the snapshot says (where it stood), and the reveal shows an unanswered fish there with its octopus', async () => {
+    it('after a reconnect in a hook question\'s lead-in shows every fish where the snapshot says (where it stood), and the reveal shows an unanswered fish there until its jellyfish takes it', async () => {
       await breakWithAnaAway();
       const q2 = await opens(o => question(2, { opensAt: o }));
       await sayAgain(['usr_me']);
@@ -4255,17 +4382,15 @@ describe('tangerine fisher rounds', () => {
       await advance(3000, 100);
       await say(reveal(2, { right: 1, fastest: null, nextAt: server() + 8000, players: NONE_ROWS() }), 0);
       await sayAgain();
-      await play(R.reveal.outcomeMs + R.reveal.arriveMs + 800);
-      expect(stage().octopusOf('usr_ana')).not.toBeNull();
-      expect(Math.hypot(at('usr_ana').x - ANA_AT.x, at('usr_ana').y - ANA_AT.y)).withContext('ana held where she stood').toBeLessThan(100);
+      await takenFrom('usr_ana', ANA_AT, 'ana');
     });
 
-    it('after a reconnect in a hook question\'s clock shows every fish where the snapshot says (where it stood), and the reveal shows an unanswered fish there with its octopus', async () => {
+    it('after a reconnect in a hook question\'s clock shows every fish where the snapshot says (where it stood), and the reveal shows an unanswered fish there until its jellyfish takes it', async () => {
       await breakWithAnaAway();
       const q2 = await opens(o => question(2, { opensAt: o }));
       await sayAgain(['usr_me']);
       await advance(5000, 100);
-      await play(SCHOOL_FADE_MS + 100);
+      await play(UP);
       const before = places();
       const worst = await rejoin({ phase: 'question', question: q2, swims: asSnapshot() }, 3000);
       expect(worst).toBeLessThanOrEqual(MOST);
@@ -4273,9 +4398,7 @@ describe('tangerine fisher rounds', () => {
       await advance(3000, 100);
       await say(reveal(2, { right: 1, fastest: null, nextAt: server() + 8000, players: NONE_ROWS() }), 0);
       await sayAgain();
-      await play(R.reveal.outcomeMs + R.reveal.arriveMs + 800);
-      expect(stage().octopusOf('usr_ana')).not.toBeNull();
-      expect(Math.hypot(at('usr_ana').x - ANA_AT.x, at('usr_ana').y - ANA_AT.y)).withContext('ana held where she stood').toBeLessThan(100);
+      await takenFrom('usr_ana', ANA_AT, 'ana');
     });
 
     it('after a reconnect in the next question\'s clock moves a fish that swam while the reader was away to where the snapshot says, with no jump', async () => {
@@ -4320,7 +4443,7 @@ describe('tangerine fisher rounds', () => {
       expect(at('usr_cy')).toEqual(cyThere);
       for (const id of BIT) expect(Math.hypot(at(id).x - PLACE[id].x, at(id).y - PLACE[id].y)).withContext(`${id} off its old place`).toBeGreaterThan(10);
       for (const r of ROSTER) {
-        expect(stage().octopusOf(r.id)).withContext(`${r.id} octopus`).toBeNull();
+        expect(stage().heldOf(r.id)).withContext(`${r.id} held`).toBeNull();
         expect(stage().gainOf(r.id)).withContext(`${r.id} gain`).toBeNull();
       }
       expect(stage().hookOf(0)!.lines).toEqual(['w']);
@@ -4346,7 +4469,7 @@ describe('tangerine fisher rounds', () => {
       }
       for (const id of BIT) expect(Math.hypot(at(id).x - PLACE[id].x, at(id).y - PLACE[id].y)).withContext(`${id} off its old place`).toBeGreaterThan(10);
       for (const r of ROSTER) {
-        expect(stage().octopusOf(r.id)).withContext(`${r.id} octopus`).toBeNull();
+        expect(stage().heldOf(r.id)).withContext(`${r.id} held`).toBeNull();
         expect(stage().gainOf(r.id)).withContext(`${r.id} gain`).toBeNull();
       }
       expect(round().visit!.live.phaseNow()).toBe('question');
@@ -4369,7 +4492,7 @@ describe('tangerine fisher rounds', () => {
           swim('usr_bo', HOOK[1], boPlace, server() - 3000), swim('usr_cy', HOOK[3], cyPlace, server() - 40_000)],
       }, 16);
       expect(worst).toBeLessThanOrEqual(MOST);
-      await heldWhereItStands('usr_cy', cyPlace, HOOK[3], 'the next game\'s reveal');
+      await takenFrom('usr_cy', cyPlace, 'the next game\'s reveal');
       expect([0, 1, 2, 3].map(i => stage().hookOf(i)!.lines)).toEqual([['w'], ['x'], ['y'], ['z']]);
       expect([0, 1, 2, 3].map(i => stage().modeOf(i))).toEqual(['dimmed', 'right', 'dimmed', 'dimmed']);
       for (const i of [0, 1, 2, 3]) expect(stage().hookOf(i)!.object.y).withContext(`hook ${i}: none reeled`).toBe(HOOK[i].y);
@@ -4377,30 +4500,23 @@ describe('tangerine fisher rounds', () => {
       expect(stage().gainOf('usr_bo')).not.toBeNull();
       for (const id of ['usr_me', 'usr_ana', 'usr_cy']) {
         expect(stage().gainOf(id)).withContext(`${id}: no old gain`).toBeNull();
-        expect(stage().octopusOf(id)).withContext(`${id}: held, no bite in this question`).not.toBeNull();
+        expect(stage().heldOf(id)).withContext(`${id}: held, no bite in this question`).not.toBeNull();
       }
       for (const id of BIT) expect(Math.hypot(at(id).x - PLACE[id].x, at(id).y - PLACE[id].y)).withContext(`${id} off its old place`).toBeGreaterThan(10);
     });
 
     /**
-     * Plays a reveal through its octopus's arrival, frame by frame: fish `id`, which took no bite, ends held by an octopus
-     * standing at `place` (where its swim puts it now), in its belly; and the fish never comes near where it would be held
-     * by an octopus at `hook`, where that swim began.
+     * Plays a reveal through its catch: fish `id`, which took no bite, stands at `place` (where its swim puts it now)
+     * until the tentacle is round it, then is dragged with no jump to its hold beside the jellyfish.
      */
-    async function heldWhereItStands(id: string, place: { x: number; y: number }, hook: { x: number; y: number }, what: string): Promise<void> {
-      const seen: { x: number; y: number }[] = [];
-      for (let t = 0; t < R.reveal.outcomeMs + R.reveal.arriveMs + 600; t += 16) {
-        await play(16);
-        const p = stage().shownOf(id)?.at;
-        if (p) seen.push({ ...p });
-      }
-      const o = stage().octopusOf(id);
-      expect(o).withContext(`${what}: ${id} held`).not.toBeNull();
-      near({ x: o!.object.x, y: o!.object.y }, place, `${what}: ${id}'s octopus at its place`);
-      near(at(id), o!.belly, `${what}: ${id} in its belly`);
-      const wrong = { x: hook.x + o!.belly.x - o!.object.x, y: hook.y + o!.belly.y - o!.object.y };
-      const closest = Math.min(...seen.map(p => Math.hypot(p.x - wrong.x, p.y - wrong.y)));
-      expect(closest).withContext(`${what}: ${id} never near where an octopus at the hook its swim began at would hold it`).toBeGreaterThan(60);
+    async function takenFrom(id: string, place: { x: number; y: number }, what: string): Promise<void> {
+      await play(R.reveal.outcomeMs + R.reveal.reachMs - 100);
+      const hold = stage().heldOf(id);
+      expect(hold).withContext(`${what}: ${id} has a tentacle`).not.toBeNull();
+      near(at(id), place, `${what}: ${id} until it is reached`);
+      expect(await biggestStep(R.reveal.dragMs + 900)).withContext(`${what}: dragged`).toBeLessThanOrEqual(MOST);
+      near(at(id), hold!.at, `${what}: ${id} at its hold`);
+      expect(Math.hypot(hold!.at.x - HOOK[hold!.hook].x, hold!.at.y - C.lurker.y)).withContext(`${what}: beside the jellyfish`).toBeLessThan(200);
     }
 
     /** Question 2 after HOOK_REVEAL's: Me, Ana and Bo bit hook 1 and were placed under it; Cy took no bite. */
@@ -4418,7 +4534,7 @@ describe('tangerine fisher rounds', () => {
         swims: [...q2Places(1_000_000 - 3000), swim('usr_cy', HOOK[2], PLACE.usr_cy, 1_000_000 - 40_000)],
       });
       await until(() => active(SCENE.round), 'the round');
-      await heldWhereItStands('usr_cy', PLACE.usr_cy, HOOK[2], 'a fresh page');
+      await takenFrom('usr_cy', PLACE.usr_cy, 'a fresh page');
 
       // a reconnect after a drop in question 1's break, landing in question 2's reveal
       await clock.destroy(h.game);
@@ -4429,7 +4545,7 @@ describe('tangerine fisher rounds', () => {
         phase: 'reveal', question: question(2, { opensAt: server() - 22_000 }), answered: true,
         reveal: reveal(2, { right: 1, fastest: 'usr_me', players: Q2_ROWS(), nextAt: server() + 8000 }), swims: [...q2Places(server() - 3000), cy],
       }, 16);
-      await heldWhereItStands('usr_cy', PLACE.usr_cy, HOOK[2], 'a reconnect');
+      await takenFrom('usr_cy', PLACE.usr_cy, 'a reconnect');
 
       // no reconnect: the tab hidden from question 1's break to question 2's reveal, so no frame runs between
       await clock.destroy(h.game);
@@ -4443,7 +4559,7 @@ describe('tangerine fisher rounds', () => {
       const ended = server() - 500;
       await say(reveal(2, { right: 1, fastest: 'usr_me', players: Q2_ROWS(), nextAt: server() + 8000 }), 0);
       for (const w of [...q2Places(ended), cyFromQ1()]) await say(w, 0);
-      await heldWhereItStands('usr_cy', PLACE.usr_cy, HOOK[2], 'a hidden tab');
+      await takenFrom('usr_cy', PLACE.usr_cy, 'a hidden tab');
     });
 
     it('shows a page loaded anew in a hook question\'s clock the others where the snapshot says, and a fish it holds no swim of on its slot', async () => {

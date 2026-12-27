@@ -48,10 +48,10 @@ export class SidewaysScene extends Phaser.Scene {
     back.setInteractive(new Phaser.Geom.Rectangle(-8, -8, w + 16, h + 16), Phaser.Geom.Rectangle.Contains);
     this.cover = [
       back,
-      wrapText(this, w / 2, S.textY, 'Turn your phone sideways', w - 2 * UI.pad, { size: S.textPx, bold: true, color: UI.colors.onAccent }),
-      wrapText(this, w / 2, S.minorY, 'Tangerine Fisher plays with the phone held sideways.', w - 2 * UI.pad, { size: S.minorPx, color: UI.colors.onAccent }),
+      wrapText(this, w / 2, S.textY, 'Turn your phone sideways', w - 2 * UI.pad, { size: S.textPx, color: UI.colors.text }),
+      wrapText(this, w / 2, S.minorY, 'Tangerine Fisher plays with the phone held sideways.', w - 2 * UI.pad, { size: S.minorPx, color: UI.colors.text }),
       // a phone with its rotation locked never turns the page, so it would stay here with no clue why
-      wrapText(this, w / 2, S.lockY, 'If the screen does not turn, switch off rotation lock.', w - 2 * UI.pad, { size: S.lockPx, color: UI.colors.onAccent }),
+      wrapText(this, w / 2, S.lockY, 'If the screen does not turn, switch off rotation lock.', w - 2 * UI.pad, { size: S.lockPx, color: UI.colors.text }),
     ];
   }
 }

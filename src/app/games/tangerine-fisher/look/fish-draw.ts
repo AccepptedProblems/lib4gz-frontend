@@ -1,353 +1,277 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
-import { Anchor, Band, FishLook, Inner, Mark } from './fish-catalogue';
-import { Box, Ink, Pt, spline } from './ink';
+import { Fin, FishLook, OnBody, V } from './fish-catalogue';
+import { dress, Frame, Level } from './fish-dress';
+import { Box, curl, curve, Ink, pairs, Pt, round, spline } from './ink';
+import { swingAt } from './swim-wave';
 
 type Graphics = Phaser.GameObjects.Graphics;
-export type { Box, Pt };
 
-const F = C.fish;
-const INK = F.ink;
-const WHITE = 0xffffff;
-const SLIME_EDGE = 0x1f9a2e;
-/** The goo is a bright shape over the fish: a little see-through, never a tint. */
-const GOO_ALPHA = 0.62;
-/** How many times the plain fish a fish of fatness `fat` is drawn, in length and height. */
-export function growth(fat: number): number {
-  return 1 + F.grow * fat;
-}
+const { ink: INK, paper: PAPER, white: WHITE, red: RED, yellow: YELLOW, green: GREEN, indigo: INDIGO, pink: PINK, leaf: LEAF, foam: FOAM } = C.print;
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** A colour of the wheel, `h` 0 to 1: the rainbow's. */
+/** The rainbow's plates, nose side first. A step of the rainbow moves them one place. */
+const RAINBOW = [RED, YELLOW, GREEN, INDIGO, PINK, LEAF, WHITE, FOAM];
+export const PHASES = RAINBOW.length;
+/** How far out the player's own edge stands. */
+export const EDGE = 12;
+
+/** How a fish is drawn: `step` the rainbow's turn or null, `inked` after a jellyfish had it, `edge` its yellow outer edge alone. */
+export interface FishStyle { step: number | null; inked: boolean; edge: boolean; bare: boolean }
+export const PLAIN: FishStyle = { step: null, inked: false, edge: false, bare: false };
+
+interface Shape extends Frame {
+  look: FishLook;
+  level: Level;
+  /** Half the body's height at `u`, above and below. */
+  half: (u: number, v: number) => number;
+  length: number;
+  body: Pt[];
+}
+
 export function hue(h: number, s = 0.85, v = 1): number {
-  const k = (n: number): number => (n + (((h % 1) + 1) % 1) * 6) % 6;
-  const f = (n: number): number => Math.round((v - v * s * Math.max(0, Math.min(k(n), 4 - k(n), 1))) * 255);
-  return (f(5) << 16) | (f(3) << 8) | f(1);
+  const c = Phaser.Display.Color.HSVToRGB(((h % 1) + 1) % 1, s, v) as Phaser.Types.Display.ColorObject;
+  return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
 }
 
 export function hueCss(h: number): string {
   return `#${hue(h).toString(16).padStart(6, '0')}`;
 }
 
-/** The geometry of one fish at one fatness. */
-export interface Shape {
-  look: FishLook;
-  /** 0 to 1. */
-  t: number;
-  len: number;
-  /** `growth(fat)`: every length of the fish, fins and tail too, is its plain size times this. */
-  G: number;
-  /** The fins and the tail scale with the fish. */
-  fin: number;
-  /** The tail joint. */
-  J: Pt;
-  /** The body's outline, clockwise from the nose. */
-  outline: Pt[];
-  /** `u` of each outline point. */
-  outlineU: number[];
-  P(u: number, v: number): Pt;
-  at(a: Anchor): Pt;
-}
-
-const US = Array.from({ length: 25 }, (_, i) => (1 - Math.cos((Math.PI * i) / 24)) / 2);
-const shapes = new Map<string, Shape>();
-
-/** The shape of `look` at fatness `fat` (0 to `C.fish.maxFatness`). Memoised: a shape never changes. */
-export function shapeOf(look: FishLook, fat: number): Shape {
-  const key = `${look.id}:${fat}`;
-  let s = shapes.get(key);
-  if (!s) shapes.set(key, (s = buildShape(look, fat)));
-  return s;
-}
-
-function buildShape(look: FishLook, fat: number): Shape {
-  const t = Math.max(0, Math.min(1, fat / C.fish.maxFatness));
-  const G = growth(fat);
-  const len = look.len * G;
-  const half = lerp(look.half[0], look.half[1], t) * G;
-  const { a, b, neck } = look.shape;
-  const peak = (a / (a + b)) ** a * (b / (a + b)) ** b;
-  const hh = (u: number): number => {
-    const inside = u > 0 && u < 1;
-    let base = inside ? (u ** a * (1 - u) ** b) / peak : 0;
-    if (look.diamond) {
-      const tent = (u < 0.45 ? u / 0.45 : (1 - u) / 0.55) ** 0.85;
-      base = lerp(base, tent, look.diamond);
-    }
-    base = lerp(base, Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)), t);
-    return half * (base * (1 - neck * u * u) + neck * u * u);
+function shapeOf(look: FishLook, level: Level): Shape {
+  const size = C.fish.sizes[level];
+  const length = look.length * size;
+  const tallest = lerp(look.half[0], look.half[1], level * 0.32) * size;
+  const profile = (u: number): number => {
+    const k = Math.max(0, Math.min(1, u));
+    const oval = Math.max(0, Math.sin(Math.PI * k ** 0.74)) ** (look.tall ? 1.05 : 0.72);
+    const e = Math.max(0, (k - 0.45) / 0.55);
+    return tallest * Math.hypot(oval, look.neck * e * e * (3 - 2 * e));
   };
-  const clampU = (u: number): number => Math.max(0, Math.min(1, u));
-  const P = (u: number, v: number): Pt => {
-    const c = clampU(u);
-    const h = hh(c);
-    return { x: len / 2 - c * len, y: look.drop * t * h + v * h };
-  };
-  const fin = G;
-  const at = (an: Anchor): Pt => {
-    const p = P(an[0], an[1]);
-    return { x: p.x + (an[2] ?? 0) * fin, y: p.y + (an[3] ?? 0) * fin };
-  };
-  const top = US.map(u => P(u, -1));
-  const bottom = US.map(u => P(u, 1)).reverse().slice(0, -1);
+  const half = (u: number, v: number): number => profile(u) * (v > 0 ? 1.06 : 1);
+  const P = (u: number, v: number): Pt => ({ x: (0.5 - u) * length, y: v * half(u, v) });
+  const us = [0, 0.05, 0.14, 0.27, 0.42, 0.58, 0.74, 0.88, 1];
   return {
-    look, t, len, G, fin, P, at, J: P(1, 0),
-    outline: [...top, ...bottom],
-    outlineU: [...US, ...[...US].reverse().slice(0, -1)],
+    look, level, size, length, half, P,
+    at: (u, v, dx, dy) => { const p = P(u, v); return { x: p.x + dx, y: p.y + dy }; },
+    J: (dx, dy) => ({ x: -length / 2 + dx * size, y: dy * size }),
+    body: [...us.map(u => P(u, -1)), ...us.slice(1, -1).reverse().map(u => P(u, 1))],
   };
 }
 
-const colour = (look: FishLook, key: string): number => look.colors[key] ?? 0xff00ff;
-
-function bandPoints(s: Shape, m: Band): Pt[] {
-  const v0 = m.v0 ?? -1;
-  const v1 = m.v1 ?? 1;
-  const lean = m.lean ?? 0;
-  const bulge = m.bulge ?? 0;
-  const lead = (v: number): number => m.a + lean * v + bulge * (1 - v * v);
-  const trail = (v: number): number => m.b + lean * v + bulge * (1 - v * v);
-  const kU = Math.max(4, Math.ceil((m.b - m.a) * 24));
-  const kV = 8;
-  const pts: Pt[] = [];
-  for (let i = 0; i <= kU; i++) pts.push(s.P(lerp(lead(v0), trail(v0), i / kU), v0));
-  for (let j = 1; j <= kV; j++) { const v = lerp(v0, v1, j / kV); pts.push(s.P(trail(v), v)); }
-  for (let i = kU - 1; i >= 0; i--) pts.push(s.P(lerp(lead(v1), trail(v1), i / kU), v1));
-  for (let j = kV - 1; j >= 1; j--) { const v = lerp(v0, v1, j / kV); pts.push(s.P(lead(v), v)); }
-  return pts;
+/** Where the tail turns, in the fish's space. */
+export function jointOf(look: FishLook, level: Level): Pt {
+  return { x: -lengthOf(look, level) * 0.42, y: 0 };
 }
 
-function drawMark(ink: Ink, s: Shape, m: Mark): void {
-  const fill = colour(s.look, m.fill);
-  if (m.kind === 'band') ink.poly(bandPoints(s, m), fill);
-  else if (m.kind === 'blob') ink.poly(spline(m.pts.map(([u, v]) => s.P(u, v))), fill);
-  else if (m.kind === 'trace') ink.line(m.pts.map(([u, v]) => s.P(u, v)), m.w * s.G, fill);
-  else for (const [u, v] of m.pts) { const p = s.P(u, v); ink.circle(p.x, p.y, m.r * s.G, fill); }
+/** The body's length, nose to tail root. */
+export const lengthOf = (look: FishLook, level: Level): number => look.length * C.fish.sizes[level];
+
+/** Holds a drawing inside the body's outline: a point past the back or the belly stops there, under the key line. */
+const insideBody = (s: Shape) => (p: Pt): Pt => {
+  const x = Math.max(-s.length / 2, Math.min(s.length / 2, p.x));
+  const u = 0.5 - x / s.length;
+  return { x, y: Math.max(-s.half(u, -1), Math.min(s.half(u, 1), p.y)) };
+};
+
+const place = (s: Shape, p: V | OnBody): Pt => {
+  if (p.length === 2) return s.J(p[0], p[1]);
+  const q = s.P(p[0], p[1]);
+  return { x: q.x + p[2] * s.size, y: q.y + p[3] * s.size };
+};
+
+function drawFin(ink: Ink, s: Shape, fin: Fin, style: FishStyle): void {
+  const { look, level } = s;
+  const spread = look.spread[level];
+  const [a, b] = fin.root.map(p => place(s, p));
+  const tips = (fin.tips as readonly (V | OnBody)[]).map(p => place(s, p));
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const from = (p: Pt, k: number): Pt => ({ x: mid.x + (p.x - mid.x) * k, y: mid.y + (p.y - mid.y) * k });
+  const pts = (k: number, root: number): Pt[] => [from(a, root), ...tips.map(p => from(p, k)), from(b, root)];
+  const fill = style.inked ? INK : look.fin;
+  const line = fill === INDIGO || fill === INK ? PAPER : INK;
+  ink.print(pts(spread, 1), level && !style.inked ? look.fringe : fill, { lw: 2.9 });
+  if (level) ink.print(pts(spread * (level === 2 ? 0.7 : 0.8), 0.96), fill, { lw: 1.8, off: 0 });
+  if (fin.tail && style.step !== null) rainbow(ink, pts(spread, 1), style.step);
+  const edge = curve(tips, 6);
+  const n = Math.max(3, Math.round(fin.rays * 0.9));
+  for (let i = 0; i < n; i++) {
+    const k = (i + 0.5) / n;
+    const tip = edge[Math.round(k * (edge.length - 1))];
+    const root = { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) };
+    const reach = spread * (level ? 0.72 : 0.86);
+    ink.cut([root, from({ x: lerp(root.x, tip.x, 0.5), y: lerp(root.y, tip.y, 0.45) }, reach), from(tip, reach)], 1.6, line);
+    if (level === 2) { const dot = from(tip, spread * 0.86); ink.circle(dot.x, dot.y, 2.1, look.fringe === RED && !style.inked ? PAPER : line); }
+  }
 }
 
-/** Outward unit normals of a closed outline. */
-function normals(pts: Pt[]): Pt[] {
-  return pts.map((p, i) => {
-    const a = pts[(i + pts.length - 1) % pts.length];
-    const b = pts[(i + 1) % pts.length];
-    const tx = b.x - a.x;
-    const ty = b.y - a.y;
-    const l = Math.hypot(tx, ty) || 1;
-    let n = { x: ty / l, y: -tx / l };
-    if (n.x * p.x + n.y * (p.y - 0) < 0) n = { x: -n.x, y: -n.y };
-    return n;
+/** Upright plates of colour across a fin. */
+function rainbow(ink: Ink, pts: Pt[], step: number): void {
+  const outline = spline(pts, 7);
+  const x0 = Math.min(...outline.map(p => p.x));
+  const x1 = Math.max(...outline.map(p => p.x));
+  const w = (x1 - x0) / PHASES;
+  for (let i = 0; i < PHASES; i++) {
+    const strip = between(outline, x1 - (i + 1) * w, x1 - i * w);
+    if (strip.length > 2) ink.poly(strip, RAINBOW[(i + step) % PHASES]);
+  }
+  ink.cut(pts, 2.9, INK, { closed: true, rough: 0.45 });
+}
+
+/** A polygon's part with `x0 <= x <= x1`. */
+function between(pts: Pt[], x0: number, x1: number): Pt[] {
+  const clip = (poly: Pt[], x: number, side: 1 | -1): Pt[] => poly.flatMap((p, i) => {
+    const q = poly[(i + poly.length - 1) % poly.length];
+    const inP = (p.x - x) * side >= 0;
+    const inQ = (q.x - x) * side >= 0;
+    const cross = { x, y: q.y + ((p.y - q.y) * (x - q.x)) / (p.x - q.x || 1) };
+    return inP === inQ ? (inP ? [p] : []) : inP ? [cross, p] : [cross];
   });
+  return clip(clip(pts, x0, 1), x1, -1);
 }
 
-function drawSpikes(ink: Ink, s: Shape): void {
-  const sp = s.look.spikes;
-  if (!sp) return;
-  const ns = normals(s.outline);
-  const len = sp.len * s.G;
-  let walked = 0;
-  const gap = 14 * s.G;
-  const fill = colour(s.look, 'spike');
-  for (let i = 1; i < s.outline.length; i++) {
-    walked += Math.hypot(s.outline[i].x - s.outline[i - 1].x, s.outline[i].y - s.outline[i - 1].y);
-    if (walked < gap) continue;
-    walked = 0;
-    if (s.outlineU[i] < 0.14 || s.outlineU[i] > 0.97) continue;
-    const p = s.outline[i];
-    const n = ns[i];
-    const w = 4.2 * s.G;
-    const back = 3 * s.G;
-    ink.poly([{ x: p.x - n.y * w - n.x * back, y: p.y + n.x * w - n.y * back }, { x: p.x + n.x * len, y: p.y + n.y * len }, { x: p.x + n.y * w - n.x * back, y: p.y - n.x * w - n.y * back }], fill, 1, 2.5);
-  }
-}
-
-function drawEye(ink: Ink, s: Shape): void {
-  const e = s.P(s.look.eye.u, s.look.eye.v);
-  const r = lerp(s.look.eye.r[0], s.look.eye.r[1], s.t) * s.G;
-  ink.ellipse(e.x, e.y, r * 2, r * 2.15, WHITE, 1, 2.5);
-  ink.circle(e.x + r * 0.2, e.y + r * 0.05, r * 0.6, INK);
-  ink.circle(e.x + r * 0.42, e.y - r * 0.2, r * 0.22, WHITE);
-}
-
-function drawFace(ink: Ink, s: Shape): void {
-  const look = s.look;
-  const cheek = s.P(look.eye.u + 0.1, look.eye.v + 0.62);
-  ink.ellipse(cheek.x, cheek.y, lerp(8, 12, s.t) * s.G, lerp(5, 7.5, s.t) * s.G, 0xff6f8f, 0.55);
-  drawEye(ink, s);
-  const m = s.P(0.02, 0.3);
-  const k = s.G;
-  if (look.mouth === 'o') ink.ellipse(m.x - k, m.y, 5 * k, 7 * k, INK);
-  else ink.line([{ x: m.x - 9 * k, y: m.y + k }, { x: m.x - 5 * k, y: m.y + 4 * k }, { x: m.x - k, y: m.y + 3 * k }, { x: m.x + 1.5 * k, y: m.y - 0.5 * k }], 2.6);
-  if (look.whiskers) {
-    const n = s.P(0.0, 0.25);
-    ink.line([{ x: n.x - k, y: n.y + k }, { x: n.x + 7 * k, y: n.y + 5 * k }, { x: n.x + 13 * k, y: n.y + 4 * k }], 2.4 * k);
-    ink.line([{ x: n.x - k, y: n.y + 4 * k }, { x: n.x + 5 * k, y: n.y + 12 * k }, { x: n.x + 11 * k, y: n.y + 14 * k }], 2.4 * k);
-  }
-}
-
-/** Fin points to a closed curve. */
-function partPts(s: Shape, pts: Anchor[], origin?: Pt): Pt[] {
-  return spline(pts.map(a => {
-    const p = s.at(a);
-    return origin ? { x: p.x - origin.x, y: p.y - origin.y } : p;
-  }));
-}
-
-function drawParts(ink: Ink, s: Shape, parts: FishLook['behind']): void {
-  for (const part of parts) {
-    const pts = partPts(s, part.pts);
-    ink.poly(pts, colour(s.look, part.fill), 1, 3);
-    drawInners(ink, pts, s.look, part.inner);
-    if (part.rib) {
-      const [from, to, key] = part.rib;
-      const a = s.at(from);
-      const b = s.at(to);
-      ink.segment(a, b, 1.6, colour(s.look, key));
+/** A few scale marks at the start, then rows, then patterned mail. */
+function drawScales(ink: Ink, s: Shape): void {
+  const { look, level, length } = s;
+  if (['angel', 'clown', 'puffer'].includes(look.id) || (look.id === 'tangerine' && level === 2)) return;
+  const line = look.id === 'tang' || look.id === 'betta' ? PAPER : INK;
+  const x0 = s.P(0.4, 0).x;
+  for (let i = 0; i < Math.ceil((length * 0.56) / 9); i++) {
+    for (let j = -7; j < 8; j++) {
+      const x = x0 - i * 9;
+      const y = j * 9.5 + (i % 2) * 4.75;
+      const room = s.half(0.5 - x / length, y);
+      if (Math.abs(y) > room - 3 || (look.id === 'tang' && level === 2 && y > room * 0.3)) continue;
+      if (level === 0 && (i % 2 || Math.abs(y) > room * 0.62)) continue;
+      if (level === 2 && (i + j) % 2 === 0) ink.poly(pairs([[x, y - 4.4], [x - 4, y - 3], [x - 5.6, y], [x - 4, y + 3], [x, y + 4.4]]), look.fringe);
+      ink.cut(pairs([[x, y - 4.6], [x - 5.8, y], [x, y + 4.6]]), level ? 1.5 : 1.7, line);
+      if (level === 2) ink.circle(x - 1.6, y, 1.1, line);
     }
   }
 }
 
-function drawInners(ink: Ink, pts: Pt[], look: FishLook, inner: Inner | Inner[] | undefined): void {
-  for (const i of inner === undefined ? [] : Array.isArray(inner) ? inner : [inner]) drawInner(ink, pts, look, i, Array.isArray(inner) ? 1 : 0.7);
+/** Round and young, then ringed, then a folk mask's with its brow. */
+function drawFace(ink: Ink, s: Shape, inked: boolean): void {
+  const { look, level, P } = s;
+  const line = look.body === INDIGO || inked ? PAPER : INK;
+  const e = P(0.165, -0.2);
+  const r = 6.6 * [1, 1.2, 1.4][level];
+  ink.print(round(e.x, e.y, r), WHITE, { lw: 2.5, off: 0.4 });
+  if (level) ink.circle(e.x + 0.6, e.y, r * 0.68, level === 2 ? RED : YELLOW, 1);
+  ink.circle(e.x + 0.9, e.y, r * (level ? 0.38 : 0.5), INK);
+  const m = P(0.015, 0.3);
+  if (level < 2) {
+    ink.cut(pairs([[e.x - 8, e.y - r], [e.x, e.y - r - 4], [e.x + 8, e.y - r]]), 1.8, line);
+    ink.cut(pairs([[m.x + 2, m.y], [m.x - 4, m.y + 3], [m.x - 9, m.y]]), 2.1, line);
+    return;
+  }
+  const brow = pairs([[e.x - r - 9, e.y - r * 1.35], [e.x - r * 0.4, e.y - r * 1.42], [e.x + r + 2, e.y - r * 0.72]]);
+  ink.cut(brow, 6.4, line);
+  ink.cut(curl(brow[0].x + 1, brow[0].y - 4, 5, 1.1, 1.57, -1), 2.2, line);
+  ink.cut(pairs([[m.x + 3, m.y - 2], [m.x - 6, m.y + 5], [m.x - 16, m.y + 1]]), 3, line);
+  ink.cut(pairs([[m.x, m.y + 6], [m.x - 6, m.y + 8], [m.x - 11, m.y + 6]]), 1.6, line);
 }
 
-function drawInner(ink: Ink, pts: Pt[], look: FishLook, inner: Inner, alpha: number): void {
-  const root = { x: (pts[0].x + pts[pts.length - 1].x) / 2, y: (pts[0].y + pts[pts.length - 1].y) / 2 };
-  ink.poly(pts.map(p => ({ x: root.x + (p.x - root.x) * inner.scale, y: root.y + (p.y - root.y) * inner.scale })), colour(look, inner.fill), alpha);
+/** The jellyfish's ink: poured over the back, running down in drops past the belly. */
+function drawInked(ink: Ink, s: Shape): void {
+  const { P, size } = s;
+  ink.inside(insideBody(s));
+  ink.poly(spline([P(-0.05, -1.4), P(0, -0.1), P(0.14, 0.34), P(0.24, 0.02), P(0.36, 0.5), P(0.48, 0.12), P(0.6, 0.62), P(0.72, 0.18), P(0.86, 0.6), P(1.05, 0.3), P(1.05, -1.4), ...[0.85, 0.65, 0.45, 0.25, 0.1].map(u => P(u, -1.4))], 7), INK);
+  ink.inside(null);
+  for (const [u, h] of [[0.36, 17], [0.6, 24], [0.86, 13]]) {
+    const p = P(u, 0.9);
+    ink.poly(spline(pairs([[p.x - 3.4 * size, p.y - 6], [p.x - 2 * size, p.y + h * 0.5 * size], [p.x - 3.6 * size, p.y + h * size], [p.x, p.y + (h + 4) * size], [p.x + 3.6 * size, p.y + h * size], [p.x + 2 * size, p.y + h * 0.5 * size], [p.x + 3.4 * size, p.y - 6]]), 7), INK);
+  }
+  const shine = P(0.52, -0.62);
+  ink.cut(pairs([[shine.x + 13 * size, shine.y + 2], [shine.x, shine.y - 2 * size], [shine.x - 13 * size, shine.y + 2]]), 3, PAPER);
 }
 
-/**
- * Everything but the tail: fins behind, spikes, body, marks, face, front fins. Returns what it
- * covers, in fish space.
- */
-export function drawBody(g: Graphics, look: FishLook, fat: number): Box {
-  const s = shapeOf(look, fat);
-  const ink = new Ink(g);
-  drawSpikes(ink, s);
-  drawParts(ink, s, look.behind);
-  if (look.halo !== undefined) ink.frame(s.outline, 7, look.halo, 0.9);
-  ink.poly(s.outline, colour(look, 'body'));
-  for (const m of look.marks) drawMark(ink, s, m);
-  ink.outline(s.outline, 4);
-  drawFace(ink, s);
-  drawParts(ink, s, look.front);
+const inkFor = (g: Graphics, style: FishStyle): Ink => (style.edge ? new Ink(g).flat(YELLOW, EDGE) : new Ink(g));
+
+/** Everything but the tail, about the middle of the body. */
+export function drawBody(g: Graphics, look: FishLook, level: Level, style: FishStyle): Box {
+  const s = shapeOf(look, level);
+  const ink = inkFor(g, style);
+  const maned = ['tang', 'betta', 'koi'].includes(look.id);
+  if (!maned) dress(ink, look, level, 'back', s);
+  for (const fin of look.fins) if (!fin.tail) drawFin(ink, s, fin, style);
+  if (maned) dress(ink, look, level, 'back', s);
+  ink.print(s.body, look.body, { lw: 0 });
+  ink.inside(insideBody(s));
+  dress(ink, look, level, 'skin', s);
+  if (!style.bare) drawScales(ink, s);
+  ink.inside(null);
+  ink.cut(s.body, 3.5, INK, { closed: true, rough: 0.45 });
+  const line = look.body === INDIGO ? PAPER : INK;
+  ink.cut([s.P(0.3, -0.78), s.P(0.375, 0), s.P(0.3, 0.82)], 2.8, line);
+  if (level) ink.cut([s.P(0.33, -0.66), s.P(0.4, 0), s.P(0.33, 0.7)], 1.6, line);
+  if (level === 2 && look.id !== 'clown') { const c = s.P(0.255, 0.42); ink.cut(curl(c.x, c.y, 7, 1.4), 1.9, line); }
+  if (style.inked) drawInked(ink, s);
+  drawPectoral(ink, s, style.inked);
+  dress(ink, look, level, 'front', s);
+  drawFace(ink, s, style.inked);
   return ink.box;
 }
 
-/** Clips a polygon to `x0 <= x <= x1`. */
-function slab(pts: Pt[], x0: number, x1: number): Pt[] {
-  const clip = (poly: Pt[], inside: (p: Pt) => boolean, cut: (a: Pt, b: Pt) => Pt): Pt[] => {
-    const out: Pt[] = [];
-    poly.forEach((p, i) => {
-      const prev = poly[(i + poly.length - 1) % poly.length];
-      if (inside(p)) {
-        if (!inside(prev)) out.push(cut(prev, p));
-        out.push(p);
-      } else if (inside(prev)) out.push(cut(prev, p));
-    });
-    return out;
-  };
-  const at = (x: number) => (a: Pt, b: Pt): Pt => ({ x, y: a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x) });
-  return clip(clip(pts, p => p.x >= x0, at(x0)), p => p.x <= x1, at(x1));
+function drawPectoral(ink: Ink, s: Shape, inked: boolean): void {
+  const { look, level, size } = s;
+  const c = s.P(0.43, 0.32);
+  const k = size * (1 + level * 0.12);
+  const on = (list: number[][]): Pt[] => list.map(([x, y]) => ({ x: c.x + x * k, y: c.y + y * k }));
+  const fill = inked ? INK : look.fin === look.body ? WHITE : look.fin;
+  const line = fill === INDIGO || fill === INK ? PAPER : INK;
+  ink.print(on([[0, 0], [-9, -5], [-21, 1], [-19, 8], [-7, 9]]), fill, { lw: 2.4, off: 1 });
+  for (let i = 0; i < 2 + level; i++) { const y = (i * 6) / (1 + level); ink.cut(on([[-6, y], [-17, 1 + y]]), 1.4, line); }
 }
 
-/** The width of the line round a tail. */
-const TAIL_LINE = 3;
-const STRIPS = 8;
-/** The rainbow's baked turns: a step is one band. */
-export const PHASES = STRIPS;
-
-export interface TailStyle {
-  /** The rainbow's turn, 0 to 1, or null for the tail's own colour. */
-  phase: number | null;
-  slimed: boolean;
+/** The tail about its joint, where the fish places it. */
+export function drawTail(g: Graphics, look: FishLook, level: Level, style: FishStyle): Box {
+  const s = shapeOf(look, level);
+  const j = jointOf(look, level);
+  const ink = inkFor(g, style).place(-j.x, -j.y);
+  dress(ink, look, level, 'tail', s);
+  for (const fin of look.fins) if (fin.tail) drawFin(ink, s, fin, style);
+  return ink.box;
 }
 
-/**
- * The tail, drawn about the tail joint (the Graphics sits there and turns about it). Returns
- * what it covers about the joint. A rainbow tail is `STRIPS` bands of colour: the Canvas
- * renderer ignores gradient fills.
- */
-export function drawTail(g: Graphics, look: FishLook, fat: number, style: TailStyle): Box {
-  const s = shapeOf(look, fat);
-  const ink = new Ink(g);
-  const lobes = look.tail.map(part => ({ part, pts: partPts(s, part.pts, s.J) }));
-  if (style.phase === null) {
-    for (const { part, pts } of lobes) {
-      ink.poly(pts, colour(look, part.fill), 1, TAIL_LINE);
-      drawInners(ink, pts, look, part.inner);
-    }
-  } else {
-    const xs = lobes.flatMap(l => l.pts.map(p => p.x));
-    const x0 = Math.min(...xs);
-    const w = (Math.max(...xs) - x0) / STRIPS;
-    for (let i = 0; i < STRIPS; i++) {
-      const fill = hue(i / STRIPS + style.phase);
-      for (const { pts } of lobes) {
-        const piece = slab(pts, x0 + i * w, x0 + (i + 1) * w + 0.7);
-        if (piece.length > 2) ink.poly(piece, fill);
+/** The farthest a fish reaches as it swims, about its own middle. */
+export type Reach = Box;
+const reaches = new Map<string, Reach>();
+
+/** What a fish covers through the whole wave of a fast swim. Measured once. */
+export function reachOf(look: FishLook, level: Level, inked: boolean): Reach {
+  const key = `${look.id}:${level}:${inked}`;
+  const known = reaches.get(key);
+  if (known) return known;
+  // the highest and the lowest point of every quarter unit of its length: no other can reach farther
+  const ends = new Map<number, [top: Pt, bottom: Pt]>();
+  const traced = (draw: (g: Graphics) => Box, dx: number): void => {
+    const take = (list: Pt[]): void => {
+      for (const q of list) {
+        const p = { x: q.x + dx, y: q.y };
+        const at = Math.round(p.x * 4);
+        const pair = ends.get(at);
+        if (!pair) ends.set(at, [p, p]);
+        else if (p.y < pair[0].y) pair[0] = p;
+        else if (p.y > pair[1].y) pair[1] = p;
       }
-    }
-    for (const { pts } of lobes) ink.outline(pts, 3);
+    };
+    const quiet: Record<string, (...a: never[]) => unknown> = {
+      fillStyle: () => quiet, lineStyle: () => quiet,
+      fillPoints: (list: Pt[]) => { take(list); return quiet; }, strokePoints: (list: Pt[]) => { take(list); return quiet; },
+      fillCircle: (x: number, y: number, r: number) => { take(round(x, y, r * 1.06)); return quiet; }, strokeCircle: (x: number, y: number, r: number) => { take(round(x, y, r * 1.06)); return quiet; },
+    };
+    draw(quiet as unknown as Graphics);
+  };
+  const style = { ...PLAIN, inked };
+  traced(g => drawBody(g, look, level, style), 0);
+  traced(g => drawTail(g, look, level, style), jointOf(look, level).x);
+  const reach: Reach = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  for (const pair of ends.values()) for (const p of pair) {
+    const swing = swingAt(p.x, lengthOf(look, level), look.swing ?? 1);
+    reach.left = Math.min(reach.left, p.x); reach.right = Math.max(reach.right, p.x);
+    reach.top = Math.min(reach.top, p.y - swing); reach.bottom = Math.max(reach.bottom, p.y + swing);
   }
-  if (style.slimed) {
-    // the tail keeps its own colour; a drip or two hangs from its lower edge
-    const all = lobes.flatMap(l => l.pts);
-    const k = s.G;
-    for (const [dx, len] of [[-9, 13], [-22, 10]]) {
-      const x = dx * k;
-      const near = all.filter(p => Math.abs(p.x - x) < 5 * k);
-      if (near.length) drip(ink, x, Math.max(...near.map(p => p.y)) - 2 * k, len * k, k);
-    }
-  }
-  return ink.box;
-}
-
-/**
- * How high the tail reaches above the tail joint's own height at its highest, with the tail turned
- * by `turn` or `-turn` about the joint (up is -y). Walks the tail's real outline,
- * not its box, whose corners reach higher than any point of the tail.
- */
-export function tailRise(look: FishLook, fat: number, turn: number): number {
-  const s = shapeOf(look, fat);
-  let top = Infinity;
-  for (const part of look.tail) {
-    for (const p of partPts(s, part.pts, s.J)) {
-      for (const a of [-turn, turn]) top = Math.min(top, p.x * Math.sin(a) + p.y * Math.cos(a) - TAIL_LINE / 2);
-    }
-  }
-  return top;
-}
-
-function drip(ink: Ink, x: number, y: number, len: number, k: number): void {
-  ink.ellipse(x, y + len / 2, 7 * k, len, F.slime, GOO_ALPHA);
-  ink.circle(x, y + len, 5 * k, F.slime, GOO_ALPHA);
-  ink.circle(x - 1.6 * k, y + len - 1.5 * k, 1.5 * k, WHITE, 0.85);
-}
-
-/**
- * The slime over the body: a bright green shape over the body and the fins that sit on it, with
- * thick gloss and drips. The eye is drawn again on top, so the fish still looks out of it.
- */
-export function drawSlime(g: Graphics, look: FishLook, fat: number): Box {
-  const s = shapeOf(look, fat);
-  const ink = new Ink(g);
-  const k = s.G;
-  const ns = normals(s.outline);
-  for (const part of look.front) ink.poly(partPts(s, part.pts), F.slime, GOO_ALPHA, 2.5, SLIME_EDGE, 0.9);
-  ink.poly(s.outline.map((p, i) => ({ x: p.x + ns[i].x * 3.5 * k, y: p.y + ns[i].y * 3.5 * k })), F.slime, GOO_ALPHA, 3, SLIME_EDGE, 0.95);
-  for (const [u, r] of [[0.4, 6], [0.62, 7], [0.8, 5]]) {
-    const p = s.P(u, -1);
-    ink.circle(p.x, p.y - k, r * k, F.slime, GOO_ALPHA, 0);
-  }
-  for (const [u, len] of [[0.26, 14], [0.46, 22], [0.64, 13], [0.82, 18]]) {
-    const p = s.P(u, 1);
-    drip(ink, p.x, p.y + 3 * k, len * k, k);
-  }
-  const hl = s.P(0.5, -0.6);
-  ink.ellipse(hl.x, hl.y, 24 * k, 8 * k, WHITE, 0.8);
-  const hl2 = s.P(0.7, -0.4);
-  ink.ellipse(hl2.x, hl2.y, 9 * k, 5 * k, WHITE, 0.8);
-  const hl3 = s.P(0.36, 0.5);
-  ink.circle(hl3.x, hl3.y, 3 * k, WHITE, 0.75);
-  drawEye(ink, s);
-  return ink.box;
+  reaches.set(key, reach);
+  return reach;
 }

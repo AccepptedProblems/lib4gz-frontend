@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
-import { openSans } from '../testing/fonts';
+import { gameFonts } from '../testing/fonts';
 import { SpecClock } from '../testing/spec-clock';
 import { AnglerPose, createAngler } from './angler';
 import { createHook, HookMode } from './hook';
-import { createJelly, createSchool, SCHOOL_FADE_MS } from './jelly';
+import { createLurker, createPuff, createTentacle } from './lurker';
 import { createNet, NetOutcome } from './net';
-import { createOctopus, OctopusPose } from './octopus';
 import { createSea } from './sea';
+import { createFish } from './fish';
+import { label } from './ui';
 
-const PREFIX = /^(sea|angler|hook|octopus|jelly|net)/;
+const PREFIX = /^(sea|angler|hook|lurker|net)/;
 
 /** The rest of the drawings on a real renderer (Canvas, since the launcher has no WebGL): baked into textures. */
 describe('look/scenery baked', () => {
@@ -56,21 +57,22 @@ describe('look/scenery baked', () => {
         made.push(h);
       }
     }
-    for (const pose of ['arriving', 'holding', 'spitting'] as OctopusPose[]) {
-      const o = createOctopus(scene);
-      o.setPose(pose);
-      scene.add.existing(o.object);
-      made.push(o);
+    for (const rage of [0, 0.25, 0.5, 0.75, 1]) {
+      const l = createLurker(scene, { x: 260, y: C.lurker.y });
+      l.setRage(rage);
+      l.setWaiting(true);
+      for (let t = 0; t < 4000; t += 80) l.tick(t, true); // every wave of its arms
+      scene.add.existing(l.object);
+      made.push(l);
     }
-    for (let way = 0; way < 3; way++) {
-      const j = createJelly(scene, way);
-      scene.add.existing(j.object);
-      made.push(j);
+    for (const size of [...C.fish.sizes, 2.3]) {
+      const arm = createTentacle(scene);
+      arm.place({ x: 260, y: 590 }, { x: 500, y: 500 }, 1, size);
+      scene.add.existing(arm.object);
+      const puff = createPuff(scene, { x: 500, y: 500 }, size);
+      scene.add.existing(puff.object);
+      made.push(arm, puff);
     }
-    const school = createSchool(scene, { left: 20, right: 1580, top: 200, bottom: 880 }, C.sea.waterline);
-    school.show();
-    scene.add.existing(school.object);
-    made.push(school);
     for (const [safe, outcome] of [[false, 'none'], [true, 'none'], [false, 'torn'], [false, 'pulled']] as [boolean, NetOutcome][]) {
       const net = createNet(scene, { left: 0, right: 1600, top: 460, bottom: 880 }, C.sea.waterline);
       net.setSafe(safe);
@@ -81,7 +83,7 @@ describe('look/scenery baked', () => {
     return made;
   }
 
-  beforeAll(async () => { await openSans(); });
+  beforeAll(async () => { await gameFonts(); });
 
   it('bakes every drawing into textures, leaves no Graphics on the display list, and shares equal textures between objects', async () => {
     const { game, scene, clock } = await boot();
@@ -119,7 +121,40 @@ describe('look/scenery baked', () => {
     await clock.destroy(game);
   }, 120000);
 
-  it('bakes the sea at the stage\'s size and no wider, and the school into a few strips', async () => {
+  it('cuts no mark off a stacked Vietnamese capital, nor the foot off a letter, in a label, an answer and a name', async () => {
+    const { game, scene, clock } = await boot();
+    const words = 'Ấn Ẩm Ẫ Ế Ề Ể Ổi Ỗ Ộ ỵ g';
+    const inkOnEdge = (t: Phaser.GameObjects.Text): boolean => {
+      const { width: w, height: h } = t.canvas;
+      const row = (y: number): boolean => t.context.getImageData(0, y, w, 1).data.some((v, i) => i % 4 === 3 && v > 0);
+      return row(0) || row(h - 1);
+    };
+    const made: [string, Phaser.GameObjects.Text][] = [];
+    for (const typed of [false, true]) for (const size of [18, 24, 30, 40, 52]) made.push([`label ${size} ${typed}`, label(scene, 0, 0, words, { size, typed })]);
+    const hook = createHook(scene, { x: 620, y: 330 });
+    hook.setState({ answer: words });
+    made.push(['answer', hook.tag.list.find(o => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text]);
+    const fish = createFish(scene, 'koi');
+    fish.setState({ name: 'Ấn Ẩm Ộ' });
+    made.push(['name', fish.label.list[0] as Phaser.GameObjects.Text]);
+    expect(made.filter(([, t]) => inkOnEdge(t)).map(([at]) => at)).toEqual([]);
+    expect(inkOnEdge(label(scene, 0, 0, words, { size: 30, typed: true }).setPadding(0, 0, 0, 0))).withContext('the check can fail').toBeTrue();
+    await clock.destroy(game);
+  });
+
+  it('keeps the sea baked from one screen to the next, and nothing twice', async () => {
+    const { game, scene, clock } = await boot();
+    const first = createSea(scene, C.sea);
+    const keys = keysOf(scene);
+    const canvases = keys.map(k => scene.textures.get(k).getSourceImage());
+    first.destroy();
+    createSea(scene, C.sea).destroy();
+    expect(keysOf(scene)).toEqual(keys);
+    expect(keys.map(k => scene.textures.get(k).getSourceImage())).toEqual(canvases);
+    await clock.destroy(game);
+  });
+
+  it('bakes the sea at the stage\'s size and no wider, and four jellyfish with twelve tentacles into a few small textures', async () => {
     const { game, scene, clock } = await boot();
     const sea = createSea(scene, C.sea);
     const back = scene.textures.get(`sea-back:${C.sea.waterline}:${C.sea.seabedY}`).getSourceImage() as HTMLCanvasElement;
@@ -127,58 +162,25 @@ describe('look/scenery baked', () => {
     // the stage's own size and the empty margin round it, 3 units a side
     expect(back.width).toBeLessThanOrEqual(Math.ceil((C.ui.stage.w + 6) * ratio));
     expect(back.height).toBeLessThanOrEqual(Math.ceil((C.ui.stage.h + 6) * ratio));
-    const school = createSchool(scene, { left: 20, right: 1580, top: 200, bottom: 880 }, C.sea.waterline);
-    const strips = scene.textures.getTextureKeys().filter(k => k.startsWith('jelly-school'));
-    expect(strips.length).toBeLessThanOrEqual(8);
+    const four = [260, 620, 980, 1340].map((x, i) => createLurker(scene, { x, y: C.lurker.y }, i));
+    for (const l of four) {
+      l.setWaiting(true);
+      for (const rage of [0, 0.5, 1]) { l.setRage(rage); for (let t = 0; t < 4000; t += 80) l.tick(t, true); }
+    }
+    const arms = Array.from({ length: 12 }, () => createTentacle(scene));
+    arms.forEach(a => a.place({ x: 260, y: 590 }, { x: 500, y: 500 }, 1, 1));
+    const keys = scene.textures.getTextureKeys().filter(k => k.startsWith('lurker'));
     let bytes = 0;
-    for (const k of strips) { const c = scene.textures.get(k).getSourceImage() as HTMLCanvasElement; bytes += c.width * c.height * 4; }
-    expect(bytes).toBeLessThan(14 * 1024 * 1024);
-    // behind them, one small curtain texture stretched over the sea
-    const curtain = scene.textures.getTextureKeys().filter(k => k.startsWith('jelly-curtain'));
-    expect(curtain.length).toBe(1);
-    const cc = scene.textures.get(curtain[0]).getSourceImage() as HTMLCanvasElement;
-    expect(cc.width * cc.height * 4).toBeLessThan(300 * 1024);
+    for (const k of keys) { const c = scene.textures.get(k).getSourceImage() as HTMLCanvasElement; bytes += c.width * c.height * 4; }
+    console.log(`LURKERS ${keys.length} textures, ${(bytes / 1024 / 1024).toFixed(1)} MB`);
+    expect(keys.length).toBeLessThanOrEqual(20);
+    expect(bytes).toBeLessThan(6 * 1024 * 1024);
     expect(scene.children.list.length).toBe(0); // nothing is on the display list until the scene adds it
-    // a second school over the same area shares them
-    const again = createSchool(scene, { left: 20, right: 1580, top: 200, bottom: 880 }, C.sea.waterline);
-    expect(scene.textures.getTextureKeys().filter(k => k.startsWith('jelly-school')).length).toBe(strips.length);
-    school.destroy();
-    expect(scene.textures.exists(strips[0])).toBeTrue();
-    again.destroy();
-    expect(scene.textures.getTextureKeys().filter(k => k.startsWith('jelly-school') || k.startsWith('jelly-curtain'))).toEqual([]);
+    [...four, ...arms].forEach(o => o.destroy());
+    expect(scene.textures.getTextureKeys().filter(k => k.startsWith('lurker'))).toEqual([]);
     sea.destroy();
     await clock.destroy(game);
   }, 60000);
-
-  it('hides everything behind the school: every pixel of the swim area has alpha 0.99 or more from the school\'s own layers, at every frame of a whole drift cycle', async () => {
-    const { game, scene, clock } = await boot();
-    const SWIM = { left: 20, right: 1580, top: 200, bottom: 880 };
-    const school = createSchool(scene, SWIM, C.sea.waterline);
-    scene.add.existing(school.object); // alone on a transparent canvas: nothing else draws
-    school.show();
-    const ctx = game.canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
-    school.tick(0, true); // the arrival starts at the first tick
-    const w = SWIM.right - SWIM.left;
-    const h = SWIM.bottom - SWIM.top;
-    let worst = { open: 0, at: 0, top: 0 };
-    let frames = 0;
-    for (let t = SCHOOL_FADE_MS; t < SCHOOL_FADE_MS + 4200 * 2 * Math.PI; t += 400) {
-      school.tick(t, true);
-      await clock.step();
-      const d = ctx.getImageData(SWIM.left, SWIM.top, w, h).data;
-      let open = 0;
-      let openTop = 0;
-      for (let i = 3; i < d.length; i += 4) {
-        if (d[i] / 255 < 0.99) { open++; if (i < w * 40 * 4) openTop++ }
-      }
-      if (open / (w * h) > worst.open) worst = { open: open / (w * h), at: t, top: openTop / (w * 40) };
-      frames++;
-    }
-    expect(frames).toBeGreaterThan(50);
-    expect(worst.open).withContext(`share of the swim area with alpha under 0.99, worst frame (t=${worst.at}); the top 40 rows' share then: ${worst.top}`).toBe(0);
-    school.destroy();
-    await clock.destroy(game);
-  }, 120000);
 
   it('frees a texture when the last object that shows it goes, and the rest with the game', async () => {
     const { game, scene, clock } = await boot();
@@ -193,7 +195,7 @@ describe('look/scenery baked', () => {
     expect(mine()).toEqual(before);
     b.setState({ pose: 'asking' });
     expect(mine().some(k => k.endsWith(':up'))).toBeTrue();
-    expect(mine().some(k => k.endsWith(':down'))).toBeFalse(); // the idle arm went with the pose
+    expect(mine().some(k => k.endsWith(':rest'))).toBeFalse(); // the idle arm went with the pose
     b.destroy();
     expect(mine()).toEqual([]);
     // a tag's size and mode make a texture; changing the answer frees the old one
@@ -207,7 +209,7 @@ describe('look/scenery baked', () => {
     expect(tags()).toEqual([]);
     h.destroy();
     expect(keysOf(scene)).toEqual([]);
-    createOctopus(scene);
+    createLurker(scene, { x: 0, y: 0 });
     const textures = scene.textures;
     expect(keysOf(scene).length).toBeGreaterThan(0);
     await clock.destroy(game);

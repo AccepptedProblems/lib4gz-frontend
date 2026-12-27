@@ -5,11 +5,11 @@ import { positionAt, slotPoint } from '../engine/swim';
 import { Phase, Point, QuestionMsg, RevealMsg, RevealRow, spotUsed, usedHooks } from '../engine/wire';
 import { Angler, AnglerPose, anglerOffset, createAngler } from '../look/angler';
 import { createFish, depthOf, Fish, LABEL_DEPTH, sizeOf } from '../look/fish';
-import { createHook, Hook, HookMode, tagWideAt } from '../look/hook';
-import { createSchool, School, SCHOOL_FADE_MS } from '../look/jelly';
+import { createHook, fitTags, Hook, HookMode, TagFit, TagRow, tagWideAt } from '../look/hook';
+import { posed } from '../look/ink';
 import { LAYER } from '../look/layers';
+import { createLurker, createPuff, createTentacle, Lurker, Puff, Tentacle } from '../look/lurker';
 import { createMark, createNet, Mark, Net, PACK_SCALE, packFish } from '../look/net';
-import { createOctopus, Octopus } from '../look/octopus';
 import { createSea, Sea } from '../look/sea';
 import { label } from '../look/ui';
 
@@ -23,7 +23,7 @@ const SACK_GROW = [2, 1.75, 1.5, 1.25] as const;
 const SACK_MAX = 3.6;
 /** A watching host sees a fish that has not picked a hook yet this faint: the rest have answered. */
 const WAITING_ALPHA = 0.5;
-/** A fish's name in a net round: just over the net's mesh, still under the school's depth. */
+/** A fish's name in a net round: just over the net's mesh. */
 export const NET_LABEL_DEPTH = LAYER.net + 1;
 
 export interface TagBox { left: number; right: number; top: number; bottom: number }
@@ -43,21 +43,32 @@ export function hookRoom(x: number, hookXs: readonly number[]): { wide: number; 
   return { wide, top: underBar ? R.barBottom : undefined };
 }
 
+/** One question's answers as equal tags, in the least room any hook that carries one has: `answers[i]` hangs at `points[i]`. */
+export function fitRow(answers: readonly string[], points: readonly Point[]): TagRow {
+  const xs = points.map(p => p.x);
+  const rooms = points.filter((_, i) => (answers[i] ?? '').trim() !== '').map(p => ({ y: p.y, ...hookRoom(p.x, xs) }));
+  return fitTags(answers, C.tag.maxW, {
+    height: Math.min(...rooms.map(r => r.y - C.tag.lift - (r.top ?? C.tag.edge))),
+    wide: Math.min(...rooms.map(r => r.wide)),
+  });
+}
+
 /**
  * Where a hook's tag goes so an answer is never hidden under Back or the badge, nor off the stage. `box` is the tag as
  * its hook at `x` puts it, `wide` the hook's room (`tagWideAt`). First the free room: a tag that reaches the top bar's
  * height and runs under Back or the badge moves sideways, inward, just clear of it, if it stays inside its room. Else,
  * last, its top comes down to the bar's bottom (to the stage's top edge when clear of both) and it grows down over
- * the water; one taller than all the stage below that is scaled down to fit, whole.
+ * the water; one taller than all the stage below that is scaled down to fit, whole. `level`: its row overflows, so it
+ * comes down as far as a tag under the bar does, and the row stays equal.
  */
-export function tagShift(box: TagBox, x: number, wide: number): TagMove {
+export function tagShift(box: TagBox, x: number, wide: number, level = false): TagMove {
   const T = C.tag;
   const backRight = R.back.x + R.back.w / 2 + T.edge;
   const badgeLeft = R.badge.x - R.badge.w / 2 - T.edge;
   const slack = Math.max(0, (wide - (box.right - box.left)) / 2 - Math.abs((box.left + box.right) / 2 - x));
   let dx = 0;
-  let under = false;
-  if (box.top < R.barBottom) {
+  let under = level;
+  if (!level && box.top < R.barBottom) {
     if (box.left < backRight) {
       const need = backRight - box.left;
       if (need <= slack) dx = need; else under = true;
@@ -89,19 +100,30 @@ interface Shown {
   streak: number;
   rainbow: boolean;
   slimed: boolean;
-  visible: boolean;
   nameShown: boolean;
   /** The player is connected; and, for a watching host in an open hook question, whether it has picked a hook. */
   connected: boolean;
   alpha: number;
-  /** The octopus that holds it or spits it out, while one does. */
-  octopus: Octopus | null;
   /** The points a right answer gained, floating over the fish at the reveal. */
   gain: Phaser.GameObjects.Text | null;
-  /** What placed it last frame (the phase, and an octopus's hold): a change swims it to its new place fast. */
+  /** What placed it last frame (the phase, and a jellyfish's hold): a change swims it to its new place fast. */
   placedBy: string;
   /** Swimming fast to a place a change of phase gave it; exact on it once there. */
   catching: boolean;
+  /** Held on the question box's top edge. */
+  lifted: boolean;
+  /** Drawn without its scale lines. */
+  bare: boolean;
+}
+
+/** What one tentacle takes at a reveal: the players it brings to its hold, one or, in a big class, a few. */
+interface Catch {
+  /** The spot whose jellyfish takes them. */
+  hook: number;
+  ids: string[];
+  /** The bunch's size against a plain fish, for the tentacle's coil. */
+  size: number;
+  tentacle: Tentacle | null;
 }
 
 /** What one reveal decided for the drawings, worked out once when it is first shown. */
@@ -116,6 +138,9 @@ interface RevealPlan {
   reeled: Set<number>;
   /** Net round, pulled: where each fish goes in the sack at rest, by id. */
   packed: Map<string, { x: number; y: number; scale: number }>;
+  /** Hook round: what the jellyfish take, and where each player taken is held and how big it is drawn there. */
+  catches: Catch[];
+  held: Map<string, { by: Catch; x: number; y: number; scale: number }>;
   /** Hook round: each right fish's points in a column beside the right hook, most first (the fish under it leave no room for them). */
   gains: Map<string, { x: number; y: number; left: boolean }>;
 }
@@ -123,10 +148,10 @@ interface RevealPlan {
 /**
  * Everything drawn in the sea of a round: the sea and shore, the four anglers and their hooks with the answers on
  * tags (an angler whose spot the question does not use rests, idle, with no hook), a fish per roster player, the
- * octopus, the jellyfish school, the net and the ring. Driven every frame by the room's state at the server's time;
+ * jellyfish that wait under the answers, the net and the ring. Driven every frame by the room's state at the server's time;
  * it never decides what the server takes. Where a fish is: its server swim, in every phase, a fish that bit a hook
  * included (the server gives it its place under the hook); but in a reveal a fish with no bite stays where it was, and
- * the sack, a net question's net and an octopus's belly or mouth hold a fish: places the scene works out and eases
+ * the sack, a net question's net and a jellyfish's tentacle hold a fish: places the scene works out and eases
  * toward. A swim far from where the fish shows (a reveal's end) is swum to fast, not jumped to.
  */
 export class RoundStage {
@@ -139,15 +164,20 @@ export class RoundStage {
   /** Each hook's room (`tagWideAt`) and its tag's move off the top bar (`tagShift`). */
   private tagWide: number[] = [];
   private tagMoves: TagMove[] = [];
+  /** This question's tags did not fit the room above their hooks: they all move down by the same rule. */
+  private tagsLevel = false;
   private hookAnswers: string[] = [];
+  private hookFits: TagFit[] = [];
   private hookModes: HookMode[] = [];
   private choice: { n: number; hook: number | null; at: number } | null = null;
   /** The key's number each tag shows (1 to 4), null for none. */
   private hookKeys: (number | null)[] = [];
   private anglerKeys: string[] = [];
-  private school: School | null = null;
-  /** The scene's time the school was shown this question, or null while it is not. */
-  private schoolAt: number | null = null;
+  private lurkers: Lurker[] = [];
+  /** The scene's time the other fish began to pale this question, or null while they do not. */
+  private paleAt: number | null = null;
+  /** Ink left where a jellyfish let go, from the scene's time `at`. */
+  private puffs: { view: Puff; at: number }[] = [];
   net: Net | null = null;
   /** The scene time the net was first drawn: it fades in from there. */
   private netBorn: number | null = null;
@@ -155,8 +185,6 @@ export class RoundStage {
   netProgress = 0;
   /** The top and the bottom of the water the net was cast over: a fish swims inside it. */
   private netArea = { top: 0, bottom: 0 };
-  /** The scene's time this break was first shown, or null outside a break: an octopus spits its fish out from then. */
-  private breakAt: number | null = null;
   private mark: Mark | null = null;
   private players: readonly Player[] | null = null;
   private me: string | null = null;
@@ -168,6 +196,9 @@ export class RoundStage {
   private reveal: RevealPlan | null = null;
   /** The sea of the last `joined` this stage drew. */
   private seaSeen: RoomState['sea'] = null;
+  private floor: number | null = null;
+  /** A fish was redrawn for a crowd this frame. */
+  private redressed = false;
   private lastTime = 0;
   private destroyed = false;
   /** Whether drawings may move this frame: false under reduced motion. Fish still swim. */
@@ -187,11 +218,22 @@ export class RoundStage {
   /** What the fish of `id` shows now, for specs. */
   shownOf(id: string): { at: Point | null; streak: number; rainbow: boolean; slimed: boolean; visible: boolean; named: boolean; alpha: number; scale: number } | null {
     const f = this.fish.get(id);
-    return f ? { at: f.at, streak: f.streak, rainbow: f.rainbow, slimed: f.slimed, visible: f.visible, named: f.nameShown, alpha: f.alpha, scale: f.view.object.scaleX / C.fish.scale } : null;
+    return f ? { at: f.at, streak: f.streak, rainbow: f.rainbow, slimed: f.slimed, visible: f.view.object.visible, named: f.nameShown, alpha: f.alpha, scale: f.view.object.scaleX / C.fish.scale } : null;
   }
 
-  octopusOf(id: string): Octopus | null {
-    return this.fish.get(id)?.octopus ?? null;
+  /** The jellyfish's hold on the fish of `id` at a reveal: its spot, where it holds the fish, and who else is in it; null while it has none. */
+  heldOf(id: string): { hook: number; at: Point; ids: readonly string[] } | null {
+    const h = this.reveal?.held.get(id);
+    return h?.by.tentacle ? { hook: h.by.hook, at: { x: h.x, y: h.y }, ids: h.by.ids } : null;
+  }
+
+  lurkerOf(i: number): Lurker | undefined {
+    return this.lurkers[i];
+  }
+
+  /** How many clouds of ink show, for specs. */
+  get inkClouds(): number {
+    return this.puffs.length;
   }
 
   /** The points shown for a fish at the reveal, as "+850"; null when none. */
@@ -223,10 +265,6 @@ export class RoundStage {
     return this.anglerKeys[i]?.split(':')[0] ?? '';
   }
 
-  get schoolShown(): boolean {
-    return this.school?.object.visible ?? false;
-  }
-
   get ringed(): Mark | null {
     return this.mark;
   }
@@ -234,6 +272,11 @@ export class RoundStage {
   /** Each hook's point in stage units and its tag's box: what a tap is tested against. */
   hookTargets(): { at: Point; tag: TagBox | null }[] {
     return this.hooks.map((h, i) => ({ at: this.hookAt[i], tag: h.object.visible ? this.tagOf(i) : null }));
+  }
+
+  /** The stage y of the question box's top edge, or null with no box. */
+  setFloor(y: number | null): void {
+    this.floor = y;
   }
 
   /** Hook `i`'s tag where it shows: its hook's box moved by `tagShift`. */
@@ -264,14 +307,14 @@ export class RoundStage {
   private moveTag(i: number): void {
     const h = this.hooks[i];
     const box = h.tagBox;
-    const d = box ? tagShift(box, h.object.x, this.tagWide[i]) : NO_MOVE;
+    const d = box ? tagShift(box, h.object.x, this.tagWide[i], this.tagsLevel) : NO_MOVE;
     this.tagMoves[i] = d;
     if (d.dx !== 0 || d.dy !== 0) h.tag.setPosition(h.object.x + d.dx, h.object.y - C.tag.lift + d.dy);
   }
 
   /**
    * Call every frame with the state, the server's time, the phase at that time, the scene's time and whether drawings
-   * may move (false under reduced motion: the rainbow stands still, the school, the octopus and the net fade in place,
+   * may move (false under reduced motion: the rainbow stands still, the jellyfish and the net fade in place,
    * nothing shakes; fish still swim) and whether tags show their key's number (`keys`).
    */
   frame(s: RoomState, now: number, phase: Phase | null, time: number, motion = true, keys = false): void {
@@ -293,14 +336,12 @@ export class RoundStage {
     const kx = STAGE.w / sea.width;
     const ky = STAGE.h / sea.height;
     const stage = (p: Point): Point => ({ x: p.x * kx, y: p.y * ky });
-    if (this.hooks.length === 0) this.build(sea.hooks.map(stage), sea.width, sea.height, kx, ky);
+    if (this.hooks.length === 0) this.build(sea.hooks.map(stage));
     if (s.players !== this.players || s.me !== this.me) this.sync(s);
 
     const q = s.question;
     const fresh = q !== null && (q.n !== this.qn || q.opensAt !== this.qOpensAt);
     if (fresh) this.newQuestion(q);
-    if (phase === 'break') this.breakAt ??= time;
-    else this.breakAt = null;
     const reveal = phase === 'reveal' && q && s.reveal && s.reveal.n === q.n ? s.reveal : null;
     const open = q !== null && (phase === 'lead-in' || phase === 'question');
     const playing = open || reveal !== null;
@@ -309,17 +350,19 @@ export class RoundStage {
       this.netBorn ??= time;
       this.net.object.setAlpha(Math.min(1, (time - this.netBorn) / R.net.fadeMs));
     } else this.netBorn = null;
-    if (reveal && this.reveal?.n !== reveal.n) this.startReveal(s, q!, reveal, now, time, stage, fresh);
-    if (!reveal) this.reveal = null;
+    if (!reveal || this.reveal?.n !== reveal.n) this.endReveal(phase === 'break', time);
+    if (reveal && !this.reveal) this.startReveal(s, q!, reveal, now, time, stage, fresh);
 
     this.placeAnglers(q, phase, playing);
     this.placeHooks(s, q, phase, reveal, time, now);
-    this.placeSchool(s, q, phase, time);
+    this.placeLurkers(s, q, phase, reveal, now, time);
 
+    this.redressed = false;
     for (const p of s.players) {
       const f = this.fish.get(p.id);
       if (f) this.placeFish(f, p, s, q, phase, reveal, now, time, dt, stage);
     }
+    this.placeCatches(s.me, time);
     this.placeMark(s, reveal);
 
     this.anglers.forEach((a, i) => {
@@ -332,7 +375,6 @@ export class RoundStage {
       const k = this.tagMoves[i]?.k ?? 1;
       if (k !== 1) h.tag.setScale(h.tag.scaleX * k);
     });
-    this.school?.tick(time, motion);
     this.net?.tick(time, motion);
     this.mark?.tick(time, motion);
   }
@@ -344,7 +386,9 @@ export class RoundStage {
     this.fish.clear();
     this.anglers.forEach(a => a.destroy());
     this.hooks.forEach(h => h.destroy());
-    this.school?.destroy();
+    this.endReveal(false, this.lastTime);
+    this.puffs.forEach(p => p.view.destroy());
+    this.lurkers.forEach(l => l.destroy());
     this.net?.destroy();
     this.mark?.destroy();
     this.sea.destroy();
@@ -352,7 +396,7 @@ export class RoundStage {
 
   // ---- What is built once ----
 
-  private build(points: Point[], width: number, height: number, kx: number, ky: number): void {
+  private build(points: Point[]): void {
     const anglers: Angler[] = [];
     const hooks: Hook[] = [];
     const wide: number[] = [];
@@ -370,14 +414,10 @@ export class RoundStage {
       this.scene.add.existing(h.object);
       this.scene.add.existing(h.tag);
       hooks.push(h);
+      const l = createLurker(this.scene, { x: p.x, y: C.lurker.y }, i);
+      this.scene.add.existing(l.object);
+      this.lurkers.push(l);
     });
-    const sw = R.swim;
-    const area = {
-      left: Math.max(0, sw.left) * kx, right: Math.min(width, sw.right) * kx,
-      top: Math.max(0, sw.top) * ky, bottom: Math.min(height, sw.bottom) * ky,
-    };
-    const school = createSchool(this.scene, area, C.sea.waterline);
-    this.scene.add.existing(school.object);
     this.hookAt = points;
     this.anglers = anglers;
     this.anglerKeys = anglers.map(() => '');
@@ -385,7 +425,6 @@ export class RoundStage {
     this.tagMoves = hooks.map(() => NO_MOVE);
     this.hookAnswers = hooks.map(() => '');
     this.hookModes = hooks.map((): HookMode => 'carrying');
-    this.school = school;
     this.hooks = hooks;
   }
 
@@ -404,12 +443,12 @@ export class RoundStage {
         this.scene.add.existing(view.object);
         this.scene.add.existing(view.label);
         f = {
-          view, look: p.look, at: null, facing: 1, streak: -1, rainbow: false, slimed: false, visible: true, nameShown: true,
-          connected: true, alpha: -1, octopus: null, gain: null, placedBy: '', catching: false,
+          view, look: p.look, at: null, facing: 1, streak: -1, rainbow: false, slimed: false, nameShown: true,
+          connected: true, alpha: -1, gain: null, placedBy: '', catching: false, lifted: false, bare: false,
         };
         this.fish.set(p.id, f);
       }
-      f.view.setState({ name: p.name });
+      f.view.setState({ name: p.name, edged: p.id === s.me });
       f.connected = p.connected;
     }
     for (const [id, f] of this.fish) {
@@ -423,33 +462,35 @@ export class RoundStage {
 
   private drop(f: Shown): void {
     f.view.destroy();
-    f.octopus?.destroy();
     f.gain?.destroy();
-    f.octopus = null;
     f.gain = null;
   }
 
   // ---- A question, its opening, its reveal ----
 
   /**
-   * A new question: its answers go on the hooks now, while people read, so the tags are fitted before the cast. Each hook
-   * goes back to its place first: a tag is fitted to the room above the hook where it is when its answer is set, and a
-   * hook reeled up in the last reveal has almost none.
+   * A new question: its answers go on the hooks now, while people read, so the tags are fitted before the cast, all
+   * to one size. Each hook goes back to its place first: one reeled up in the last reveal is still high.
    */
   private newQuestion(q: QuestionMsg): void {
     this.lastDeadline = null;
     this.frozen = null;
-    this.schoolAt = null;
-    this.school?.hide();
+    this.paleAt = null;
     this.net?.destroy();
     this.net = null;
-    this.reveal = null;
+    this.endReveal(false, this.lastTime);
+    const answers = this.hooks.map((_, i) => (q.kind === 'choice' ? q.options?.[i] ?? '' : ''));
+    const row = fitRow(answers, this.hookAt);
+    this.tagsLevel = !row.fits;
     this.hooks.forEach((h, i) => {
-      const answer = q.kind === 'choice' ? q.options?.[i] ?? '' : '';
+      const answer = answers[i];
+      const fit = row.tags[i];
+      const held = this.hookFits[i];
       h.setPosition(this.hookAt[i].x, this.hookAt[i].y);
-      if (answer !== this.hookAnswers[i]) {
-        h.setState({ answer, mode: 'carrying' });
+      if (answer !== this.hookAnswers[i] || held?.px !== fit.px || held.w !== fit.w || held.h !== fit.h) {
+        h.setState({ answer, fit, mode: 'carrying' });
         this.hookAnswers[i] = answer;
+        this.hookFits[i] = fit;
         this.hookModes[i] = 'carrying';
       } else if (this.hookModes[i] !== 'carrying') {
         h.setState({ mode: 'carrying' });
@@ -479,13 +520,13 @@ export class RoundStage {
       from.set(p.id, f?.at ?? stage(this.swimPoint(s, p, now)));
       before.set(p.id, f && f.streak >= 0 ? f.streak : p.streak);
     }
-    const plan: RevealPlan = { n: reveal.n, at: time, from, before, reeled: new Set(), packed: new Map(), gains: new Map() };
+    const plan: RevealPlan = { n: reveal.n, at: time, from, before, reeled: new Set(), packed: new Map(), catches: [], held: new Map(), gains: new Map() };
     if (q.kind === 'choice') {
       for (const row of reveal.players) {
         const hook = this.bitHook(q, row);
         if (hook !== null && row.outcome === 'wrong') plan.reeled.add(hook);
       }
-      this.spreadOctopi(plan, s, q, reveal);
+      this.planCatches(plan, s, q, reveal);
       const right = typeof reveal.right === 'number' && spotUsed(q, reveal.right) ? this.hookAt[reveal.right] : undefined;
       if (right) {
         const left = right.x > STAGE.w * R.reveal.gains.flipX;
@@ -511,29 +552,96 @@ export class RoundStage {
   }
 
   /**
-   * The fish nobody answered for stay where they were and an octopus comes for each: two near each other would be
-   * drawn on top of one another. Each is pushed right of the one before (by x) until their octopi clear, and the row
-   * is kept on the stage.
+   * Who takes whom. Each player with no answer goes to the nearest jellyfish under an answer in use, by x, as long as
+   * it has room: three, or an equal share of a bigger number. A jellyfish has three tentacles at most, so more than
+   * three players are split among them from left to right, bunched up and drawn smaller, the reader's own fish in the middle.
    */
-  private spreadOctopi(plan: RevealPlan, s: RoomState, q: QuestionMsg, reveal: RevealMsg): void {
-    const none = reveal.players.filter(r => r.outcome === 'none' && this.bitHook(q, r) === null).map(r => r.id)
-      .filter(id => plan.from.has(id))
-      .sort((a, b) => plan.from.get(a)!.x - plan.from.get(b)!.x || a.localeCompare(b));
-    const growth = (id: string): number => sizeOf(plan.before.get(id) ?? s.players.find(p => p.id === id)?.streak ?? 0);
-    const half = (id: string): number => R.reveal.octopusHalf * growth(id);
-    const placed: { id: string; x: number; y: number }[] = [];
-    for (const id of none) {
-      const from = plan.from.get(id)!;
-      let x = Math.max(half(id), Math.min(STAGE.w - half(id), from.x));
-      for (const o of placed) {
-        const gap = half(id) + half(o.id);
-        if (Math.abs(o.y - from.y) < gap && x - o.x < gap) x = o.x + gap;
-      }
-      placed.push({ id, x, y: from.y });
+  private planCatches(plan: RevealPlan, s: RoomState, q: QuestionMsg, reveal: RevealMsg): void {
+    const none = reveal.players.filter(r => r.outcome === 'none' && this.bitHook(q, r) === null).map(r => r.id).filter(id => plan.from.has(id));
+    const spots = this.hookAt.map((_, i) => i).filter(i => spotUsed(q, i));
+    if (none.length === 0 || spots.length === 0) return;
+    const x = (id: string): number => plan.from.get(id)!.x;
+    const room = Math.max(C.lurker.holds.length, Math.ceil(none.length / spots.length));
+    const taken = new Map<number, string[]>(spots.map(i => [i, []]));
+    const near = none.flatMap(id => spots.map(i => ({ id, i, d: Math.abs(x(id) - this.hookAt[i].x) })))
+      .sort((a, b) => a.d - b.d || a.id.localeCompare(b.id) || a.i - b.i);
+    const done = new Set<string>();
+    for (const { id, i } of near) {
+      const list = taken.get(i)!;
+      if (done.has(id) || list.length >= room) continue;
+      list.push(id);
+      done.add(id);
     }
-    // Pushed past the right edge: the whole row moves back left as far as it went over.
-    const over = placed.reduce((m, o) => Math.max(m, o.x + half(o.id) - STAGE.w), 0);
-    for (const o of placed) plan.from.set(o.id, { x: Math.max(half(o.id), o.x - over), y: o.y });
+    for (const [hook, ids] of taken) {
+      ids.sort((a, b) => x(a) - x(b) || a.localeCompare(b));
+      const n = Math.min(ids.length, C.lurker.holds.length);
+      const holds = n === 1 ? [x(ids[0]) < this.hookAt[hook].x ? 0 : 2] : n === 2 ? [0, 2] : [0, 1, 2];
+      for (let k = 0; k < n; k++) {
+        const group = ids.slice(Math.round((k * ids.length) / n), Math.round(((k + 1) * ids.length) / n));
+        const own = group.indexOf(s.me ?? '');
+        if (own > 0) group.unshift(...group.splice(own, 1));
+        const scale = group.length === 1 ? 1 : Math.max(0.45, 1 - 0.12 * group.length);
+        const streak = (id: string): number => plan.before.get(id) ?? 0;
+        const reach = 44 * scale * Math.sqrt(group.length - 1);
+        const by: Catch = { hook, ids: group, size: group.length === 1 ? sizeOf(streak(group[0])) : Math.max(1, (reach + 26 * scale) / 40), tentacle: null };
+        plan.catches.push(by);
+        const hold = C.lurker.holds[holds[k]];
+        group.forEach((id, i) => {
+          const r = 44 * scale * Math.sqrt(i);
+          plan.held.set(id, { by, x: this.hookAt[hook].x + hold.x + r * Math.cos(i * 2.4), y: C.lurker.y + hold.y + r * 0.8 * Math.sin(i * 2.4), scale });
+        });
+      }
+    }
+  }
+
+  /** Ends the reveal shown: every tentacle goes, and with `ink` leaves a cloud of it where it held its catch. */
+  private endReveal(ink: boolean, time: number): void {
+    for (const c of this.reveal?.catches ?? []) {
+      const at = this.middleOf(c);
+      if (c.tentacle && ink && at) {
+        const view = createPuff(this.scene, at, c.size);
+        view.object.setDepth(c.tentacle.object.depth);
+        this.scene.add.existing(view.object);
+        this.puffs.push({ view, at: time });
+      }
+      c.tentacle?.destroy();
+    }
+    this.reveal = null;
+  }
+
+  /** The middle of the drawn bodies a tentacle takes, where they show now. */
+  private middleOf(c: Catch): Point | null {
+    const at = c.ids.map(id => this.fish.get(id)).filter((f): f is Shown => !!f && f.at !== null);
+    if (at.length === 0) return null;
+    const sum = at.reduce((m, f) => ({ x: m.x + f.view.object.x, y: m.y + f.view.object.y + C.fish.lift * f.view.object.scaleY }), { x: 0, y: 0 });
+    return { x: sum.x / at.length, y: sum.y / at.length };
+  }
+
+  /** The tentacles and the ink, once the fish are where they show this frame. */
+  private placeCatches(me: string | null, time: number): void {
+    const since = this.reveal ? time - this.reveal.at - R.reveal.outcomeMs : -1;
+    for (const c of since >= 0 ? this.reveal!.catches : []) {
+      const at = this.middleOf(c);
+      if (!at) {
+        c.tentacle?.object.setVisible(false);
+        continue;
+      }
+      if (!c.tentacle) {
+        c.tentacle = createTentacle(this.scene);
+        c.tentacle.object.setDepth(me !== null && c.ids.includes(me) ? LAYER.ownGrip : LAYER.grip);
+        this.scene.add.existing(c.tentacle.object);
+      }
+      const reach = Math.min(1, since / R.reveal.reachMs);
+      c.tentacle.tick(time, this.motion);
+      c.tentacle.place(this.lurkers[c.hook].root, at, this.motion ? reach : 1, c.size);
+      c.tentacle.object.setAlpha(this.motion ? 1 : reach);
+    }
+    this.puffs = this.puffs.filter(p => {
+      const k = (time - p.at) / R.puffMs;
+      p.view.play(k, this.motion);
+      if (k >= 1) p.view.destroy();
+      return k < 1;
+    });
   }
 
   /**
@@ -618,7 +726,7 @@ export class RoundStage {
       // A reeled hook's tag would rise off the stage with it: it fades out as the reel starts.
       const fade = reveal && this.reveal?.reeled.has(i) ? Math.max(0, 1 - 3 * this.reel(time)) : 1;
       h.tag.setVisible(fade > 0);
-      if (fade < 1) h.tag.setAlpha(0.7 * fade);
+      if (fade < 1) h.tag.setAlpha(fade);
       this.anglers[i]?.setHook(at);
     });
   }
@@ -660,21 +768,21 @@ export class RoundStage {
     return 1 - (1 - t) * (1 - t);
   }
 
-  /** A player in an open hook question sees the school; everyone else never does. */
-  private placeSchool(s: RoomState, q: QuestionMsg | null, phase: Phase | null, time: number): void {
-    const wanted = q?.kind === 'choice' && phase === 'question' && !s.watching;
-    if (wanted && this.schoolAt === null) {
-      this.school?.show();
-      this.schoolAt = time;
-    } else if (!wanted && this.schoolAt !== null) {
-      this.school?.hide();
-      this.schoolAt = null;
-    }
-  }
-
-  /** The other fish are hidden outright once the school has faded in: a fish at the swim area's top shows its name over the shore otherwise. */
-  private schoolCovers(time: number): boolean {
-    return this.schoolAt !== null && time - this.schoolAt >= SCHOOL_FADE_MS;
+  /**
+   * A jellyfish waits under each answer in use while a hook question's clock runs, angrier as it does. At the reveal the
+   * ones with nobody to take sink away; the others hold their catch until the reveal ends.
+   */
+  private placeLurkers(s: RoomState, q: QuestionMsg | null, phase: Phase | null, reveal: RevealMsg | null, now: number, time: number): void {
+    const open = q?.kind === 'choice' && phase === 'question';
+    const over = reveal !== null && this.reveal !== null && time - this.reveal.at >= R.reveal.outcomeMs;
+    this.lurkers.forEach((l, i) => {
+      const used = q?.kind === 'choice' && spotUsed(q, i) && (open || reveal !== null);
+      l.setWaiting(used && (!over || this.reveal!.catches.some(c => c.hook === i)));
+      if (used) l.setRage(reveal ? 1 : (now - q.opensAt) / Math.max(1, q.clockMs));
+      l.tick(time, this.motion);
+    });
+    if (open && !s.watching) this.paleAt ??= time;
+    else this.paleAt = null;
   }
 
   /**
@@ -765,14 +873,14 @@ export class RoundStage {
     let streak = p.streak;
     let rainbow = false;
     let slimed = false;
-    let visible = true;
     let nameShown = true;
-    let scale = 1;
+    const own = mine ? C.fish.own : 1;
+    let scale = own;
+    let bare = false;
     let rotation = 0;
     let depth = (mine ? LAYER.own : LAYER.fish) + depthOf(streak);
-    let held: 'none' | 'holding' | 'arriving' | 'spitting' = 'none';
-    let octopusAt: Point | null = null;
-    let octopusAlpha = 1;
+    let held = false;
+    let pale = 0;
     let gain: number | null = null;
     let waiting = false;
 
@@ -784,8 +892,10 @@ export class RoundStage {
         const N = this.netArea;
         target = { x: target.x, y: Math.max(N.top + R.netInside, Math.min(N.bottom - R.netInside, target.y)) - this.net.lift };
         exact = false;
-      } else if (q.kind === 'choice' && phase === 'question' && !s.watching && !mine && this.schoolCovers(time)) {
-        visible = false;
+      } else if (q.kind === 'choice' && !mine && this.paleAt !== null) {
+        // A pale print where its swim before the clock put it: the room keeps no swim of another player's until the reveal.
+        pale = Math.min(1, (time - this.paleAt) / C.lurker.paleMs);
+        nameShown = pale < 1;
       } else if (q.kind === 'choice' && phase === 'question' && s.watching) {
         // What a teacher projects: every fish, the ones still choosing faint, the ones on a hook full.
         waiting = !this.onAHook(s, p);
@@ -793,11 +903,6 @@ export class RoundStage {
     } else if (brk) {
       rainbow = brk.rainbow === p.id;
       slimed = brk.slimed.includes(p.id);
-      // Swallowed at the reveal: the octopus that holds it spits it out where it is as the break starts, and it swims free.
-      if (slimed && f.octopus && this.breakAt !== null && time < this.breakAt + R.spitMs) {
-        held = 'spitting';
-        octopusAt = { x: f.octopus.object.x, y: f.octopus.object.y };
-      }
     } else if (reveal && q && this.reveal) {
       onSwim = false;
       const plan = this.reveal;
@@ -815,19 +920,24 @@ export class RoundStage {
           // It swims from its hook to the place the server gave it under the hook (its swim, eased toward).
           target = stage(this.swimPoint(s, p, now));
           // Names would pile up where fish share a hook: only my own and the fastest's show, unless the fish is alone there.
-          const alone = reveal.players.filter(r => r.hook === hook).length === 1;
-          nameShown = mine || reveal.fastest === p.id || alone;
+          const there = reveal.players.filter(r => r.hook === hook).length;
+          nameShown = mine || reveal.fastest === p.id || there === 1;
+          bare = !mine && there > C.fish.crowd;
         }
         if (row?.outcome === 'wrong' && row.hook != null && plan.reeled.has(row.hook)) {
           const hook = this.hookAt[row.hook];
           target = { x: target.x, y: target.y - this.reel(time) * (hook.y - R.reveal.reelY) };
         }
-        if (row?.outcome === 'none' && out) {
-          const a = Math.min(1, (since - R.reveal.outcomeMs) / R.reveal.arriveMs);
-          held = a < 1 ? 'arriving' : 'holding';
-          // With motion it swims up from below; without, it fades in where it holds the fish.
-          octopusAt = this.motion ? { x: target.x, y: target.y + R.reveal.arriveFrom * (1 - a) * (2 - a) } : target;
-          if (!this.motion) octopusAlpha = a;
+        const hold = plan.held.get(p.id);
+        if (hold && out) {
+          // The tentacle reaches it where it is, then drags it, struggling, to the jellyfish's side.
+          held = true;
+          const t = Math.max(0, Math.min(1, (since - R.reveal.outcomeMs - R.reveal.reachMs) / R.reveal.dragMs));
+          const k = t * t * (3 - 2 * t);
+          target = { x: target.x + (hold.x - target.x) * k, y: target.y + (hold.y - target.y) * k };
+          scale = own + (hold.scale - own) * k;
+          nameShown = mine || hold.by.ids.length === 1;
+          if (this.motion) rotation = Math.sin(posed(time) / 44 + p.slot) * (t < 1 ? 0.14 : 0.05);
         }
       } else {
         // a torn net lines nobody up: each freed fish goes to its swim (its slot if it never swam)
@@ -843,42 +953,20 @@ export class RoundStage {
       if (out && row?.outcome === 'right' && row.gained > 0 && (reveal.net !== 'pulled' || mine)) gain = row.gained;
     }
 
-    depth = (mine ? LAYER.own : LAYER.fish) + depthOf(streak);
-
-    // The octopus: comes for an unanswered fish at the reveal, holds it, spits it out as the break starts.
-    if (held !== 'none' && octopusAt) {
-      if (!f.octopus) {
-        f.octopus = createOctopus(this.scene);
-        this.scene.add.existing(f.octopus.object);
-      }
-      const o = f.octopus;
-      o.object.setDepth(mine ? LAYER.ownOctopus : LAYER.octopus);
-      o.setGrowth(sizeOf(streak));
-      o.setPose(held === 'arriving' ? 'arriving' : held === 'spitting' ? 'spitting' : 'holding');
-      o.setPosition(octopusAt.x, octopusAt.y);
-      o.object.setAlpha(octopusAlpha);
-      o.tick(time, this.motion);
-      if (held === 'holding') {
-        target = { ...o.belly };
-        depth = (mine ? LAYER.own : LAYER.fish) + depthOf(streak);
-      } else if (held === 'spitting') {
-        target = o.leaving(sizeOf(streak));
-        rotation = o.spit.angle;
-        depth = (mine ? LAYER.ownOctopus : LAYER.octopus) + 0.5;
-      }
-      if (held !== 'arriving') exact = true;
-      onSwim = false;
-    } else if (f.octopus) {
-      f.octopus.destroy();
-      f.octopus = null;
-    }
+    depth = (mine ? LAYER.own : pale > 0 ? LAYER.pale : LAYER.fish) + depthOf(streak);
 
     // Where it shows: the server's swim exactly, a place of the scene's eased toward (no faster than the catch-up); the drawn body on the stage. After
-    // a change of phase or of an octopus's hold, an exact place is swum to fast, never jumped to (a reveal's end, a
-    // spit), and kept to exactly once reached.
+    // a change of phase or of a jellyfish's hold, an exact place is swum to fast, never jumped to (a reveal's end),
+    // and kept to exactly once reached.
     const half = HALF_FISH * sizeOf(streak) * scale;
     target = { x: Math.max(half, Math.min(STAGE.w - half, target.x)), y: target.y };
+    // the reader's own fish never rests on the question's words: it waits on the box's top edge
+    const top = mine && !held && q?.kind === 'choice' && this.floor !== null ? this.floor - f.view.below() - 4 : Infinity;
+    const lifted = target.y > top;
+    if (lifted) target.y = top;
     const placedBy = `${phase}:${held}`;
+    if (lifted && !f.lifted) f.catching = f.at !== null;
+    f.lifted = lifted;
     if (placedBy !== f.placedBy) {
       f.placedBy = placedBy;
       f.catching = f.at !== null;
@@ -903,8 +991,7 @@ export class RoundStage {
     }
     const swim = s.swims[p.id];
     let facing = f.facing;
-    if (held === 'spitting') facing = 1;
-    else if (onSwim && swim && swim.to.x !== swim.from.x) facing = swim.to.x < swim.from.x ? -1 : 1;
+    if (onSwim && swim && swim.to.x !== swim.from.x) facing = swim.to.x < swim.from.x ? -1 : 1;
 
     if (streak !== f.streak || rainbow !== f.rainbow || slimed !== f.slimed || facing !== f.facing) {
       f.view.setState({ streak, rainbow, slimed, facing });
@@ -913,33 +1000,36 @@ export class RoundStage {
       f.slimed = slimed;
       f.facing = facing;
     }
+    if (bare !== f.bare && !this.redressed) {
+      this.redressed = true; // one fish a frame: each may bake a drawing
+      f.bare = bare;
+      f.view.setState({ bare });
+    }
     f.view.setScale(scale);
     f.view.object.setRotation(rotation);
     f.view.setPosition(f.at.x, f.at.y);
     f.view.object.setDepth(depth);
-    // In a net round the names go over the mesh (and under nothing else there: no school), so each stays readable.
+    // In a net round the names go over the mesh so each stays readable.
     f.view.label.setDepth(mine ? LAYER.ownLabel : q?.kind === 'fill' ? NET_LABEL_DEPTH : LABEL_DEPTH);
-    if (visible !== f.visible || (visible && nameShown) !== f.nameShown) {
-      f.visible = visible;
-      f.nameShown = visible && nameShown;
-      f.view.object.setVisible(visible);
-      f.view.label.setVisible(visible && nameShown);
+    if (nameShown !== f.nameShown) {
+      f.nameShown = nameShown;
+      f.view.label.setVisible(nameShown);
     }
-    const alpha = (f.connected ? 1 : C.lobby.awayAlpha) * (waiting ? WAITING_ALPHA : 1);
+    const alpha = (f.connected ? 1 : C.lobby.awayAlpha) * (waiting ? WAITING_ALPHA : 1) * (1 - (1 - C.lurker.pale) * pale);
     if (alpha !== f.alpha) {
       f.alpha = alpha;
       f.view.object.setAlpha(alpha);
       f.view.label.setAlpha(alpha);
     }
     f.view.tick(time, this.motion);
-    if (f.visible && f.nameShown) this.nameClearOfTags(f);
+    if (f.nameShown) this.nameClearOfTags(f);
 
     const column = this.reveal?.gains.get(p.id);
     if (gain !== null && reveal?.net !== 'pulled' && !column) gain = null;
     if (gain !== null) {
       if (!f.gain) {
         const text = column ? (column.left ? `${p.name}  +${gain}` : `+${gain}  ${p.name}`) : `+${gain}`;
-        f.gain = label(this.scene, 0, 0, text, { size: mine ? R.reveal.gainPx : R.reveal.gains.px, bold: true, color: mine ? R.gold : '#ffffff', typed: column !== undefined })
+        f.gain = label(this.scene, 0, 0, text, { size: mine ? R.reveal.gainPx : R.reveal.gains.px, color: mine ? R.gold : '#ffffff', typed: column !== undefined })
           .setOrigin(column?.left ? 1 : 0, 0.5).setStroke(C.fish.nameInk, 6).setDepth(LAYER.tag + 1);
       }
       if (column) {

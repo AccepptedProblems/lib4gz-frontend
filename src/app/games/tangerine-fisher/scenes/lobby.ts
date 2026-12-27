@@ -6,7 +6,7 @@ import { motionOf, upright } from '../device';
 import { RoomState, Status } from '../engine/room';
 import { Confirm, confirmBox } from '../look/confirm';
 import { FISH_IDS, fishName, fishPortrait } from '../look/fish';
-import { button, clipped, iconButton, label, panel, plate, setupStage, wrapText } from '../look/ui';
+import { button, clipped, iconButton, label, panel, setupStage, slip, textHeight, wrapText } from '../look/ui';
 import { soundOf } from '../sound';
 import { RoomVisit, visitsOf } from '../visit';
 import type { HomeStart } from './home';
@@ -94,7 +94,7 @@ export class LobbyScene extends Phaser.Scene {
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, end);
     this.events.once(Phaser.Scenes.Events.DESTROY, end);
-    this.update(this.time.now);
+    this.update(this.game.getTime()); // the scene's own clock is stale until its first frame
   }
 
   override update(time: number): void {
@@ -149,14 +149,14 @@ export class LobbyScene extends Phaser.Scene {
     this.put(keepPress(this, 'back', button(this, L.back.x, L.barY, 'Back', () => this.leave(), { w: L.back.w, h: L.touch, quiet: true })), 'top');
     const sound = soundOf(this);
     this.put(keepPress(this, 'sound', iconButton(this, L.sound.x, L.barY, L.touch, sound.on() ? 'sound-on' : 'sound-off', () => sound.set(!sound.on()))), 'top');
-    this.put(clipped(this, L.title.x, L.title.y, this.room?.quizTitle ?? '', L.title.w, { size: L.text, typed: true, originX: 0, bold: true }), 'top');
+    this.put(clipped(this, L.title.x, L.title.y, this.room?.quizTitle ?? '', L.title.w, { size: L.text, typed: true, originX: 0, halo: true }), 'top');
     if (s.status.kind === 'in-room') this.inRoom(s);
     else if (s.status.kind === 'choosing') this.fishScreen(s.status.look);
     else this.board(s.status);
     if (this.toast) {
       const x = (UI.stage.w - L.toast.w) / 2;
       this.put(panel(this, x, L.toast.y - L.toast.h / 2, L.toast.w, L.toast.h), 'toast');
-      this.put(wrapText(this, UI.stage.w / 2, L.toast.y, this.toast.text, L.toast.w - 40, { size: L.small, color: UI.colors.danger, bold: true }), 'toast');
+      this.put(wrapText(this, UI.stage.w / 2, L.toast.y, this.toast.text, L.toast.w - 40, { size: L.small, color: UI.colors.danger }), 'toast');
     }
     this.fades?.draw('lobby', this.ui, time);
   }
@@ -164,9 +164,8 @@ export class LobbyScene extends Phaser.Scene {
   private inRoom(s: RoomState): void {
     const away = s.players.filter(p => !p.connected).length;
     const count = `${s.players.length} of ${L.maxPlayers} in${away > 0 ? `  ·  ${away} away` : ''}`;
-    // White on the sky's clouds is unreadable: the count sits on a dark plate.
-    const counted = this.put(label(this, L.title.x, L.countY, count, { size: L.small, originX: 0, color: UI.colors.onAccent, bold: true }), 'count');
-    this.put(plate(this, L.title.x - 10, L.countY - counted.height / 2 - 4, counted.width + 20, counted.height + 8, L.plate, 0.78, 0xffffff), 'count');
+    const counted = this.put(label(this, L.title.x, L.countY, count, { size: L.small, originX: 0 }), 'count');
+    this.put(slip(this, L.title.x - 12, L.countY - textHeight(counted) / 2 - 4, counted.width + 24, textHeight(counted) + 8), 'count');
     const host = s.me !== null && s.me === s.host;
     let message = 'Waiting for your teacher to start';
     if (host) {
@@ -178,11 +177,18 @@ export class LobbyScene extends Phaser.Scene {
       message = s.watching ? 'You are watching: you see every fish.' : 'You are playing: pick your fish.';
       message += ready ? ' Start when the class is in.' : ' Start needs a player in the room.';
     }
-    this.put(wrapText(this, UI.stage.w / 2, L.messageY, message, UI.stage.w - 2 * UI.pad, { size: L.text, bold: true, color: UI.colors.onAccent }), 'message');
+    this.message(message);
     if (!s.watching) this.picker(s);
     // Cut to about what one line holds before `clipped` measures it down a character at a time.
     const names = Array.from(s.players.map(p => p.name).join(',  ')).slice(0, L.names.chars).join('');
-    if (names) this.put(clipped(this, UI.stage.w / 2, L.names.y, names, L.names.w, { size: L.small, typed: true, color: UI.colors.onAccent }), 'names');
+    if (names) this.put(clipped(this, UI.stage.w / 2, L.names.y, names, L.names.w, { size: L.small, typed: true, halo: true }), 'names');
+  }
+
+  /** The line under the bar, on a slip: it stands over the waves. */
+  private message(text: string): void {
+    const t = wrapText(this, UI.stage.w / 2, L.messageY, text, UI.stage.w - 2 * UI.pad, { size: L.text });
+    this.put(slip(this, UI.stage.w / 2 - t.width / 2 - 24, L.messageY - textHeight(t) / 2 - 8, t.width + 48, textHeight(t) + 16), 'message');
+    this.put(t, 'message');
   }
 
   /** The eight fish; the roster's one marked as yours, a tapped one as "choosing…" until the roster agrees. */
@@ -191,7 +197,7 @@ export class LobbyScene extends Phaser.Scene {
     this.cards(id => (id === current ? 'yours' : id === this.choosing?.id ? 'pending' : 'none'), id => this.choose(id, current));
     const yours = current ? `Your fish: ${fishName(current)}` : 'Pick your fish';
     const caption = this.choosing ? `${yours}  ·  choosing ${fishName(this.choosing.id)}…` : yours;
-    this.put(label(this, UI.stage.w / 2, L.picker.captionY, caption, { size: L.small, bold: true, color: UI.colors.onAccent }), 'picker');
+    this.put(label(this, UI.stage.w / 2, L.picker.captionY, caption, { size: L.small, halo: true }), 'picker');
   }
 
   /**
@@ -201,14 +207,14 @@ export class LobbyScene extends Phaser.Scene {
    */
   private fishScreen(look: string): void {
     const marked = this.picked ?? (FISH_IDS.includes(look) ? look : null);
-    this.put(wrapText(this, UI.stage.w / 2, L.messageY, 'The game has started. Pick your fish and join.', UI.stage.w - 2 * UI.pad, { size: L.text, bold: true, color: UI.colors.onAccent }), 'message');
+    this.message('The game has started. Pick your fish and join.');
     this.cards(id => (id === marked ? 'yours' : 'none'), id => {
       if (id === (this.picked ?? marked)) return; // the fish already marked: nothing changes, nothing sounds
       this.picked = id;
       soundOf(this).fx('pick');
     });
     const caption = marked ? `Your fish: ${fishName(marked)}` : 'Pick your fish';
-    this.put(label(this, UI.stage.w / 2, L.picker.captionY, caption, { size: L.small, bold: true, color: UI.colors.onAccent }), 'picker');
+    this.put(label(this, UI.stage.w / 2, L.picker.captionY, caption, { size: L.small, halo: true }), 'picker');
     const join = button(this, UI.stage.w / 2, L.join.y, 'Join game', () => this.join(marked), { w: L.join.w, h: L.touch, disabled: marked === null });
     this.put(keepPress(this, 'enter', join), 'join');
   }
@@ -220,8 +226,8 @@ export class LobbyScene extends Phaser.Scene {
     FISH_IDS.forEach((id, i) => {
       const card = this.add.container(left + i * (P.card + P.gap) + P.card / 2, P.y);
       const kind = markOf(id);
-      const mark = kind === 'yours' ? [UI.colors.tangerine, 0.7] as const : kind === 'pending' ? [UI.colors.teal, 0.6] as const : [0xffffff, 0.18] as const;
-      card.add([plate(this, -P.card / 2, -P.card / 2, P.card, P.card, mark[0], mark[1], mark[0] === 0xffffff ? 0xffffff : mark[0]), fishPortrait(this, id, P.portrait)]);
+      const fill = kind === 'yours' ? UI.colors.accent : kind === 'pending' ? C.print.rightPlate : UI.colors.row;
+      card.add([slip(this, -P.card / 2, -P.card / 2, P.card, P.card, fill), fishPortrait(this, id, P.portrait)]);
       card.setSize(P.card, P.card).setInteractive({ useHandCursor: true });
       let pressed = false;
       card.on('pointerdown', () => { pressed = true; });
@@ -241,7 +247,7 @@ export class LobbyScene extends Phaser.Scene {
     this.put(panel(this, cx - B.w / 2, B.y, B.w, B.h), 'board');
     const { text, minor, action } = boardWords(status);
     const textY = action ? B.h * 0.3 : minor ? B.h * 0.4 : B.h / 2;
-    this.put(wrapText(this, cx, B.y + textY, text, B.w - 2 * UI.pad, { size: UI.font.heading, bold: true }), 'board');
+    this.put(wrapText(this, cx, B.y + textY, text, B.w - 2 * UI.pad, { size: UI.font.heading }), 'board');
     if (minor) this.put(wrapText(this, cx, B.y + (action ? B.h * 0.5 : B.h * 0.62), minor, B.w - 2 * UI.pad, { size: L.small, color: UI.colors.muted }), 'board');
     if (action) {
       this.put(keepPress(this, `board-${action.kind}`, button(this, cx, B.y + B.h * 0.76, action.caption, () => runBoardAction(this, action.kind, this.visit, this.room), { w: 300, h: L.touch })), 'board');

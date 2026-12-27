@@ -165,11 +165,11 @@ describe('tangerine fisher fail-stop', () => {
     game.canvas.remove(); // a failed destroy leaves it
   });
 
-  it('writes its line and Reload whole on a phone\'s small stage, 290 by 163, in Open Sans', async () => {
+  it('writes its line and Reload whole on a phone\'s small stage, 290 by 163, in the reading face', async () => {
     // the face the host registers (`public/fonts/`), taken away after: other specs measure text without it
-    const face = await new FontFace('Open Sans', 'url(/fonts/open-sans-latin.woff2)', { weight: '300 800' }).load();
+    const face = await new FontFace(C.ui.read.family, `url(/fonts/${C.ui.read.files}-latin.woff2)`, { weight: '100 900' }).load();
     (document.fonts as unknown as Set<FontFace>).add(face);
-    expect(document.fonts.check('700 18px "Open Sans"')).withContext('Open Sans loaded').toBeTrue();
+    expect(document.fonts.check(`700 18px "${C.ui.read.family}"`)).withContext('the reading face loaded').toBeTrue();
     await boot();
     guarded(game.scene.getScene(SCENE.home), () => { throw new Error('boom'); });
     takeDrawingErrors();
@@ -187,7 +187,7 @@ describe('tangerine fisher fail-stop', () => {
     const font = getComputedStyle(notice.querySelector('p')!);
     expect([font.fontSize, font.fontFamily, font.fontWeight]).withContext('the notice\'s font, not the page\'s for a p')
       .toEqual(['18px', getComputedStyle(notice).fontFamily, '700']);
-    expect(font.fontFamily.startsWith('"Open Sans"')).toBeTrue();
+    expect(font.fontFamily.startsWith(`"${C.ui.read.family}"`)).toBeTrue();
     expect(notice.scrollHeight).toBeLessThanOrEqual(notice.clientHeight);
     stage.remove();
     (document.fonts as unknown as Set<FontFace>).delete(face);

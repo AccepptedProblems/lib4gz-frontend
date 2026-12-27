@@ -34,7 +34,7 @@ interface Live {
 }
 
 /**
- * The ring a tap on open water leaves: a thin circle that widens and fades over `C.round.rippleMs` of the scene's time
+ * The ring a tap on open water leaves: an ink circle, with a second one of paper inside it, that widens and fades over `C.round.rippleMs` of the scene's time
  * (it only fades under reduced motion), then goes. Several may live at once. A scene makes one and ticks it from
  * `update`; the ring is at `LAYER.ripple`, over every fish and under every tag.
  */
@@ -56,6 +56,7 @@ export function createRipples(scene: Phaser.Scene): Ripples {
         r.radius = motion ? P.from + (P.to - P.from) * (1 - (1 - t) ** 2) : P.still;
         r.alpha = P.alpha * (1 - t);
         r.g.clear().lineStyle(P.width, P.color, r.alpha).strokeCircle(r.x, r.y, r.radius);
+        r.g.lineStyle(P.width * 0.7, C.print.paper, r.alpha).strokeCircle(r.x, r.y, r.radius * 0.62);
       }
       live = live.filter(r => !r.done);
     },

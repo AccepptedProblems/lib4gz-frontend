@@ -49,6 +49,7 @@ export class SpecClock {
     const game = this.current('a step');
     if (game.loop.running) game.loop.sleep();
     this.time += this.stepMs;
+    game.loop.now = this.time; // as a real frame does: `game.getTime()` reads it
     if (game.config.renderType === Phaser.HEADLESS) game.headlessStep(this.time, this.stepMs);
     else game.step(this.time, this.stepMs);
     if (performance.now() - this.yielded >= YIELD_MS) await this.breathe();

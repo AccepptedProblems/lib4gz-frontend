@@ -1,168 +1,193 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
 import { Art } from './bake';
-import { Box, curve, Ink, Pt, spline } from './ink';
+import { Box, curl, Ink, pairs, Pt, round } from './ink';
 import { LAYER } from './layers';
 
 /**
- * The sea of a game screen: sky and shore at the top, the waterline, water growing deeper
- * downward, a seabed with plants and rocks, soft light rays and a few slow bubbles. A scene adds
- * `object` directly (it sits at `LAYER.sea`, behind everything). Menus keep the plain `backdrop`
- * of `ui.ts`.
+ * The sea of a game screen as a Đông Hồ print: paper sky with a red sun, curled clouds and ridged hills, a red-lacquer
+ * pier, flat water in three plates, and rainbow waves for the seabed. The wave boards under the pier and the rainbow
+ * waves slide, as in a water puppet theatre. A scene adds `object` directly (it sits at `LAYER.sea`, behind everything).
+ * Menus keep the plain `backdrop` of `ui.ts`.
  */
 export interface Sea {
   /** The whole sea, 1600 by 900 stage units from the origin; scale or move it to fit a tile. */
   readonly object: Phaser.GameObjects.Container;
-  /** Call every frame. With `motion` false the rays and bubbles stand still. */
+  /** Call every frame. With `motion` false the boards stand still. */
   tick(timeMs: number, motion: boolean): void;
   destroy(): void;
 }
 
 const { w: W, h: H } = C.ui.stage;
-/** What the sea places by number: where the water begins and where the seabed starts. A game screen passes `C.sea`, which agrees with the swim area the server sends. */
+const { ink: INK, paper: PAPER, white: WHITE, red: RED, yellow: YELLOW, green: GREEN, indigo: INDIGO, foam: FOAM } = C.print;
+/** What the sea places by number: where the water begins and where the rainbow waves start. A game screen passes `C.sea`, which agrees with the swim area the server sends. */
 export interface SeaNumbers { waterline: number; seabedY: number }
-/** The shore and its trees are drawn for a waterline here and shifted by the difference. */
+/** The sky and the pier are drawn for a waterline here and shifted by the difference. */
 const DRAWN_AT = 190;
-const INK = C.fish.ink;
-const mix = (a: number, b: number, t: number): number => {
-  const ca = Phaser.Display.Color.IntegerToRGB(a);
-  const cb = Phaser.Display.Color.IntegerToRGB(b);
-  return Phaser.Display.Color.GetColor(Math.round(ca.r + (cb.r - ca.r) * t), Math.round(ca.g + (cb.g - ca.g) * t), Math.round(ca.b + (cb.b - ca.b) * t));
-};
 /** The water's colours at the waterline and at the seabed: the fish are judged against both. */
-export const WATER = { surface: 0x5fd6ea, deep: 0x1260a2 };
-const wave = (x: number, amp: number, len: number, ph = 0): number => Math.sin((x / len) * Math.PI * 2 + ph) * amp;
+export const WATER = { surface: C.print.water[0], deep: C.print.water[2] };
 
-function band(ink: Ink, y0: number, y1: number, c: number): void {
-  ink.poly([{ x: 0, y: y0 }, { x: W, y: y0 }, { x: W, y: y1 + 1 }, { x: 0, y: y1 + 1 }], c);
+/** A steady run of numbers from 0 to 1: the print's specks fall the same way each time. */
+function seeded(seed: number): () => number {
+  let s = seed;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-function cloud(ink: Ink, x: number, y: number, k: number): void {
-  for (const [dx, dy, r] of [[-30, 6, 20], [-8, -6, 26], [20, 0, 22], [42, 8, 15], [0, 10, 24]]) ink.circle(x + dx * k, y + dy * k, r * k, 0xffffff);
-  ink.ellipse(x + 6 * k, y + 20 * k, 112 * k, 12 * k, 0xdff3ff);
+const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => pairs([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+
+/** Shell-dusted paper: the pine-needle brush leaves fine level tracks. */
+function sky(ink: Ink, bottom: number): void {
+  const r = seeded(17);
+  ink.poly(rect(0, 0, W, H), PAPER);
+  for (let i = 0; i < 1100; i++) {
+    const light = r() > 0.5;
+    const x = r() * W;
+    const y = 4 + r() * (bottom - 8);
+    const end = Math.min(W, x + 40 + r() * 120);
+    ink.segment({ x, y }, { x: end, y: y - 3 + r() * 6 }, 1 + r() * 2, light ? 0xfffdf0 : 0xbe965a, light ? 0.5 : 0.13);
+  }
 }
 
-function tree(ink: Ink, x: number, ground: number, k: number): void {
-  ink.rrect(x - 7 * k, ground - 56 * k, 14 * k, 58 * k, 4, 0x8a5a33, 1, 3.5);
-  ink.circle(x, ground - 84 * k, 34 * k, 0x3f9d4f, 1, 3.5);
-  ink.circle(x - 22 * k, ground - 64 * k, 22 * k, 0x4fb35e, 1, 3.5);
-  ink.circle(x + 22 * k, ground - 66 * k, 24 * k, 0x4fb35e, 1, 3.5);
-  ink.circle(x - 6 * k, ground - 92 * k, 12 * k, 0x6fcf7a, 1, 0);
+function cloud(ink: Ink, x: number, y: number, k: number, fill: number): void {
+  const at = (list: number[][]): Pt[] => list.map(([dx, dy]) => ({ x: x + dx * k, y: y + dy * k }));
+  ink.print(at([[-70, 14], [-62, -4], [-40, -8], [-30, -26], [-4, -30], [12, -14], [34, -20], [52, -4], [74, 2], [70, 15], [20, 18], [-30, 17]]), fill, { lw: 2.8 });
+  ink.cut(curl(x - 14 * k, y - 9 * k, 14 * k, 1.5, 2.6), 2.2);
+  ink.cut(curl(x + 40 * k, y - 2 * k, 10 * k, 1.4, 2.4), 2);
+  ink.cut(curl(x - 48 * k, y + 4 * k, 8 * k, 1.3, 2.6), 2);
 }
 
-function seaweed(ink: Ink, x: number, base: number, len: number, ph: number, color: number): void {
-  const mid = Array.from({ length: 7 }, (_, i) => ({ x: x + Math.sin(ph + i * 0.9) * 12 * (i / 6), y: base - (len * i) / 6 }));
-  ink.tube(curve(mid, 4), 16, color, 0.35, 1, 3.5);
-  const side = Array.from({ length: 5 }, (_, i) => ({ x: x + 6 + i * 6 + Math.sin(ph + i) * 4, y: base - len * 0.35 - i * len * 0.1 }));
-  ink.tube(curve(side, 4), 10, color, 0.3, 1, 3);
+/** A hill with its ridges inside it. `s` -1 mirrors it. */
+function hill(ink: Ink, x: number, w: number, h: number, fill: number, s: 1 | -1): void {
+  const shape = (k: number): Pt[] =>
+    [[-0.5, 0], [-0.4, -0.42], [-0.26, -0.6], [-0.16, -0.44], [-0.05, -0.86], [0.06, -1], [0.17, -0.7], [0.25, -0.5], [0.35, -0.66], [0.44, -0.4], [0.5, 0]]
+      .map(([u, v]) => ({ x: x + u * w * k * s, y: 180 + v * h * k }));
+  ink.print(shape(1), fill);
+  for (const k of [0.78, 0.56, 0.34]) ink.cut(shape(k), 1.8, fill === INDIGO ? PAPER : INK);
 }
 
-function coral(ink: Ink, x: number, base: number, k: number, color: number): void {
-  const stem = (x0: number, y0: number, x1: number, y1: number, w: number): void => ink.tube([{ x: x0, y: y0 }, { x: (x0 + x1) / 2 + 4, y: (y0 + y1) / 2 }, { x: x1, y: y1 }], w * k, color, 0.7, 1, 3.5);
-  stem(x, base, x - 6 * k, base - 56 * k, 18);
-  stem(x - 3 * k, base - 22 * k, x - 36 * k, base - 62 * k, 14);
-  stem(x - 2 * k, base - 34 * k, x + 32 * k, base - 76 * k, 14);
-  for (const [dx, dy] of [[-6, -62], [-36, -68], [32, -82]]) ink.circle(x + dx * k, base + dy * k, 8 * k, 0xffd6e5, 1, 3);
+function plant(ink: Ink, x: number, base: number, h: number, s: 1 | -1): void {
+  for (const [d, k] of [[-13, 0.72], [14, 0.84], [0, 1]]) {
+    const stem = pairs([[x, base], [x + d * 1.6 * s, base - h * k * 0.4], [x + d * 0.4 * s, base - h * k * 0.72], [x + (d * 2 + 10) * s, base - h * k]]);
+    ink.cut(stem, 15);
+    ink.cut(stem, 8.5, GREEN);
+    ink.cut(curl(stem[3].x + 9 * s, stem[3].y + 4, 13, 1.4, Math.PI, s), 5.5);
+  }
 }
 
-function rock(ink: Ink, x: number, y: number, w: number, h: number, c: number): void {
-  const pts: Pt[] = spline([{ x: x - w / 2, y }, { x: x - w * 0.42, y: y - h * 0.7 }, { x: x - w * 0.1, y: y - h }, { x: x + w * 0.3, y: y - h * 0.85 }, { x: x + w / 2, y }, { x, y: y + h * 0.1 }], 4);
-  ink.poly(pts, c, 1, 4);
-  ink.ellipse(x - w * 0.12, y - h * 0.68, w * 0.3, h * 0.16, 0xffffff, 0.35);
-}
-
-/** The backdrop, drawn once and baked. Its box is the stage, the outline strokes at the edges aside. */
+/** The backdrop, drawn once and baked. Its box is the stage. */
 export function drawSea(g: Phaser.GameObjects.Graphics, S: SeaNumbers): Box {
-  const ink = new Ink(g);
-  const line = S.waterline;
-  const lift = line - DRAWN_AT;
-  // sky
-  for (let i = 0; i < 12; i++) band(ink, (i * (150 + lift)) / 12, ((i + 1) * (150 + lift)) / 12, mix(0x6fcff2, 0xd2f2ff, i / 11));
+  const stage: Box = { left: 0, right: W, top: 0, bottom: H };
+  const ink = new Ink(g).within(stage);
+  const lift = S.waterline - DRAWN_AT;
+  sky(ink, S.waterline);
   ink.place(0, lift);
-  ink.circle(1440, 64, 54, 0xfff3a0, 0.35);
-  ink.circle(1440, 64, 38, 0xffd23f, 1, 3.5);
-  cloud(ink, 330, 52, 1.1);
-  cloud(ink, 820, 34, 0.8);
-  cloud(ink, 1130, 70, 0.9);
-  // far hills: an open curve over the stage's width, so nothing spills past its edges
-  ink.poly([...curve([{ x: 0, y: 150 }, { x: 160, y: 96 }, { x: 360, y: 150 }, { x: 600, y: 150 }, { x: 760, y: 104 }, { x: 960, y: 150 }, { x: 1180, y: 150 }, { x: 1330, y: 100 }, { x: 1500, y: 150 }, { x: W, y: 150 }], 8), { x: W, y: 170 }, { x: 0, y: 170 }], 0x7ccf8a, 1, 3.5);
-  tree(ink, 70, 150, 1.0);
-  tree(ink, 1540, 150, 1.1);
-  tree(ink, 1020, 146, 0.7);
+  ink.print(round(745, 104, 62, 62, 16), RED, { lw: 4 });
+  ink.cut(round(745, 104, 74, 74, 18), 2.2, INK, { closed: true });
+  cloud(ink, 610, 52, 0.8, YELLOW);
+  cloud(ink, 905, 62, 0.9, WHITE);
+  cloud(ink, 250, 40, 0.7, WHITE);
+  cloud(ink, 1240, 38, 0.8, YELLOW);
+  hill(ink, 385, 210, 88, GREEN, 1);
+  hill(ink, 1010, 230, 98, INDIGO, -1);
+  hill(ink, 1310, 180, 70, GREEN, 1);
+  hill(ink, 20, 190, 90, INDIGO, 1);
+  hill(ink, 1560, 200, 104, RED, -1);
   ink.place();
-  // water, in bands from light to deep: the deepest is a deep blue, light enough for the dark tang to stand out
-  const bands = 40;
-  for (let i = 0; i < bands; i++) band(ink, line + ((H - line) * i) / bands, line + ((H - line) * (i + 1)) / bands, mix(WATER.surface, WATER.deep, Math.pow(i / (bands - 1), 0.85)));
-  // the waterline: a foam wave
-  const foam: Pt[] = Array.from({ length: 81 }, (_, i) => ({ x: (i * W) / 80, y: line + wave((i * W) / 80, 4, 140) }));
-  ink.line(foam, 9, 0xffffff, 0.95);
-  ink.line(foam.map(p => ({ x: p.x, y: p.y + 12 })), 4, 0xffffff, 0.35);
-  // the bank, over the water's top edge
+  // flat water in three plates, deeper and deeper, each with its wave line
+  const depth = H - S.waterline;
+  C.print.water.forEach((fill, i) => {
+    const y = i === 0 ? S.waterline : S.waterline + depth * [0, 0.32, 0.56][i];
+    const edge = Array.from({ length: 22 }, (_, j) => ({ x: -40 + j * 80, y: y + (i === 0 ? 0 : j % 2 ? 10 : -10) }));
+    const top = i === 0 ? edge : cutLine(edge);
+    ink.poly([...top, { x: W, y: H }, { x: 0, y: H }], fill);
+    if (i === 0) return;
+    ink.cut(edge, 2.6, INK, { taper: false });
+    ink.cut(edge.map(p => ({ x: p.x + 16, y: p.y + 11 })), 1.4, INK, { taper: false });
+  });
+  for (let i = 0; i < 34; i++) {
+    const x = (i * 397) % (W - 80);
+    const y = S.waterline + 140 + ((i * 151) % Math.max(1, S.seabedY - S.waterline - 170));
+    for (const d of [0, 7]) ink.cut(pairs([[0, 0], [16, -6], [32, 0], [48, -6], [62, 0]]).map(p => ({ x: x + d + p.x, y: y + d + p.y })), 1.5, INK, { alpha: 0.42 });
+  }
+  for (const [x, h, s] of [[70, 230, 1], [1530, 260, -1], [445, 130, 1], [1165, 140, -1], [805, 100, 1]] as [number, number, 1 | -1][]) plant(ink, x, S.seabedY + 40, h, s);
+  // the pier: yellow posts under red-lacquer boards
   ink.place(0, lift);
-  const edge: Pt[] = Array.from({ length: 41 }, (_, i) => ({ x: (i * W) / 40, y: DRAWN_AT + 6 + wave((i * W) / 40, 5, 220, 1) }));
-  ink.poly([{ x: 0, y: 140 }, ...Array.from({ length: 41 }, (_, i) => ({ x: (i * W) / 40, y: 140 + wave((i * W) / 40, 4, 180) })), { x: W, y: 140 }, ...edge.slice().reverse()], 0x9b6a3c, 1, 4);
-  ink.poly([{ x: 0, y: 140 }, ...Array.from({ length: 41 }, (_, i) => ({ x: (i * W) / 40, y: 140 + wave((i * W) / 40, 4, 180) })), ...Array.from({ length: 41 }, (_, i) => ({ x: W - (i * W) / 40, y: 174 + wave(W - (i * W) / 40, 3, 150) }))], 0x58b85c, 1, 4);
-  for (let x = 40; x < W; x += 90) ink.line([{ x, y: 150 + (x % 7) }, { x: x + 4, y: 142 + (x % 5) }], 3, 0x2f8a46);
-  for (const [x, y, c] of [[260, 156, 0xff6f8f], [700, 160, 0xffd23f], [1180, 158, 0xffffff], [1430, 160, 0xff6f8f], [510, 158, 0xffffff], [880, 154, 0xff6f8f]] as [number, number, number][]) { ink.circle(x, y, 5, c, 1, 2); }
+  for (const x of [50, 410, 800, 1130, 1490]) ink.print(pairs([[x - 10, 176], [x + 10, 176], [x + 11, 262], [x - 11, 262]]), YELLOW);
+  ink.poly(rect(0, 168, W, 184), RED);
+  for (const y of [167.5, 184.5]) ink.cut(pairs([[-20, y], [400, y - 1], [800, y], [1200, y - 1], [W + 20, y]]), 3.4, INK, { taper: false });
+  for (let x = 18; x < W; x += 56) ink.cut(pairs([[x, 172], [x + 7, 176], [x, 180], [x - 7, 176]]), 1.6, YELLOW, { closed: true });
   ink.place();
-  for (const x of [120, 480, 860, 1240, 1500]) ink.ellipse(x, line + 2, 34, 12, 0x7b7f8a, 1, 3);
-  // seabed
-  const bed: Pt[] = Array.from({ length: 41 }, (_, i) => ({ x: (i * W) / 40, y: S.seabedY + wave((i * W) / 40, 12, 400, 0.6) }));
-  ink.poly([...bed, { x: W, y: H }, { x: 0, y: H }], 0xe8c98a, 1, 4);
-  ink.poly([{ x: 0, y: S.seabedY + 52 }, ...Array.from({ length: 41 }, (_, i) => ({ x: (i * W) / 40, y: S.seabedY + 50 + wave((i * W) / 40, 8, 300, 2) })), { x: W, y: H }, { x: 0, y: H }], 0xd2ac6c);
-  for (const [x, len, ph, c] of [[70, 110, 0, 0x2f9e5a], [105, 80, 1.5, 0x3fb86a], [1010, 120, 2.6, 0x2f9e5a], [1530, 100, 1, 0x3fb86a], [1560, 70, 3, 0x2f9e5a], [470, 90, 4, 0x3fb86a]] as [number, number, number, number][]) seaweed(ink, x, S.seabedY + 20, len, ph, c);
-  coral(ink, 240, S.seabedY + 26, 1.1, 0xff7aa8);
-  coral(ink, 1290, S.seabedY + 26, 1.3, 0xff9a4d);
-  rock(ink, 640, S.seabedY + 26, 110, 56, 0x8a94a6);
-  rock(ink, 700, S.seabedY + 30, 70, 38, 0x707a8e);
-  rock(ink, 1160, S.seabedY + 30, 130, 60, 0x8a94a6);
-  rock(ink, 380, S.seabedY + 44, 80, 34, 0x707a8e);
-  ink.circle(880, S.seabedY + 42, 10, 0xffffff, 1, 3);
-  return { left: 0, right: W, top: 0, bottom: H };
+  specks(ink);
+  // the block's own border
+  ink.frame(rect(3.5, 3.5, W - 3.5, H - 3.5), 7, INK);
+  ink.frame(rect(12, 12, W - 12, H - 12), 1.8, INK);
+  return stage;
 }
 
-/** One light ray: a tall wedge, soft white. The origin is its top middle. */
-function drawRay(g: Phaser.GameObjects.Graphics): Box {
+/** The curve through a wave's points. */
+const cutLine = (edge: Pt[]): Pt[] => Array.from({ length: (edge.length - 1) * 8 + 1 }, (_, i) => {
+  const at = i / 8;
+  const j = Math.min(edge.length - 2, Math.floor(at));
+  const k = (1 - Math.cos((at - j) * Math.PI)) / 2;
+  return { x: edge[j].x + (edge[j + 1].x - edge[j].x) * (at - j), y: edge[j].y + (edge[j + 1].y - edge[j].y) * k };
+});
+
+/** Paper that the plates did not reach: small specks over the whole print. */
+function specks(ink: Ink): void {
+  const r = seeded(41);
+  for (let i = 0; i < 2600; i++) {
+    const x = r() * (W - 4);
+    const y = r() * (H - 4);
+    ink.poly(rect(x, y, x + 0.8 + r() * 2.4, y + 0.8 + r() * 1.6), PAPER, 0.25 + r() * 0.5);
+  }
+}
+
+/** A row of nested arches, `step` apart: a puppet theatre's wave board. `foot` is its lower edge at `x`. */
+interface Board { width: number; step: number; radius: number; rise: number; fills: readonly number[]; foot: (x: number) => number }
+
+function drawBoard(g: Phaser.GameObjects.Graphics, B: Board): Box {
   const ink = new Ink(g);
-  ink.poly([{ x: -16, y: 0 }, { x: 16, y: 0 }, { x: 90, y: 620 }, { x: -90, y: 620 }], 0xffffff, 0.1);
-  ink.poly([{ x: -8, y: 0 }, { x: 8, y: 0 }, { x: 40, y: 620 }, { x: -40, y: 620 }], 0xffffff, 0.1);
+  for (let x = B.step / 2; x < B.width; x += B.step) {
+    B.fills.forEach((fill, i) => {
+      const r = B.radius * (1 - i / B.fills.length);
+      const top = B.radius - r + 6;
+      const foot = [1, 0.5, 0, -0.5, -1].map(u => ({ x: x + u * r, y: B.foot(x + u * r) }));
+      const side = (s: 1 | -1): Pt[] => pairs([[x + s * r, top + r * 0.45 + B.rise], [x + s * r * 0.66, top + r * 0.14]]);
+      // the two feet are doubled: a repeated point is a corner
+      ink.print([...side(-1), { x, y: top }, ...side(1).reverse(), foot[0], ...foot, foot[4]], fill, { lw: i ? 2 : 3.2, off: 1.2 });
+    });
+  }
   return ink.box;
 }
 
-function drawBubble(g: Phaser.GameObjects.Graphics): Box {
-  const ink = new Ink(g);
-  ink.circle(0, 0, 14, 0xffffff, 0.16, 0);
-  ink.ring(0, 0, 14, 3, 0xffffff, 0.7);
-  ink.circle(-5, -5, 3.5, 0xffffff, 0.85);
-  return ink.box;
-}
+const NEAR: Board = { width: 1776, step: 74, radius: 44, rise: 8, fills: [INDIGO, PAPER, INDIGO, PAPER], foot: x => 56 - 7 * Math.cos(((x - 37) / 74) * Math.PI * 2) };
+const FAR: Board = { width: 1776, step: 74, radius: 44, rise: 6, fills: [FOAM, PAPER, FOAM], foot: () => 58 };
+const BED: Board = { width: 1924, step: 148, radius: 88, rise: 16, fills: [RED, PAPER, YELLOW, PAPER, GREEN, PAPER, INDIGO], foot: () => 150 };
 
-const BUBBLES: [x: number, size: number, speed: number, phase: number][] = [
-  [140, 0.9, 38, 0], [330, 0.6, 30, 220], [520, 1.1, 44, 400], [700, 0.7, 34, 90], [880, 1.0, 40, 520], [1060, 0.6, 28, 300],
-  [1210, 1.2, 46, 140], [1380, 0.8, 32, 460], [1500, 0.7, 36, 60], [960, 0.5, 26, 600],
+/** Each board's top against the waterline or the seabed, how far it slides each way, its pace (radians a second) and its phase. */
+const SLIDES = [
+  { board: FAR, key: 'sea-board-far', dy: -18, slide: 26, pace: 0.9, phase: 0, bed: false },
+  { board: NEAR, key: 'sea-board-near', dy: -2, slide: 26, pace: 0.9, phase: Math.PI, bed: false },
+  { board: BED, key: 'sea-bed', dy: 0, slide: 30, pace: 0.7, phase: 0, bed: true },
 ];
-const RAYS: [x: number, tilt: number, scale: number][] = [[260, 0.16, 1], [640, 0.1, 1.2], [1020, 0.2, 0.9], [1360, 0.12, 1.1]];
 
 export function createSea(scene: Phaser.Scene, S: SeaNumbers): Sea {
-  /** Bubbles rise between the seabed and just under the waterline. */
-  const RISE = S.seabedY - 60 - (S.waterline + 30);
   const back = new Art(scene);
-  const rays = RAYS.map(() => new Art(scene));
-  const bubbles = BUBBLES.map(() => new Art(scene));
   back.show(`sea-back:${S.waterline}:${S.seabedY}`, g => drawSea(g, S));
-  rays.forEach((r, i) => { r.show('sea-ray', drawRay); r.node.setPosition(RAYS[i][0], S.waterline).setRotation(RAYS[i][1]).setScale(r.unit * RAYS[i][2]); });
-  bubbles.forEach(b => b.show('sea-bubble', drawBubble));
-  const object = scene.make.container({}, false).add([back.node, ...rays.map(r => r.node), ...bubbles.map(b => b.node)]).setDepth(LAYER.sea);
+  back.keep();
+  const boards = SLIDES.map(b => {
+    const art = new Art(scene);
+    art.show(b.key, g => drawBoard(g, b.board));
+    art.keep();
+    return art;
+  });
+  const object = scene.make.container({}, false).add([back.node, ...boards.map(b => b.node)]).setDepth(LAYER.sea);
   let destroyed = false;
   const place = (t: number, motion: boolean): void => {
-    bubbles.forEach((b, i) => {
-      const [x, size, speed, phase] = BUBBLES[i];
-      const rise = motion ? (t / 1000 * speed + phase) % RISE : phase % RISE;
-      b.node.setPosition(x + (motion ? Math.sin(t / 900 + i) * 8 : 0), S.seabedY - 60 - rise).setScale(b.unit * size);
-    });
-    rays.forEach((r, i) => {
-      const [, tilt, k] = RAYS[i];
-      r.node.setRotation(tilt + (motion ? Math.sin(t / 2600 + i * 1.3) * 0.03 : 0)).setAlpha(motion ? 0.75 + 0.25 * Math.sin(t / 1900 + i * 2) : 1).setScale(r.unit * k);
+    boards.forEach((b, i) => {
+      const { board, dy, slide, pace, phase, bed } = SLIDES[i];
+      const x = (W - board.width) / 2 + (motion ? Math.sin((t / 1000) * pace + phase) * slide : 0);
+      b.node.setPosition(x, (bed ? S.seabedY : S.waterline) + dy);
     });
   };
   place(0, false);
@@ -172,4 +197,3 @@ export function createSea(scene: Phaser.Scene, S: SeaNumbers): Sea {
     destroy: () => { if (!destroyed) { destroyed = true; object.destroy(); } },
   };
 }
-

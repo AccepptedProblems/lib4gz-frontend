@@ -29,7 +29,7 @@ export interface ConfirmOptions {
 
 /**
  * Dims the whole stage, takes every tap on it (nothing behind can be pressed), and asks: the acting button on the
- * right in tangerine, the safe one on the left in teal. One press of either calls its handler once, a frame later;
+ * right in red, the safe one on the left in indigo. One press of either calls its handler once, a frame later;
  * the caller destroys the box, or settles it and fades it out.
  */
 export function confirmBox(scene: Phaser.Scene, o: ConfirmOptions): Confirm {
@@ -39,7 +39,7 @@ export function confirmBox(scene: Phaser.Scene, o: ConfirmOptions): Confirm {
   const x = (w - K.w) / 2;
   const y = (h - K.h) / 2;
   const box = panel(scene, x, y, K.w, K.h);
-  const text = wrapText(scene, w / 2, y + K.textY, o.text, K.w - 2 * UI.pad, { size: UI.font.heading, bold: true });
+  const text = wrapText(scene, w / 2, y + K.textY, o.text, K.w - 2 * UI.pad, { size: UI.font.heading });
   const minor = o.minor ? wrapText(scene, w / 2, y + K.minorY, o.minor, K.w - 2 * UI.pad, { size: K.minorPx, color: UI.colors.muted }) : null;
   let done = false;
   // The handler runs a frame later: the button pressed must outlive its own press, and the caller destroys it.
@@ -49,7 +49,7 @@ export function confirmBox(scene: Phaser.Scene, o: ConfirmOptions): Confirm {
     scene.time.delayedCall(0, fn);
   };
   const no = button(scene, w / 2 - K.gap / 2 - K.buttonW / 2, y + K.h - K.buttonH / 2 - K.pad, o.no, once(o.onNo), { w: K.buttonW, h: K.buttonH, quiet: true });
-  const yes = button(scene, w / 2 + K.gap / 2 + K.buttonW / 2, y + K.h - K.buttonH / 2 - K.pad, o.yes, once(o.onYes), { w: K.buttonW, h: K.buttonH });
+  const yes = button(scene, w / 2 + K.gap / 2 + K.buttonW / 2, y + K.h - K.buttonH / 2 - K.pad, o.yes, once(o.onYes), { w: K.buttonW, h: K.buttonH, danger: true });
   const objects: Phaser.GameObjects.GameObject[] = [dim, box, text, ...(minor ? [minor] : []), no, yes];
   dim.setDepth(o.depth);
   box.setDepth(o.depth + 0.1);

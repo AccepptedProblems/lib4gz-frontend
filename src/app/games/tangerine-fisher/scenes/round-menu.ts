@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { C } from '../constants';
 import type { Player } from '../engine/room';
 import { fishPortrait } from '../look/fish';
-import { button, clipped, disc, iconButton, label, listRow, panel, plate, wrapText } from '../look/ui';
+import { accentRoom, button, clipped, disc, iconButton, label, listRow, panel, plate, wrapText } from '../look/ui';
 import { keepPress } from './press';
 import { MEDALS } from './ranking';
 
@@ -95,9 +95,9 @@ export function rowsThatFit(): number {
 }
 
 /**
- * The menu over the running game, laid out as a game's pause menu: one cream plate, centred, as tall as its rows need.
+ * The menu over the running game, laid out as a game's pause menu: one paper board, centred, as tall as its rows need.
  * Its header holds the quiz and the live question with its clock, a close button at its right; its middle the
- * standings, the top three on medals and the reader's own row in tangerine; along its bottom the commands: for a host
+ * standings, the top three on medals and the reader's own row in yellow; along its bottom the commands: for a host
  * Pause and Quit on the left and, set apart on the right in red, End game, whose question takes the buttons' place;
  * for a player Quit alone. Under it a scrim dims the whole stage and takes every press there: one released on it, off
  * the plate, closes. Everything is at `M.depth` and above; the buttons keep a press through a redraw (`keepPress`).
@@ -123,33 +123,33 @@ export function drawMenu(scene: Phaser.Scene, m: MenuModel, act: MenuActions): M
   put(keepPress(scene, 'menu-close', iconButton(scene, right - M.pad - M.close / 2 + M.closeIn, y + M.close / 2 - M.closeIn - 8, M.close, 'close', act.close)));
   put(keepPress(scene, 'sound', iconButton(scene, right - M.pad - M.close * 1.5 + M.closeIn - M.soundGap, y + M.close / 2 - M.closeIn - 8, M.close, m.sound ? 'sound-on' : 'sound-off', act.sound)));
   const textW = inner - 2 * M.close - M.soundGap - M.gap;
-  put(clipped(scene, left + M.pad, y + M.titlePx * 0.7, m.title, textW, { size: M.titlePx, typed: true, bold: true, originX: 0 }));
-  const line = put(label(scene, left + M.pad, y + M.headH - M.linePx * 0.9, '', { size: M.linePx, bold: true, color: UI.colors.muted, originX: 0 }));
+  put(clipped(scene, left + M.pad, y + M.titlePx * 0.7, m.title, textW, { size: M.titlePx, typed: true, originX: 0 }));
+  const line = put(label(scene, left + M.pad, y + M.headH - M.linePx * 0.9, '', { size: M.linePx, color: UI.colors.muted, originX: 0 }));
   y += M.headH;
-  put(scene.add.graphics().fillStyle(UI.colors.creamEdge, 1).fillRect(left + M.pad, y + 4, inner, 3), 0.15);
-  put(label(scene, left + M.pad, y + M.captionH / 2 + 4, m.caption.toUpperCase(), { size: M.captionPx, bold: true, color: UI.colors.muted, originX: 0 }));
+  put(scene.add.graphics().fillStyle(UI.colors.ink, 1).fillRect(left + M.pad, y + 4, inner, 3), 0.15);
+  put(label(scene, left + M.pad, y + M.captionH / 2 + 4, m.caption.toUpperCase(), { size: M.captionPx, color: UI.colors.muted, originX: 0 }));
   y += M.captionH;
 
   // the standings
   const rowH = M.rowH - M.rowGap;
   for (const r of m.rows) {
     if (r.pinned) {
-      put(label(scene, left + M.w / 2, y + M.pinGap / 2 - 3, '• • •', { size: M.captionPx, bold: true, color: UI.colors.muted }));
+      put(label(scene, left + M.w / 2, y + M.pinGap / 2 - 3, '• • •', { size: M.captionPx, color: UI.colors.muted }));
       y += M.pinGap;
     }
     const mid = y + rowH / 2;
-    put(r.mine ? plate(scene, left + M.pad, y, inner, rowH, UI.colors.tangerine, 0.3, UI.colors.tangerine) : listRow(scene, left + M.pad, y, inner, rowH), 0.15);
+    put(listRow(scene, left + M.pad, y, inner, rowH, r.mine), 0.15);
     const placeX = left + M.pad + M.placeW / 2 + 4;
     const medal = r.place !== null && r.place >= 1 && r.place <= MEDALS.length ? MEDALS[r.place - 1] : null;
     if (medal !== null) put(disc(scene, placeX, mid, M.medalR, medal), 0.18);
-    put(label(scene, placeX, mid, r.place === null ? '–' : String(r.place), { size: M.rowPx, bold: true, color: medal !== null || r.mine ? UI.colors.text : UI.colors.muted }));
+    put(label(scene, placeX, mid, r.place === null ? '–' : String(r.place), { size: M.rowPx, color: medal !== null || r.mine ? UI.colors.text : UI.colors.muted }));
     const fishX = left + M.pad + M.placeW + M.fishPx / 2 + 12;
     put(scene.add.existing(fishPortrait(scene, r.look, M.fishPx).setPosition(fishX, mid)));
     const nameX = fishX + M.fishPx / 2 + 16;
     const pointsX = right - M.pad - 18;
     const name = put(clipped(scene, nameX, mid, r.name, pointsX - M.pointsW - nameX - (r.mine ? M.youW : 0), { size: M.rowPx, typed: true, originX: 0 }));
-    if (r.mine) put(label(scene, nameX + name.width + 12, mid, 'YOU', { size: M.captionPx, bold: true, color: R.youInk, originX: 0 }));
-    put(label(scene, pointsX, mid, r.points.toLocaleString('en-US'), { size: M.pointsPx, bold: true, originX: 1 }));
+    if (r.mine) put(label(scene, nameX + name.width + 12, mid, 'YOU', { size: M.captionPx, color: R.youInk, originX: 0 }));
+    put(label(scene, pointsX, mid, r.points.toLocaleString('en-US'), { size: M.pointsPx, originX: 1 }));
     y += M.rowH;
   }
 
@@ -159,12 +159,12 @@ export function drawMenu(scene: Phaser.Scene, m: MenuModel, act: MenuActions): M
   const B = { h: R.touch, size: M.buttonPx, w: M.buttonW };
   if (m.confirming) {
     const ask = y + M.pad / 2 + M.askPx * 0.6;
-    put(label(scene, left + M.w / 2, ask, 'End the game for everyone?', { size: M.askPx, bold: true, color: UI.colors.danger }));
-    put(wrapText(scene, left + M.w / 2, ask + M.askPx * 0.6 + 10, 'The ranking is saved as it stands and marked "ended early". This cannot be undone.', inner, { size: M.captionPx, color: UI.colors.muted }).setOrigin(0.5, 0));
+    put(label(scene, left + M.w / 2, ask, 'End the game for everyone?', { size: M.askPx, color: UI.colors.danger }));
+    put(wrapText(scene, left + M.w / 2, ask + M.askPx * 0.6 + 10 - accentRoom(M.captionPx).top, 'The ranking is saved as it stands and marked "ended early". This cannot be undone.', inner, { size: M.captionPx, color: UI.colors.muted }).setOrigin(0.5, 0));
     put(keepPress(scene, 'menu-keep', button(scene, left + M.w / 2 - M.gap / 2 - M.buttonW / 2, by, 'Keep playing', act.keepPlaying, { ...B, quiet: true })));
     put(keepPress(scene, 'menu-yes', button(scene, left + M.w / 2 + M.gap / 2 + M.buttonW / 2, by, 'End', act.confirmEnd, { ...B, danger: true })));
   } else {
-    if (m.note) put(label(scene, left + M.w / 2, bottom - R.touch - M.noteH / 2, m.note, { size: M.captionPx, bold: true, color: UI.colors.muted }));
+    if (m.note) put(label(scene, left + M.w / 2, bottom - R.touch - M.noteH / 2, m.note, { size: M.captionPx, color: UI.colors.muted }));
     if (!m.host) {
       put(keepPress(scene, 'menu-quit', button(scene, left + M.w / 2, by, 'Quit', act.quit, { ...B, quiet: true })));
     } else {

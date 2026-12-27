@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
 import { soundOf } from '../sound';
+import { labelPts } from './ink';
 
 /**
  * The widget kit, and the only place that draws. Scenes compose these; they never touch a
@@ -16,7 +17,7 @@ const UI = C.ui;
 export function setupStage(scene: Phaser.Scene): number {
   const ratio = stageScale(scene);
   scene.cameras.main.setZoom(ratio).centerOn(UI.stage.w / 2, UI.stage.h / 2);
-  scene.cameras.main.setBackgroundColor(UI.colors.seaBottom);
+  scene.cameras.main.setBackgroundColor(UI.colors.ground);
   return ratio;
 }
 
@@ -24,28 +25,16 @@ export function stageScale(scene: Phaser.Scene): number {
   return scene.scale.gameSize.width / UI.stage.w;
 }
 
+/** The name of the sea a scene draws behind its widgets. */
+export const BACKDROP = 'backdrop';
+
 /**
  * Destroys everything `scene` shows. Never `scene.children.removeAll(true)`: on a scene's list the argument only skips
- * a callback, so nothing is destroyed and a button taken off the list still takes presses.
+ * a callback, so nothing is destroyed and a button taken off the list still takes presses. The backdrop stays: it is
+ * the same under everything a scene redraws.
  */
 export function clearScene(scene: Phaser.Scene): void {
-  for (const o of [...scene.children.list]) o.destroy();
-}
-
-/** The sea: a gradient from the surface down, in bands, with a foam line at the surface. */
-export function backdrop(scene: Phaser.Scene): Phaser.GameObjects.Graphics {
-  const { w, h } = UI.stage;
-  const { bands, surfaceY } = UI.sea;
-  const top = Phaser.Display.Color.ValueToColor(UI.colors.seaTop);
-  const bottom = Phaser.Display.Color.ValueToColor(UI.colors.seaBottom);
-  const g = scene.add.graphics();
-  const bandH = h / bands;
-  for (let i = 0; i < bands; i++) {
-    const c = Phaser.Display.Color.Interpolate.ColorWithColor(top, bottom, bands - 1, i);
-    g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1).fillRect(0, i * bandH, w, bandH + 1);
-  }
-  g.fillStyle(UI.colors.foam, 0.5).fillRect(0, surfaceY, w, 4);
-  return g;
+  for (const o of [...scene.children.list]) if (o.name !== BACKDROP) o.destroy();
 }
 
 /** A flat translucent rectangle: a tile behind a group of drawings, or a slot's marked area. */
@@ -63,17 +52,38 @@ export function clip(scene: Phaser.Scene, target: Phaser.GameObjects.Container, 
   target.once(Phaser.GameObjects.Events.DESTROY, () => shape.destroy());
 }
 
-/** A cream board with an edge. `x, y` is the top left. */
-export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: number): Phaser.GameObjects.Graphics {
-  return scene.add.graphics()
-    .fillStyle(UI.colors.creamEdge, 1).fillRoundedRect(x - UI.panel.edge, y - UI.panel.edge, w + 2 * UI.panel.edge, h + 2 * UI.panel.edge, UI.panel.radius + UI.panel.edge)
-    .fillStyle(UI.colors.cream, 1).fillRoundedRect(x, y, w, h, UI.panel.radius);
+interface BoxStyle { notch: number; line: number; shadow?: number }
+
+/** A printed label on `g`: its black shadow, its paper and its key line. `x, y` is the top left. */
+function printBox(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, fill: number, { notch, line, shadow = 0 }: BoxStyle): Phaser.GameObjects.Graphics {
+  if (shadow > 0) g.fillStyle(UI.colors.ink, 1).fillPoints(labelPts(x + shadow, y + shadow, w, h, notch), true);
+  const pts = labelPts(x, y, w, h, notch);
+  return g.fillStyle(fill, 1).fillPoints(pts, true).lineStyle(line, UI.colors.ink, 1).strokePoints(pts, true);
 }
 
-/** One row of a list: a white bar. `x, y` is the top left. */
-export function listRow(scene: Phaser.Scene, x: number, y: number, w: number, h = UI.row.h): Phaser.GameObjects.Graphics {
-  return scene.add.graphics().fillStyle(UI.colors.row, 1).fillRoundedRect(x, y, w, h, UI.row.radius);
+/** A board of paper. `x, y` is the top left. */
+export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: number): Phaser.GameObjects.Graphics {
+  return printBox(scene.add.graphics(), x, y, w, h, UI.colors.paper, UI.panel);
 }
+
+/** A small label under a line of text or a drawing. `x, y` is the top left. */
+export function slip(scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number = UI.colors.row): Phaser.GameObjects.Graphics {
+  return printBox(scene.add.graphics(), x, y, w, h, fill, UI.slip);
+}
+
+/** One row of a list; `own` is the reader's. `x, y` is the top left. */
+export function listRow(scene: Phaser.Scene, x: number, y: number, w: number, h = UI.row.h, own = false): Phaser.GameObjects.Graphics {
+  return printBox(scene.add.graphics(), x, y, w, h, own ? UI.colors.own : UI.colors.row, UI.row);
+}
+
+/**
+ * Phaser makes a text's canvas as tall as "É", which cuts the upper mark off "Ấ". This padding leaves room for it, and as
+ * much below, so a centred text stays centred.
+ */
+export const accentRoom = (px: number): { top: number; bottom: number } => ({ top: Math.ceil(px * 0.26) + 1, bottom: Math.ceil(px * 0.26) + 1 });
+
+/** How tall a text's lines are, without its `accentRoom`. */
+export const textHeight = (t: Phaser.GameObjects.Text): number => t.height - (t.padding.top ?? 0) - (t.padding.bottom ?? 0);
 
 export interface LabelOptions {
   size?: number;
@@ -81,21 +91,26 @@ export interface LabelOptions {
   /** 0 left, 0.5 centre, 1 right. Default 0.5. */
   originX?: number;
   originY?: number;
-  bold?: boolean;
-  /** Text a person typed: `C.ui.read`, which has the Vietnamese letters. */
+  /** Text a person typed: always `C.ui.read`. */
   typed?: boolean;
+  /** A band of paper round the letters, for a line that stands on the sea with no box under it. */
+  halo?: boolean;
 }
 
 export function label(scene: Phaser.Scene, x: number, y: number, text: string, opts: LabelOptions = {}): Phaser.GameObjects.Text {
-  return scene.add
+  const size = opts.size ?? UI.font.body;
+  const read = opts.typed || size < UI.font.display;
+  const t = scene.add
     .text(x, y, text, {
-      fontFamily: opts.typed ? UI.read.stack : UI.font.stack,
-      fontSize: `${opts.size ?? UI.font.body}px`,
-      fontStyle: opts.typed ? UI.read.weight : opts.bold ? 'bold' : 'normal',
+      fontFamily: read ? UI.read.stack : UI.font.stack,
+      fontSize: `${size}px`,
+      fontStyle: read ? UI.read.weight : 'normal',
       color: opts.color ?? UI.colors.text,
       resolution: stageScale(scene),
+      padding: accentRoom(size),
     })
     .setOrigin(opts.originX ?? 0.5, opts.originY ?? 0.5);
+  return opts.halo ? t.setStroke(UI.colors.onDark, Math.round(size * 0.32)) : t;
 }
 
 /** A label that wraps at `width` stage units. */
@@ -158,9 +173,9 @@ export interface ButtonOptions {
   h?: number;
   size?: number;
   disabled?: boolean;
-  /** Teal instead of tangerine, for a quiet command. */
+  /** Indigo instead of yellow, for a quiet command. */
   quiet?: boolean;
-  /** Red instead of tangerine, for a command that cannot be undone. */
+  /** Red instead of yellow, for a command that cannot be undone. */
   danger?: boolean;
   /** Asked at the release, with the pointer when there is one: a press that gets `false` is not a tap. For a button in a clipped list, which must not take presses outside its clip. */
   guard?: (pointer?: Phaser.Input.Pointer) => boolean;
@@ -174,7 +189,7 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   const w = opts.w ?? UI.button.w;
   const h = opts.h ?? UI.button.h;
   const bg = scene.add.graphics();
-  const caption = label(scene, 0, 0, text, { size: opts.size ?? UI.font.button, bold: true, color: UI.colors.onAccent });
+  const caption = label(scene, 0, 0, text, { size: opts.size ?? UI.font.button });
   const container = scene.add.container(x, y, [bg, caption]) as Button;
   let disabled = false;
   let hovered = false;
@@ -182,15 +197,15 @@ export function button(scene: Phaser.Scene, x: number, y: number, text: string, 
   let held = false;
 
   const paint = (): void => {
-    const base = opts.danger ? UI.colors.dangerFill : opts.quiet ? UI.colors.teal : UI.colors.tangerine;
-    const lit = opts.danger ? UI.colors.dangerHover : opts.quiet ? UI.colors.teal : UI.colors.tangerineHover;
+    const base = opts.danger ? UI.colors.dangerFill : opts.quiet ? UI.colors.quiet : UI.colors.accent;
+    const lit = opts.danger ? UI.colors.dangerHover : opts.quiet ? UI.colors.quietHover : UI.colors.accentHover;
     const down = held && !disabled;
     const fill = disabled ? UI.colors.disabled : down ? shaded(hovered ? lit : base, UI.button.press.shade) : hovered ? lit : base;
     // held: the face dips; the hit box (the container's size) stays where it was
     const dip = down ? UI.button.press.dip : 0;
-    bg.clear().fillStyle(fill, 1).fillRoundedRect(-w / 2, -h / 2 + dip, w, h, UI.button.radius);
+    printBox(bg.clear(), -w / 2, -h / 2 + dip, w, h, fill, { ...UI.slip, notch: UI.button.notch, shadow: UI.button.shadow - dip });
     caption.setY(dip);
-    caption.setColor(disabled ? UI.colors.muted : UI.colors.onAccent);
+    caption.setColor(disabled ? UI.colors.muted : opts.danger || opts.quiet ? UI.colors.onDark : UI.colors.text);
   };
 
   container.setSize(w, h);
@@ -241,38 +256,36 @@ export type Icon = 'gear' | 'close' | 'left' | 'right' | 'sound-on' | 'sound-off
 export interface IconOptions {
   /** Grey, and takes no press. */
   disabled?: boolean;
-  /** The plate's colour instead of the navy; the plate's alpha is then 1 unless `alpha` says otherwise. */
-  plate?: number;
+  /** Paper lines on indigo instead of black ones on paper. */
+  quiet?: boolean;
 }
 
 /**
- * A square button with a drawn white icon and no caption, on a navy plate of `alpha`: the round's settings (a gear), its
+ * A square button with a drawn icon and no caption, on a printed label: the round's settings (a gear), its
  * panel's close (a cross), a list's Previous and Next (a left and a right chevron) and the sound switch (a speaker, with waves
  * when on and a cross when off). A press and release on it calls
  * `onTap`; hover lights the plate. Named by its icon (`name`), which specs find it by. A disabled one is grey, takes no
  * hit (`input` is null) and ignores a press sent to it.
  */
-export function iconButton(scene: Phaser.Scene, x: number, y: number, size: number, icon: Icon, onTap: () => void, alpha = 0.85, opts: IconOptions = {}): Phaser.GameObjects.Container {
+export function iconButton(scene: Phaser.Scene, x: number, y: number, size: number, icon: Icon, onTap: () => void, opts: IconOptions = {}): Phaser.GameObjects.Container {
   const bg = scene.add.graphics();
   const art = scene.add.graphics();
   const c = scene.add.container(x, y, [bg, art]).setName(icon);
   const disabled = opts.disabled ?? false;
-  const plate = disabled ? UI.colors.disabled : opts.plate ?? UI.colors.navy;
-  const plateAlpha = disabled ? 1 : alpha;
-  const ink = disabled ? UI.colors.disabledInk : 0xffffff;
+  const [face, lit] = disabled ? [UI.colors.disabled, UI.colors.disabled] : opts.quiet ? [UI.colors.quiet, UI.colors.quietHover] : [UI.colors.row, UI.colors.accentHover];
+  const ink = disabled ? Phaser.Display.Color.HexStringToColor(UI.colors.muted).color : opts.quiet ? UI.colors.row : UI.colors.ink;
   let hovered = false;
   let pressed = false;
   let held = false;
   const paint = (): void => {
     const down = held && !disabled;
-    const a = down ? 1 : hovered ? Math.min(1, plateAlpha + 0.2) : plateAlpha;
+    const fill = hovered ? lit : face;
     const dip = down ? UI.button.press.dip : 0;
-    bg.clear().fillStyle(down ? shaded(plate, UI.button.press.shade) : plate, a).fillRoundedRect(-size / 2, -size / 2 + dip, size, size, size * 0.22)
-      .lineStyle(2, ink, disabled ? 0.6 : 0.45).strokeRoundedRect(-size / 2, -size / 2 + dip, size, size, size * 0.22);
+    printBox(bg.clear(), -size / 2, -size / 2 + dip, size, size, down ? shaded(fill, UI.button.press.shade) : fill, { ...UI.slip, notch: UI.button.notch, shadow: UI.button.shadow - dip });
     art.setY(dip);
   };
   if (icon === 'gear') {
-    // eight square-cut teeth round a wheel, and its hole in the plate's navy
+    // eight square-cut teeth round a wheel, and its hole
     const outer = size * 0.3;
     const rim = size * 0.215;
     const teeth = 8;
@@ -284,10 +297,10 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, size: numb
         pts.push({ x: r * Math.cos(at + da), y: r * Math.sin(at + da) });
       }
     }
-    art.fillStyle(0xffffff, 1).fillPoints(pts, true).fillStyle(UI.colors.navy, 1).fillCircle(0, 0, size * 0.095);
+    art.fillStyle(ink, 1).fillPoints(pts, true).fillStyle(face, 1).fillCircle(0, 0, size * 0.095);
   } else if (icon === 'close') {
     const d = size * 0.19;
-    art.lineStyle(size * 0.085, 0xffffff, 1).lineBetween(-d, -d, d, d).lineBetween(-d, d, d, -d);
+    art.lineStyle(size * 0.085, ink, 1).lineBetween(-d, -d, d, d).lineBetween(-d, d, d, -d);
   } else if (icon === 'sound-on' || icon === 'sound-off') {
     // a speaker (a box and a cone): two sound waves when on, a cross when off; the whole drawing is centred on the plate
     art.fillStyle(ink, 1).fillRect(-0.24 * size, -0.08 * size, 0.12 * size, 0.16 * size)
@@ -330,14 +343,14 @@ export function iconButton(scene: Phaser.Scene, x: number, y: number, size: numb
   return c;
 }
 
-/** A filled circle with a thin white edge: a medal's disc behind a place. */
+/** A filled circle with a black edge: a medal's disc behind a place. */
 export function disc(scene: Phaser.Scene, x: number, y: number, r: number, color: number): Phaser.GameObjects.Graphics {
-  return scene.add.graphics().fillStyle(color, 1).fillCircle(x, y, r).lineStyle(2, 0xffffff, 0.9).strokeCircle(x, y, r);
+  return scene.add.graphics().fillStyle(color, 1).fillCircle(x, y, r).lineStyle(2.5, UI.colors.ink, 1).strokeCircle(x, y, r);
 }
 
 /**
- * A filled triangle `size` wide, centred on (`x`, `y`), pointing up or down: a place gained or lost (Oswald has no
- * arrow letters). `color` is a number, as for `disc`.
+ * A filled triangle `size` wide, centred on (`x`, `y`), pointing up or down: a place gained or lost (the typefaces have
+ * no arrow letters). `color` is a number, as for `disc`.
  */
 export function arrow(scene: Phaser.Scene, x: number, y: number, size: number, up: boolean, color: number): Phaser.GameObjects.Graphics {
   const w = size / 2;

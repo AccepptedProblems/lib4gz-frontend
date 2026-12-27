@@ -9,7 +9,7 @@ export interface ScrollThumb {
 }
 
 /**
- * A thin rounded bar down the right edge of a scrolling list: `x` its left edge, `y` and `h` the view's top and height,
+ * A thin bar down the right edge of a scrolling list: `x` its left edge, `y` and `h` the view's top and height,
  * `content` the height of everything the list holds. Returns null when everything fits the view, so none shows.
  */
 export function scrollThumb(scene: Phaser.Scene, x: number, y: number, h: number, content: number): ScrollThumb | null {
@@ -20,7 +20,7 @@ export function scrollThumb(scene: Phaser.Scene, x: number, y: number, h: number
   return {
     set(scroll: number): void {
       const at = y + (Math.min(Math.max(scroll, 0), range) / range) * (h - thumbH);
-      g.clear().fillStyle(C.ui.colors.teal, H.thumbAlpha).fillRoundedRect(x, at, H.thumbW, thumbH, H.thumbW / 2);
+      g.clear().fillStyle(C.ui.colors.quiet, H.thumbAlpha).fillRect(x, at, H.thumbW, thumbH);
     },
   };
 }

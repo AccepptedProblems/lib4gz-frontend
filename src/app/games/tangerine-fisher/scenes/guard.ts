@@ -85,8 +85,8 @@ function stop(game: Phaser.Game): void {
   notice.setAttribute('aria-label', 'The game stopped');
   Object.assign(notice.style, {
     position: 'absolute', inset: '0', zIndex: '20', display: 'flex', flexDirection: 'column', alignItems: 'center',
-    justifyContent: 'center', gap: '16px', padding: '16px', boxSizing: 'border-box', background: 'rgba(16, 24, 40, 0.88)',
-    color: '#ffffff', fontFamily: '"Open Sans", Arial, sans-serif', fontSize: '18px', fontWeight: '700', textAlign: 'center',
+    justifyContent: 'center', gap: '16px', padding: '16px', boxSizing: 'border-box', background: 'rgba(27, 21, 18, 0.88)',
+    color: C.ui.colors.onDark, fontFamily: C.ui.read.stack, fontSize: '18px', fontWeight: '700', textAlign: 'center',
   } satisfies Partial<CSSStyleDeclaration>);
   const line = doc.createElement('p');
   Object.assign(line.style, { margin: '0', font: 'inherit' }); // never the page's own font for a `p`
@@ -95,7 +95,7 @@ function stop(game: Phaser.Game): void {
   button.type = 'button';
   button.textContent = 'Reload';
   Object.assign(button.style, {
-    font: 'inherit', padding: '10px 28px', border: '0', borderRadius: '10px', background: `#${C.ui.colors.tangerine.toString(16).padStart(6, '0')}`, color: C.ui.colors.text,
+    font: 'inherit', padding: '10px 28px', border: '0', background: `#${C.ui.colors.accent.toString(16).padStart(6, '0')}`, color: C.ui.colors.text,
     cursor: 'pointer',
   } satisfies Partial<CSSStyleDeclaration>);
   // An event's `timeStamp` and this page's `performance.now()` count from the same time origin, the document's.

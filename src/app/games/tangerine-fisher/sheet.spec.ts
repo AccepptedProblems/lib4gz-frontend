@@ -105,7 +105,7 @@ describe('TangerineFisherComponent contact sheet', () => {
     const game = gameOf(fixture);
     expect(game.registry.get('fisherSheetScreen')).toBe(2);
     expect(game.scene.getScenes(true).map(s => s.scene.key)).toEqual([SCENE.sheet]);
-    // the sea, the anglers, the hooks, the octopi, the jellyfish and the nets are all there
+    // the sea, the anglers, the hooks, the jellyfish and the nets are all there
     expect(game.scene.getScene(SCENE.sheet).children.list.length).toBeGreaterThan(40);
     http.expectNone(() => true);
     await new Promise(resolve => setTimeout(resolve, 300));

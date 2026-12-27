@@ -4,7 +4,8 @@ import { SpecClock } from '../testing/spec-clock';
 import { plantOpaque } from '../testing/opaque';
 import { BAKE_MARGIN } from './bake';
 import { canvasPool, dropOpaqueCanvases } from './canvas-pool';
-import { createFish, FISH_IDS, fishPortrait } from './fish';
+import { createFish, Fish, FISH_IDS, fishPortrait } from './fish';
+import { Strip } from './strip';
 
 /**
  * The fish on a real renderer (Canvas, since the launcher has no WebGL): baked into textures, so
@@ -33,6 +34,10 @@ describe('look/fish baked', () => {
     return list.flatMap(o => [o, ...(o instanceof Phaser.GameObjects.Container ? everything(o.list) : [])]);
   }
 
+  /** Its meshes, back to front: the edge of the tail and of the body, the tail, the body. */
+  const layersOf = (f: Fish): Strip[] => (f.object.list[0] as Phaser.GameObjects.Container).list as unknown as Strip[];
+  const bodyOf = (f: Fish): Strip => layersOf(f)[3];
+
   it('leaves no Graphics on the display list for thirty fish, and shares one texture between equal fish', () => {
     const fish = Array.from({ length: 30 }, (_, i) => {
       const f = createFish(scene, FISH_IDS[i % 3]);
@@ -43,9 +48,10 @@ describe('look/fish baked', () => {
     });
     const all = everything(scene.children.list);
     expect(all.some(o => o instanceof Phaser.GameObjects.Graphics)).toBeFalse();
-    expect(all.filter(o => o instanceof Phaser.GameObjects.Image).length).toBeGreaterThan(80);
-    const bodyKey = (i: number): string => ((fish[i].object.list[0] as Phaser.GameObjects.Container).list[1] as Phaser.GameObjects.Image).texture.key;
-    expect(bodyKey(0)).toBe(bodyKey(6)); // same id, same fatness 0
+    expect(all.filter(o => o instanceof Strip).length).toBe(120);
+    const bodyKey = (i: number): string => bodyOf(fish[i]).texture.key;
+    expect(bodyKey(0)).toBe(bodyKey(12)); // same id, same size
+    expect(bodyKey(6)).not.toBe(bodyKey(0)); // inked: its own drawing
     expect(bodyKey(1)).toBe(bodyKey(7));
     expect(bodyKey(0)).not.toBe(bodyKey(1));
     const keys = scene.textures.getTextureKeys().filter(k => k.startsWith('fish'));
@@ -65,7 +71,7 @@ describe('look/fish baked', () => {
     const b = createFish(scene, 'clown');
     a.setState({ name: 'A', streak: 4 });
     b.setState({ name: 'B', streak: 4 });
-    const body = (f: ReturnType<typeof createFish>): Phaser.GameObjects.Image => ((f.object.list[0] as Phaser.GameObjects.Container).list[1] as Phaser.GameObjects.Image);
+    const body = bodyOf;
     const key = body(b).texture.key;
     expect(body(a).texture.key).toBe(key);
     a.destroy();
@@ -82,83 +88,131 @@ describe('look/fish baked', () => {
 
   const fishKeys = (): string[] => scene.textures.getTextureKeys().filter(k => k.startsWith('fish')).sort();
 
-  it('frees what a fish no longer needs: climbing from fatness 0 to the top and back, with the rainbow and slime on and off, leaves only the current state\'s textures', () => {
+  it('frees what a fish no longer needs: up through the three sizes and back, with rainbow, ink and edge on and off, leaves only the current state\'s textures', () => {
     const fish = createFish(scene, 'koi');
     scene.add.existing(fish.object);
     const shown = (): void => {
-      // nothing still shown is gone: every Image's texture exists and its canvas is live
-      const images = everything([fish.object]).filter((o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image && o.visible);
+      const images = everything([fish.object]).filter((o): o is Strip => o instanceof Strip && o.visible);
       for (const image of images) {
         expect(scene.textures.exists(image.texture.key)).withContext(image.texture.key).toBeTrue();
         expect((image.texture.getSourceImage() as HTMLCanvasElement).width).toBeGreaterThan(0);
       }
     };
     fish.setState({ name: 'Ánh', streak: 0 });
-    expect(fishKeys()).toEqual(['fish-tail:koi:0:own', 'fish:koi:0']);
-    for (let streak = 1; streak <= C.fish.maxFatness; streak++) {
-      fish.setState({ streak, rainbow: streak % 2 === 0, slimed: streak % 3 === 0 });
+    expect(fishKeys()).toEqual(['fish-tail:koi:0', 'fish:koi:0']);
+    for (const streak of [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0]) {
+      fish.setState({ streak, rainbow: streak % 2 === 0, slimed: streak % 3 === 0, edged: streak > 3 });
       for (let step = 0; step < 4; step++) fish.tick(step * C.fish.rainbowMs, true);
       shown();
     }
-    for (let streak = C.fish.maxFatness - 1; streak >= 0; streak--) {
-      fish.setState({ streak, rainbow: streak % 2 === 1, slimed: false });
-      fish.tick(3 * C.fish.rainbowMs, true);
-      shown();
-    }
-    fish.setState({ rainbow: false });
-    expect(fishKeys()).toEqual(['fish-tail:koi:0:own', 'fish:koi:0']);
+    fish.setState({ rainbow: false, slimed: false });
+    expect(fishKeys()).toEqual(['fish-tail:koi:0', 'fish:koi:0']);
     fish.setState({ slimed: true });
-    expect(fishKeys()).toEqual(['fish-slime:koi:0', 'fish-tail:koi:0:own:slime', 'fish:koi:0']);
-    fish.setState({ slimed: false });
-    expect(fishKeys()).toEqual(['fish-tail:koi:0:own', 'fish:koi:0']);
+    expect(fishKeys()).toEqual(['fish-tail:koi:0:inked', 'fish:koi:0:inked']);
+    fish.setState({ slimed: false, edged: true });
+    expect(fishKeys()).toEqual(['fish-tail:koi:0', 'fish-tail:koi:0:edge', 'fish:koi:0', 'fish:koi:0:edge']);
+    fish.setState({ edged: false });
+    expect(fishKeys()).toEqual(['fish-tail:koi:0', 'fish:koi:0']);
     fish.destroy();
     expect(fishKeys()).toEqual([]);
   });
 
-  it('never leaves a layer on a removed texture: a fish whose slime goes can still be measured, its hidden goo included', () => {
+  it('never leaves a layer on a removed texture: a fish whose edge goes can still be measured, its hidden edge included', () => {
     const fish = createFish(scene, 'puffer');
     scene.add.existing(fish.object);
-    fish.setState({ name: 'Ana', streak: 2, slimed: true });
-    fish.setState({ slimed: false }); // the goo's texture is let go of and, shown nowhere else, removed
-    expect(scene.textures.getTextureKeys().some(k => k.startsWith('fish-slime:puffer'))).toBeFalse();
-    const images = everything([fish.object]).filter((o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image);
-    expect(images.length).toBe(3);
+    fish.setState({ name: 'Ana', streak: 2, edged: true });
+    fish.setState({ edged: false });
+    expect(fishKeys().some(k => k.endsWith(':edge'))).toBeFalse();
+    const images = everything([fish.object]).filter((o): o is Strip => o instanceof Strip);
+    expect(images.length).toBe(4);
     for (const image of images) expect(scene.textures.exists(image.texture.key)).withContext(image.texture.key).toBeTrue();
-    expect(() => fish.object.getBounds()).not.toThrow(); // a Container measures every child, visible or not
-    fish.setState({ slimed: true }); // and the goo comes back drawn
-    const slime = images.find(i => i.texture.key.startsWith('fish-slime:'));
-    expect(slime?.visible).toBeTrue();
+    expect(() => fish.object.getBounds()).not.toThrow();
+    fish.setState({ edged: true });
+    expect(images.filter(i => i.visible && i.texture.key.endsWith(':edge')).length).toBe(2);
     fish.destroy();
   });
 
-  it('says how far below it a fish reaches, never short of what it draws: every look and fatness, plain, slimed and rainbow, over its bob and flap, at any scale', () => {
-    // A baked Image's bounds are its ink, BAKE_MARGIN of empty pixels round it and less than one more pixel where its
-    // size is rounded up (a pixel is the Image's own scale in the fish's units); turned by the tail's flap (0.26 at
-    // most) that reaches up to (sin + cos) times as far down, 1.23: the ink reaches at most bounds less that.
-    const short: string[] = [];
-    const check = (id: string, fat: number, state: { rainbow?: boolean; slimed?: boolean }, scale: number): void => {
-      const fish = createFish(scene, id);
-      fish.setState({ name: 'Ana', streak: fat, ...state });
-      fish.setScale(scale);
-      fish.setPosition(0, 0);
-      let worst = -Infinity;
-      for (let i = 0; i < 48; i++) {
-        fish.tick(i * 55, true); // 2.6 s: a whole bob, and the flap's both ends many times
-        const pixel = Math.max(...everything(fish.object.list).filter(o => o instanceof Phaser.GameObjects.Image).map(o => (o as Phaser.GameObjects.Image).scaleY));
-        worst = Math.max(worst, fish.object.getBounds().bottom - 1.23 * (BAKE_MARGIN + pixel) * scale);
-      }
-      if (fish.below() < worst - 0.01) short.push(`${id} ${fat} ${JSON.stringify(state)} x${scale}: ${fish.below().toFixed(2)} < ${worst.toFixed(2)}`);
-      fish.destroy();
-    };
-    for (const id of FISH_IDS) {
-      for (let fat = 0; fat <= C.fish.maxFatness; fat++) {
-        check(id, fat, {}, 1);
-        check(id, fat, { slimed: true }, 1);
-      }
-      for (const fat of [0, 3, 6]) check(id, fat, { rainbow: true }, 1);
-      check(id, 4, { slimed: true }, 1.5);
+  /** A mesh's y at `x`, from its top edge, between its two nearest columns. */
+  function edgeAt(s: Strip, x: number): number {
+    const v = s.vertices;
+    for (let i = 0; i + 4 < v.length; i += 4) {
+      const [a, b] = [v[i], v[i + 4]];
+      if (x >= a && x <= b) return v[i + 1] + ((v[i + 5] - v[i + 1]) * (x - a)) / (b - a);
     }
-    expect(short).toEqual([]);
+    throw new Error(`no column round ${x}`);
+  }
+
+  it('lies flat with motion off, and bends its body, tail and edge by one wave as it swims', () => {
+    for (const id of FISH_IDS) for (const streak of [0, 3, 6]) {
+      const fish = createFish(scene, id);
+      fish.setState({ streak, edged: true });
+      fish.tick(0, false);
+      const layers = layersOf(fish);
+      const flat = layers.map(l => Array.from(l.vertices));
+      for (const v of flat) for (let i = 0; i < v.length; i += 4) expect([v[i], v[i + 1], v[i + 3]]).toEqual([v[i + 2], v[1], v[3]]);
+      for (let t = 0; t < 1200; t += 16) {
+        fish.setPosition(t * 0.5, 300);
+        fish.tick(t, true);
+        if (t < 800 || t % 80) continue;
+        // where the tail and the body lie over each other they have moved alike
+        const [tail, body] = [layers[2], layers[3]];
+        const x = Math.max(body.vertices[0], tail.vertices[0]) + 6;
+        const moved = (l: Strip, k: number): number => edgeAt(l, x) - flat[k][1];
+        expect(Math.abs(moved(tail, 2) - moved(body, 3))).withContext(`${id} ${streak} at ${t}`).toBeLessThan(0.8);
+        expect(Math.abs(moved(layers[1], 1) - moved(body, 3))).withContext(`${id} ${streak} edge at ${t}`).toBeLessThan(0.8);
+      }
+      const tail = layers[2].vertices;
+      expect(Math.max(...Array.from(tail).filter((_, i) => i % 4 === 1)) - Math.min(...Array.from(tail).filter((_, i) => i % 4 === 1))).withContext(`${id} ${streak} tail`).toBeGreaterThan(1);
+      fish.destroy();
+    }
+  });
+
+  it('shows no stripes through a see-through fish on a plain canvas', async () => {
+    const fish = createFish(scene, 'betta');
+    fish.setState({ streak: 6, slimed: true });
+    scene.cameras.main.setBackgroundColor('#ffffff');
+    scene.add.existing(fish.object);
+    fish.setPosition(400, 300);
+    fish.object.setAlpha(0.3);
+    fish.tick(0, false);
+    await clock.step();
+    const { data, width, height } = game.canvas.getContext('2d')!.getImageData(200, 150, 400, 300);
+    // ink at 0.3 on white is the darkest one layer gives; the tail's root over the body gives two
+    const joint = Math.round(200 - bodyOf(fish).getBounds().width / 2);
+    let dark = 0;
+    for (let y = 0; y < height; y++) for (let x = Math.max(0, joint + 90); x < width; x++) if (data[(y * width + x) * 4] < 175) dark++;
+    expect(dark).toBeLessThan(5);
+    scene.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
+    fish.destroy();
+  });
+
+  it('keeps its bend when its drawing changes between two frames', () => {
+    const fish = createFish(scene, 'koi');
+    for (let t = 0; t < 600; t += 16) { fish.setPosition(t * 0.5, 300); fish.tick(t, true); }
+    fish.setState({ slimed: true });
+    const v = bodyOf(fish).vertices;
+    expect(new Set([v[1], v[5], v[9]]).size).toBe(3);
+    fish.destroy();
+  });
+
+  it('draws the mesh on a plain canvas whole: no line of its body is missing between two columns', async () => {
+    const fish = createFish(scene, 'puffer');
+    fish.setState({ streak: 6 });
+    scene.cameras.main.setBackgroundColor('#ff00ff');
+    scene.add.existing(fish.object);
+    fish.setPosition(400, 300);
+    for (let t = 0; t < 600; t += 16) { fish.setPosition(400 - (600 - t) * 0.3, 300); fish.tick(t, true); }
+    fish.setPosition(400, 300);
+    await clock.step();
+    const b = bodyOf(fish).getBounds();
+    const ctx = game.canvas.getContext('2d')!;
+    const y = Math.round(b.centerY);
+    const row = ctx.getImageData(Math.round(b.centerX - 40), y, 80, 1).data;
+    const holes = Array.from({ length: 80 }, (_, i) => i).filter(i => row[i * 4] > 200 && row[i * 4 + 1] < 60 && row[i * 4 + 2] > 200);
+    expect(holes).withContext('sea showing through the body').toEqual([]);
+    expect(row[3]).toBe(255);
+    scene.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
+    fish.destroy();
   });
 
   it('keeps a texture two fish share until both let go, and removes nothing while it is shown', () => {
@@ -166,14 +220,14 @@ describe('look/fish baked', () => {
     const b = createFish(scene, 'betta');
     a.setState({ streak: 5 });
     b.setState({ streak: 5 });
-    expect(fishKeys()).toContain('fish:betta:5');
+    expect(fishKeys()).toContain('fish:betta:1');
     a.setState({ streak: 2 });
-    expect(fishKeys()).toContain('fish:betta:5'); // b still shows it
+    expect(fishKeys()).toContain('fish:betta:1'); // b still shows it
     b.setState({ streak: 2 });
-    expect(fishKeys()).not.toContain('fish:betta:5');
-    expect(fishKeys()).toContain('fish:betta:2');
+    expect(fishKeys()).not.toContain('fish:betta:1');
+    expect(fishKeys()).toContain('fish:betta:0');
     a.destroy();
-    expect(fishKeys()).toContain('fish:betta:2');
+    expect(fishKeys()).toContain('fish:betta:0');
     b.destroy();
     expect(fishKeys()).toEqual([]);
   });
@@ -204,19 +258,19 @@ describe('look/fish baked', () => {
     expect(tailBakes()).withContext('bakes in the ten seconds after the first lap').toBe(after);
     expect(repaints.calls.count()).withContext('Text repaints after the first lap: the name\'s eight turns are made, not repainted').toBe(painted);
     expect(tails().length).toBe(8);
-    // a change of fatness frees the eight and starts a new lap
-    fish.setState({ streak: 4 });
+    // a change of size frees the eight and starts a new lap
+    fish.setState({ streak: 6 });
     for (let u = 0; u < lap; u += 16) fish.tick(t + u, true);
     expect(tails().length).toBe(8);
-    expect(tails().every(k => k.startsWith('fish-tail:koi:4:'))).toBeTrue();
-    // so does the slime
+    expect(tails().every(k => k.startsWith('fish-tail:koi:2:'))).toBeTrue();
+    // so does the ink
     fish.setState({ slimed: true });
     for (let u = 0; u < lap; u += 16) fish.tick(t + 5000 + u, true);
     expect(tails().length).toBe(8);
-    expect(tails().every(k => k.endsWith(':slime'))).toBeTrue();
+    expect(tails().every(k => k.endsWith(':inked'))).toBeTrue();
     // when the rainbow ends, the eight are gone and the tail's own colour is all that is left
     fish.setState({ rainbow: false });
-    expect(tails()).toEqual(['fish-tail:koi:4:own:slime']);
+    expect(tails()).toEqual(['fish-tail:koi:2:inked']);
     fish.setState({ slimed: false, rainbow: true });
     for (let u = 0; u < lap; u += 16) fish.tick(t + 9000 + u, true);
     expect(tails().length).toBe(8);
@@ -256,16 +310,16 @@ describe('look/fish baked', () => {
         if (cut) bad.push(key);
       }
     };
-    const fish = FISH_IDS.flatMap(id => [false, true].flatMap(slimed => Array.from({ length: C.fish.maxFatness + 1 }, (_, streak) => {
+    const fish = FISH_IDS.flatMap(id => [false, true].flatMap(slimed => [0, 3, 6].map(streak => {
       const f = createFish(scene, id);
-      f.setState({ name: 'x', streak, slimed, rainbow: true });
+      f.setState({ name: 'x', streak, slimed, rainbow: true, edged: true });
       for (let step = 0; step < 8; step++) f.tick(step * C.fish.rainbowMs, true); // every turn of the rainbow tail
       check(); // while the eight turns are baked
       f.setState({ rainbow: false });
       return f;
     })));
     check();
-    expect(seen.size).toBeGreaterThan(8 * 11 * 3);
+    expect(seen.size).toBe(8 * 2 * 3 * (8 + 1 + 1 + 2)); // each look plain and inked: eight rainbow tails, its own, its body, two edges
     fish.forEach(f => f.destroy());
     await own.destroy(ringGame);
     return bad;

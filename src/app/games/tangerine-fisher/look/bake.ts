@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { C } from '../constants';
 import { Box } from './ink';
 import { dropOpaqueCanvases } from './canvas-pool';
+import { Strip } from './strip';
 import { stageScale } from './ui';
 
 /** Whether this game can bake a drawing into a texture: a headless game has no renderer. */
@@ -22,6 +23,8 @@ interface Baked {
   scale: number;
   /** How many `Art`s show this texture; at zero it is removed. */
   uses: number;
+  /** Never removed: `Art.keep`. */
+  kept?: boolean;
 }
 
 /** Whole grapheme clusters where the browser can tell them, else code points: a cut never splits a character. */
@@ -39,15 +42,16 @@ export function characters(text: string): string[] {
  * destroyed).
  */
 export class Art {
-  readonly node: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+  readonly node: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics | Strip;
   /** One drawing unit in node scale: a baked Image shows its texture at 1 / pixels per unit, a Graphics at 1. */
   unit = 1;
   private key = '';
   /** Keys kept baked after the layer shows another one, until `unhold`: a rainbow's turns. */
   private held = new Set<string>();
 
-  constructor(private readonly scene: Phaser.Scene, private readonly baked: boolean = canBake(scene)) {
-    this.node = baked ? scene.make.image({ key: '__DEFAULT' }, false) : scene.make.graphics({}, false);
+  /** With `mesh` the baked drawing lies on a `Strip`, for its owner to bend. */
+  constructor(private readonly scene: Phaser.Scene, private readonly baked: boolean = canBake(scene), mesh = false) {
+    this.node = !baked ? scene.make.graphics({}, false) : mesh ? new Strip(scene) : scene.make.image({ key: '__DEFAULT' }, false);
     this.node.once(Phaser.GameObjects.Events.DESTROY, () => this.release());
   }
 
@@ -64,12 +68,12 @@ export class Art {
       return draw(g);
     }
     const meta = this.bake(key, draw, px);
-    const image = this.node as Phaser.GameObjects.Image;
     if (key !== this.key) {
       const old = this.key;
       if (!this.held.has(key)) meta.uses++;
       this.key = key;
-      image.setTexture(key).setOrigin(meta.ax, meta.ay).setScale(meta.scale);
+      if (this.node instanceof Strip) this.node.wear(key, meta.box.left - MARGIN, meta.box.top - MARGIN, meta.scale);
+      else (this.node as Phaser.GameObjects.Image).setTexture(key).setOrigin(meta.ax, meta.ay).setScale(meta.scale);
       if (old && !this.held.has(old)) this.drop(old);
     }
     if (hold) this.held.add(key); // the key's one use is already counted
@@ -106,6 +110,15 @@ export class Art {
     const baked: Baked = { box, ax: (ox * s) / w, ay: (oy * s) / h, scale: 1 / s, uses: 0 };
     (texture.customData as { baked?: Baked }).baked = baked;
     return baked;
+  }
+
+  /** Keeps the texture shown now baked for the life of the game: for what every screen shows, such as the sea. */
+  keep(): void {
+    if (!this.baked || !this.key) return;
+    const baked = (this.scene.textures.get(this.key).customData as { baked: Baked }).baked;
+    if (baked.kept) return;
+    baked.kept = true;
+    baked.uses++;
   }
 
   /** Lets go of every held key but the one shown now. */
@@ -147,7 +160,7 @@ export class Art {
   hide(): void {
     this.node.setVisible(false);
     this.release();
-    if (this.node instanceof Phaser.GameObjects.Image) this.node.setTexture('__DEFAULT');
+    if (!(this.node instanceof Phaser.GameObjects.Graphics)) this.node.setTexture('__DEFAULT');
   }
 }
 

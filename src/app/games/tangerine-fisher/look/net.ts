@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
+import { C } from '../constants';
 import { Art } from './bake';
-import { arcPts, Box, Ink, Pt } from './ink';
+import { arcPts, Box, Ink, pairs, posed, Pt, round } from './ink';
 import { LAYER } from './layers';
 
 /**
@@ -11,7 +12,7 @@ import { LAYER } from './layers';
  * `pulled` (a sack hanging from the granddaughter's rope, its neck just under the waterline at the
  * area's right edge, its body in the water, swinging a little about the neck; a short taut rope to
  * `anchor`). A rope runs from the net to `anchor`.
- * The mesh is thin lines: fish show through it. A scene moves the fish with the net by `lift`.
+ * The mesh is knotted black cord, thin: fish show through it. A scene moves the fish with the net by `lift`.
  */
 
 export type NetOutcome = 'none' | 'torn' | 'pulled';
@@ -47,7 +48,7 @@ export interface Net {
 
 /** A pulled bag's size in stage units, from its neck's knot to the bottom of its weights. */
 export const BAG = { w: 480, h: 300 };
-/** The size a fish is shown at inside a pulled bag: a plain fish about 48 long, a 3x fish about 145. */
+/** The size a fish is shown at inside a pulled bag: a plain fish about 48 long, the biggest about 84. */
 export const PACK_SCALE = 0.5;
 /** The gap between a pulled bag and the area's right edge. */
 const BAG_MARGIN = 40;
@@ -64,9 +65,7 @@ const BAG_APEX = 18;
 const BODY_H = BAG.h - BAG_APEX - 10;
 const CELL = 62;
 const BAG_CELL = 40;
-const INK = 0x1a2233;
-const CORD = 0xf6efd8;
-const ROPE = 0xc9a15a;
+const { ink: INK, paper: PAPER, red: RED, yellow: ROPE, indigo: WEIGHT } = C.print;
 
 type Variant = 'taut' | 'slack' | 'bag' | 'half-l' | 'half-r';
 
@@ -87,6 +86,30 @@ function bagWidth(t: number): number {
 /** The half width of a bag `w` wide at `y` below its knot. */
 export function bagHalf(y: number, w: number = BAG.w): number {
   return y < BAG_APEX ? 0 : (w / 2) * bagWidth((y - BAG_APEX) / BODY_H);
+}
+
+/** A twisted rope `width` thick through `pts`: its black edge, its colour, and a cut across it every so often. */
+function twist(ink: Ink, pts: Pt[], width: number): void {
+  if (pts.length < 2) return;
+  ink.cut(pts, width, INK, { taper: false, rough: 0.2 });
+  ink.cut(pts, width * 0.58, ROPE, { taper: false, rough: 0.2 });
+  const step = width * 1.9;
+  let left = step / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const d = Math.hypot(pts[i].x - a.x, pts[i].y - a.y) || 1;
+    const u = { x: (pts[i].x - a.x) / d, y: (pts[i].y - a.y) / d };
+    for (; left < d; left += step) {
+      const at = (along: number, out: number): Pt => ({ x: a.x + u.x * (left + along) - u.y * out, y: a.y + u.y * (left + along) + u.x * out });
+      ink.segment(at(-width * 0.22, -width * 0.36), at(width * 0.22, width * 0.36), width * 0.17, INK);
+    }
+    left -= d;
+  }
+}
+
+function float(ink: Ink, x: number, y: number, red: boolean): void {
+  ink.print(round(x, y, 14, 13), red ? RED : PAPER, { lw: 3.4, off: 1.5 });
+  ink.cut(pairs([[x - 11, y], [x + 11, y]]), 7, red ? PAPER : RED, { taper: false, rough: 0.15 });
 }
 
 /** Drawn about the top middle of the net (the half variants about their top outer corner). */
@@ -122,27 +145,23 @@ function drawNet(g: Phaser.GameObjects.Graphics, W: number, H: number, variant: 
       if (j - 1 >= 0) { const b = at(i + 1, j - 1); if (keep(a, b)) segs.push([a, b]); }
     }
   }
-  if (bag) ink.poly([...Array.from({ length: 13 }, (_, j) => warp(-W / 2, (j * H) / 12)), ...Array.from({ length: 13 }, (_, j) => warp(W / 2, H - (j * H) / 12))], CORD, 0.16);
-  for (const [a, b] of segs) ink.segment(a, b, 6.5 * thick, INK, 0.7);
-  for (const [a, b] of segs) ink.segment(a, b, 3 * thick, CORD, 0.95);
+  if (bag) ink.poly([...Array.from({ length: 13 }, (_, j) => warp(-W / 2, (j * H) / 12)), ...Array.from({ length: 13 }, (_, j) => warp(W / 2, H - (j * H) / 12))], PAPER, 0.18);
+  segs.forEach(([a, b], i) => ink.segment(a, b, (2.2 + 1.4 * hash(i)) * (bag ? 0.8 : 1), INK));
   // knots
   for (let i = 0; i <= nx; i += 2) for (let j = 0; j <= ny; j += 2) {
     if ((i + j) % 2) continue;
     const p = at(i, j);
-    if (!half || (variant === 'half-l' ? p.x < tearX(p.y, H) - 14 : p.x > tearX(p.y, H) + 14)) ink.circle(p.x, p.y, 3.6 * thick, CORD, 1, 1.8 * thick);
+    if (!half || (variant === 'half-l' ? p.x < tearX(p.y, H) - 14 : p.x > tearX(p.y, H) + 14)) ink.poly(pairs([[0, -7], [6, 0], [0, 7], [-6, 0]]).map(q => ({ x: p.x + q.x * thick, y: p.y + q.y * thick })), INK);
   }
   // the rim: a top rope with floats, a weighted bottom
   const top = (x: number): Pt => warp(x, 0);
   const topPts = Array.from({ length: 21 }, (_, i) => top(-W / 2 + (i * W) / 20));
-  if (!bag && (!half || variant === 'half-l')) ink.line(half ? topPts.filter(p => p.x < tearX(0, H) - 14) : topPts, 16, INK);
-  if (!bag && (!half || variant === 'half-l')) ink.line(half ? topPts.filter(p => p.x < tearX(0, H) - 14) : topPts, 10, ROPE);
-  if (half && variant === 'half-r') { const r = topPts.filter(p => p.x > tearX(0, H) + 14); ink.line(r, 16, INK); ink.line(r, 10, ROPE); }
+  if (!bag) twist(ink, !half ? topPts : topPts.filter(p => (variant === 'half-l' ? p.x < tearX(0, H) - 14 : p.x > tearX(0, H) + 14)), 16);
   if (!bag) {
     for (let i = 0; i <= 6; i++) {
       const p = top(-W / 2 + (i * W) / 6);
       if (half && (variant === 'half-l' ? p.x > tearX(0, H) - 24 : p.x < tearX(0, H) + 24)) continue;
-      ink.circle(p.x, p.y - 12, 13, i % 2 ? 0xffffff : 0xff4d4d, 1, 3.5);
-      ink.ellipse(p.x, p.y - 12, 26, 7, i % 2 ? 0xff4d4d : 0xffffff, 1, 0);
+      float(ink, p.x, p.y - 12, i % 2 === 0);
     }
   }
   const sideL: Pt[] = Array.from({ length: 9 }, (_, j) => warp(-W / 2, (j * H) / 8));
@@ -152,47 +171,37 @@ function drawNet(g: Phaser.GameObjects.Graphics, W: number, H: number, variant: 
   if (!half) edges.push(sideL, sideR, bottom);
   else if (variant === 'half-l') edges.push(sideL, bottom.filter(p => p.x < tearX(H, H) - 14));
   else edges.push(sideR, bottom.filter(p => p.x > tearX(H, H) + 14));
-  for (const e of edges) { if (e.length > 1) { ink.line(e, 11 * (bag ? 0.7 : 1), INK); ink.line(e, 6 * (bag ? 0.7 : 1), ROPE); } }
+  for (const e of edges) twist(ink, e, bag ? 8 : 11);
   if (!bag) for (let i = 1; i < 6; i++) {
     const p = warp(-W / 2 + (i * W) / 6, H);
     if (half && (variant === 'half-l' ? p.x > tearX(H, H) - 20 : p.x < tearX(H, H) + 20)) continue;
-    ink.circle(p.x, p.y + 6, 8, 0x59636f, 1, 3);
+    ink.print(round(p.x, p.y + 6, 9, 9), WEIGHT, { lw: 3, off: 1 });
   }
   // the bridle up to the rope's end
   if (bag) {
     // the cinched neck: a wrapped band, then two loops up to the knot the rope is tied to
     const neck = warp(W / 2, H * 0.07).x;
-    ink.rrect(-neck - 7, H * 0.07 - 8, 2 * neck + 14, 16, 6, ROPE, 1, 3.5);
-    for (let i = -2; i <= 2; i++) ink.segment({ x: i * (neck * 0.4) - 3, y: H * 0.07 - 6 }, { x: i * (neck * 0.4) + 3, y: H * 0.07 + 6 }, 2, 0x8a6a30);
-    ink.line([{ x: -neck, y: H * 0.07 - 6 }, { x: -6, y: -BAG_APEX * 0.7 }, { x: 0, y: -BAG_APEX }], 8, INK);
-    ink.line([{ x: neck, y: H * 0.07 - 6 }, { x: 6, y: -BAG_APEX * 0.7 }, { x: 0, y: -BAG_APEX }], 8, INK);
-    ink.line([{ x: -neck, y: H * 0.07 - 6 }, { x: -6, y: -BAG_APEX * 0.7 }, { x: 0, y: -BAG_APEX }], 4, ROPE);
-    ink.line([{ x: neck, y: H * 0.07 - 6 }, { x: 6, y: -BAG_APEX * 0.7 }, { x: 0, y: -BAG_APEX }], 4, ROPE);
-    ink.circle(0, -BAG_APEX, 9, ROPE, 1, 3.5);
+    ink.rrect(-neck - 7, H * 0.07 - 8, 2 * neck + 14, 16, 6, RED, 1, 3.5, INK);
+    for (let i = -2; i <= 2; i++) ink.segment({ x: i * (neck * 0.4) - 3, y: H * 0.07 - 6 }, { x: i * (neck * 0.4) + 3, y: H * 0.07 + 6 }, 2, INK);
+    for (const s of [-1, 1]) twist(ink, [{ x: s * neck, y: H * 0.07 - 6 }, { x: s * 6, y: -BAG_APEX * 0.7 }, { x: 0, y: -BAG_APEX }], 8);
+    ink.print(round(0, -BAG_APEX, 9, 9), ROPE, { lw: 3.5, off: 0 });
     // weights at the bottom
-    for (const dx of [-14, 0, 14]) ink.circle(dx, H + 4, 6, 0x59636f, 1, 3);
+    for (const dx of [-14, 0, 14]) ink.print(round(dx, H + 4, 6.5, 6.5), WEIGHT, { lw: 2.6, off: 0.8 });
   } else if (!half) {
-    ink.line([top(-W / 2), { x: 0, y: -APEX }, top(W / 2)], 6, INK);
-    ink.line([top(-W / 2), { x: 0, y: -APEX }, top(W / 2)], 3, ROPE);
-    ink.circle(0, -APEX, 9, ROPE, 1, 3.5);
-  } else if (variant === 'half-l') {
-    ink.line([top(-W / 2), { x: -W / 4, y: -APEX * 0.5 }], 6, INK);
+    twist(ink, [top(-W / 2), { x: -W / 4, y: -APEX * 0.62 }, { x: 0, y: -APEX }], 7);
+    twist(ink, [top(W / 2), { x: W / 4, y: -APEX * 0.62 }, { x: 0, y: -APEX }], 7);
+    ink.print(round(0, -APEX, 10, 10), ROPE, { lw: 3.5, off: 0 });
   } else {
-    ink.line([top(W / 2), { x: W / 4, y: -APEX * 0.5 }], 6, INK);
+    const s = variant === 'half-l' ? -1 : 1;
+    twist(ink, [top((s * W) / 2), { x: (s * W) / 4, y: -APEX * 0.5 }], 7);
   }
   return ink.box;
 }
 
-/** A rope `len` long from its origin straight down: ink edge, a plied body, a twist every few units and a highlight. */
-function ropeDraw(g: Phaser.GameObjects.Graphics, len: number, fine: boolean): Box {
+/** A rope `len` long from its origin straight down. */
+function ropeDraw(g: Phaser.GameObjects.Graphics, len: number): Box {
   const ink = new Ink(g);
-  const a: Pt = { x: 0, y: 0 };
-  const b: Pt = { x: 0, y: len };
-  ink.segment(a, b, fine ? 12 : 11, INK);
-  ink.segment(a, b, fine ? 8 : 6.5, ROPE);
-  const step = fine ? 7 : 9;
-  for (let y = 3; y < len - 3; y += step) ink.segment({ x: fine ? -4 : -3, y }, { x: fine ? 4 : 3, y: y + (fine ? 4 : 5) }, fine ? 2.4 : 2, 0x8a6a30);
-  if (fine) ink.segment({ x: -1.8, y: 2 }, { x: -1.8, y: len - 2 }, 1.6, 0xf3dfa3, 0.8);
+  twist(ink, [{ x: 0, y: 0 }, { x: 0, y: len / 2 }, { x: 0, y: len }], 11);
   return ink.box;
 }
 
@@ -212,7 +221,7 @@ export function createNet(scene: Phaser.Scene, area: Box, waterline: number): Ne
   let ropeKey = '';
   const ropeFor = (pulled: boolean): void => {
     const key = pulled ? 'net-rope:pulled' : 'net-rope';
-    if (key !== ropeKey) { ropeKey = key; rope.show(key, g => ropeDraw(g, pulled ? ROPE_LEN : 64, pulled)); }
+    if (key !== ropeKey) { ropeKey = key; rope.show(key, g => ropeDraw(g, pulled ? ROPE_LEN : 64)); }
   };
   const object = scene.make.container({}, false).add([rope.node, mesh.node, left.node, right.node]).setDepth(LAYER.net);
   const travel = Math.max(0, area.bottom - waterline);
@@ -251,8 +260,8 @@ export function createNet(scene: Phaser.Scene, area: Box, waterline: number): Ne
     const accentNow = accentAt === null || !animated ? 0 : accentDy * (1 - ease(Math.min(1, (time - accentAt) / 480)));
     if (!bagged) top += accentNow;
     accent = bagged ? 0 : accentNow;
-    swing = bagged && animated ? Math.sin(time / 700) * SWING : 0;
-    const sway = animated && !bagged ? Math.sin(time / 520) * (safe ? 10 : 3) : 0;
+    swing = bagged && animated ? Math.sin(posed(time) / 700) * SWING : 0;
+    const sway = animated && !bagged ? Math.sin(posed(time) / 520) * (safe ? 10 : 3) : 0;
     const torn = outcome === 'torn';
     const mx = cx;
     ropeFor(bagged);
@@ -325,7 +334,7 @@ export function createNet(scene: Phaser.Scene, area: Box, waterline: number): Ne
   };
 }
 
-/** One fish to pack: its growth (`sizeOf(streak)`, 1 to 3) and whether it is the player's own. */
+/** One fish to pack: its growth (`sizeOf(streak)`, 1 to 1.75) and whether it is the player's own. */
 export interface PackItem { size: number; mine?: boolean }
 export interface Packed { x: number; y: number; scale: number }
 
@@ -387,23 +396,22 @@ export function packFish(items: readonly PackItem[], pack: Box): Packed[] {
 
 export interface Mark {
   /** The ring round the player's own fish in a pulled bag, at `LAYER.mark`. Add it directly to the scene. */
-  readonly object: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+  readonly object: Art['node'];
   /** Rings a fish of growth `size` shown at `scale`, centred at (x, y). Keeps the pulse `tick` set: call it before or after `tick`. */
   place(x: number, y: number, size: number, scale: number): void;
   tick(timeMs: number, motion: boolean): void;
   destroy(): void;
 }
 
-/** A glowing ring, for the player's own fish among the others in a bag. */
+/** A yellow ring, for the player's own fish among the others in a bag. */
 export function createMark(scene: Phaser.Scene): Mark {
   const art = new Art(scene);
   art.show('net-mark', g => {
     const ink = new Ink(g);
-    const ring = arcPts(0, 0, 66, 54, 0, 2 * Math.PI, 28);
-    ink.poly(ring, 0xfff3a0, 0.35);
-    ink.frame(ring, 12, INK);
-    ink.frame(ring, 7, 0xffd23f);
-    ink.frame(arcPts(0, 0, 66, 54, 0.1 * Math.PI, 0.6 * Math.PI, 8), 2.5, 0xffffff, 0.9);
+    const ring = round(0, 0, 66, 54, 14);
+    ink.poly(arcPts(0, 0, 66, 54, 0, 2 * Math.PI, 28), ROPE, 0.25);
+    ink.cut(ring, 13, INK, { closed: true });
+    ink.cut(ring, 7.5, ROPE, { closed: true, rough: 0.25 });
     return ink.box;
   });
   art.node.setDepth(LAYER.mark);

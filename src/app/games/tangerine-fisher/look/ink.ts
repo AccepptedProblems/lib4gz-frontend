@@ -71,19 +71,51 @@ export function rrectPts(x: number, y: number, w: number, h: number, r: number):
   ];
 }
 
-/** The ribbon of constant width round an open centre line, as a closed point list. `taper` shrinks the width to that share at the end. */
-export function ribbonPts(center: Pt[], width: number, taper = 1): Pt[] {
+/** How long one pose shows, in ms, and the start of the pose that shows at `ms`: a print's parts move in steps. */
+export const POSE_MS = 1000 / C.fish.posesPerSecond;
+export const posed = (ms: number): number => Math.floor(ms / POSE_MS) * POSE_MS;
+
+/** `[x, y]` pairs as points. */
+export const pairs = (list: readonly (readonly number[])[]): Pt[] => list.map(([x, y]) => ({ x, y }));
+
+/** A printed label's outline: a rectangle whose corners step in by `n`. `x, y` is the top left. */
+export function labelPts(x: number, y: number, w: number, h: number, n: number): Pt[] {
+  const r = x + w;
+  const b = y + h;
+  return pairs([[x + n, y], [r - n, y], [r - n, y + n], [r, y + n], [r, b - n], [r - n, b - n], [r - n, b], [x + n, b], [x + n, b - n], [x, b - n], [x, y + n], [x + n, y + n]]);
+}
+
+/** An ellipse as a few points for `Ink.print` to smooth. */
+export const round = (x: number, y: number, rx: number, ry = rx, n = 10): Pt[] => arcPts(x, y, rx, ry, 0, Math.PI * 2, n).slice(0, n);
+
+/** A curl from its outside in: clouds, plants, cheeks. */
+export const curl = (x: number, y: number, r: number, turns = 1.6, a0 = 0, dir: 1 | -1 = 1): Pt[] =>
+  Array.from({ length: 16 }, (_, i) => {
+    const k = i / 15;
+    const a = a0 + dir * k * turns * Math.PI * 2;
+    return { x: x + Math.cos(a) * r * (1 - k * 0.86), y: y + Math.sin(a) * r * (1 - k * 0.86) };
+  });
+
+/** How a knife cuts a line: `rough` is how much its width swells, `taper` thins its ends (default: an open line's). */
+export interface Cut { closed?: boolean; rough?: number; taper?: boolean; alpha?: number }
+
+/** A line of uneven width through `pts`, as a closed point list. `seed` tells one line's swelling from another's. */
+export function cutPts(pts: Pt[], width: number, seed: number, { closed = false, rough = 0.4, taper = !closed }: Cut = {}): Pt[] {
+  const s = closed ? spline(pts, 7) : curve(pts, 7);
+  if (closed) s.push(s[0]);
+  const n = s.length;
   const left: Pt[] = [];
   const right: Pt[] = [];
-  center.forEach((p, i) => {
-    const a = center[Math.max(0, i - 1)];
-    const b = center[Math.min(center.length - 1, i + 1)];
+  s.forEach((p, i) => {
+    const a = i === 0 ? (closed ? s[n - 2] : p) : s[i - 1];
+    const b = i === n - 1 ? (closed ? s[1] : p) : s[i + 1];
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const nx = -(b.y - a.y) / l;
-    const ny = (b.x - a.x) / l;
-    const w = (width / 2) * (1 - (1 - taper) * (i / Math.max(1, center.length - 1)));
-    left.push({ x: p.x + nx * w, y: p.y + ny * w });
-    right.push({ x: p.x - nx * w, y: p.y - ny * w });
+    // a closed line's swelling fades out over its last points, so it meets its own start
+    const swell = rough * (Math.sin(i * 0.7 + seed) * 0.6 + Math.sin(i * 1.9 + seed * 2.3) * 0.4) * (closed ? Math.min(1, i / 4, (n - 1 - i) / 4) : 1);
+    const end = taper ? Math.min(1, 0.2 + Math.min(i, n - 1 - i) / (n * 0.2)) : 1;
+    const w = (width / 2) * (1 + swell) * end;
+    left.push({ x: p.x - ((b.y - a.y) / l) * w, y: p.y + ((b.x - a.x) / l) * w });
+    right.push({ x: p.x + ((b.y - a.y) / l) * w, y: p.y - ((b.x - a.x) / l) * w });
   });
   return [...left, ...right.reverse()];
 }
@@ -98,14 +130,35 @@ export class Ink {
   private ox = 0;
   private oy = 0;
   private k = 1;
+  /** Lines cut so far: each swells in its own way, and the same drawing comes out the same every time. */
+  private cuts = 0;
+  private hold: ((p: Pt) => Pt) | null = null;
+  private single: { color: number; lw: number } | null = null;
 
   constructor(readonly g: Phaser.GameObjects.Graphics) {}
 
-  /** Everything drawn after this is scaled by `k` about the origin and moved to `(x, y)`: a drawing set inside a bigger one, such as a jellyfish in a strip. Line widths scale too. */
+  /** Everything drawn after this is scaled by `k` about the origin and moved to `(x, y)`: a drawing set inside a bigger one, such as a head in a portrait. Line widths scale too. */
   place(x = 0, y = 0, k = 1): this {
     this.ox = x;
     this.oy = y;
     this.k = k;
+    return this;
+  }
+
+  /** Every shape drawn after this stops at the edges of `box`, for a print that runs off its paper. */
+  within(box: Box): this {
+    return this.inside(q => ({ x: Math.min(box.right, Math.max(box.left, q.x)), y: Math.min(box.bottom, Math.max(box.top, q.y)) }));
+  }
+
+  /** Every shape drawn after this has its points moved by `hold`, which keeps them inside some outline; null lets them go. */
+  inside(hold: ((p: Pt) => Pt) | null): this {
+    this.hold = hold;
+    return this;
+  }
+
+  /** Every shape drawn after this is one flat colour with a line `lw` wide round it: a drawing's silhouette, a little larger. */
+  flat(color: number, lw: number): this {
+    this.single = { color, lw };
     return this;
   }
 
@@ -114,7 +167,8 @@ export class Ink {
   }
 
   private pts(p: Pt[]): Pt[] {
-    return this.k === 1 && this.ox === 0 && this.oy === 0 ? p : p.map(q => this.pt(q));
+    const placed = this.k === 1 && this.ox === 0 && this.oy === 0 ? p : p.map(q => this.pt(q));
+    return this.hold ? placed.map(this.hold) : placed;
   }
 
   private grow(xs: number[], ys: number[], pad: number): void {
@@ -125,6 +179,10 @@ export class Ink {
   }
 
   poly(pts: Pt[], fill: number, alpha = 1, lw = 0, line = INK, lineAlpha = 1): void {
+    if (this.single) {
+      fill = line = this.single.color;
+      lw = this.single.lw;
+    }
     const p = this.pts(pts);
     lw *= this.k;
     this.g.fillStyle(fill, alpha).fillPoints(p, true);
@@ -132,38 +190,16 @@ export class Ink {
     this.grow(p.map(q => q.x), p.map(q => q.y), lw / 2);
   }
 
-  outline(pts: Pt[], lw: number): void {
-    const p = this.pts(pts);
-    lw *= this.k;
-    this.g.lineStyle(lw, INK, 1).strokePoints(p, true);
-    this.grow(p.map(q => q.x), p.map(q => q.y), lw / 2);
-  }
-
   circle(x: number, y: number, r: number, fill: number, alpha = 1, lw = 0): void {
+    if (this.single) {
+      fill = this.single.color;
+      r += this.single.lw / 2;
+    }
     const c = this.pt({ x, y });
     r *= this.k;
     lw *= this.k;
     this.g.fillStyle(fill, alpha).fillCircle(c.x, c.y, r);
     if (lw > 0) this.g.lineStyle(lw, INK, 1).strokeCircle(c.x, c.y, r);
-    this.grow([c.x - r, c.x + r], [c.y - r, c.y + r], lw / 2);
-  }
-
-  ellipse(x: number, y: number, w: number, h: number, fill: number, alpha = 1, lw = 0): void {
-    const c = this.pt({ x, y });
-    w *= this.k;
-    h *= this.k;
-    lw *= this.k;
-    this.g.fillStyle(fill, alpha).fillEllipse(c.x, c.y, w, h);
-    if (lw > 0) this.g.lineStyle(lw, INK, 1).strokeEllipse(c.x, c.y, w, h);
-    this.grow([c.x - w / 2, c.x + w / 2], [c.y - h / 2, c.y + h / 2], lw / 2);
-  }
-
-  /** A circle's edge alone, in any colour. */
-  ring(x: number, y: number, r: number, lw: number, color: number, alpha = 1): void {
-    const c = this.pt({ x, y });
-    r *= this.k;
-    lw *= this.k;
-    this.g.lineStyle(lw, color, alpha).strokeCircle(c.x, c.y, r);
     this.grow([c.x - r, c.x + r], [c.y - r, c.y + r], lw / 2);
   }
 
@@ -197,8 +233,14 @@ export class Ink {
     this.poly(rrectPts(x, y, w, h, r), fill, alpha, lw, line, lineAlpha);
   }
 
-  /** A thick open stroke with ink edges: a fat line drawn as a ribbon. */
-  tube(center: Pt[], width: number, fill: number, taper = 1, alpha = 1, lw = 3, lineAlpha = 1): void {
-    this.poly(ribbonPts(center, width, taper), fill, alpha, lw, INK, lineAlpha);
+  /** A key line cut in wood: through `pts`, of uneven width. */
+  cut(pts: Pt[], width: number, color: number = C.print.ink, how: Cut = {}): void {
+    this.poly(cutPts(pts, width, ++this.cuts, how), color, how.alpha ?? 1);
+  }
+
+  /** A shape as Đông Hồ prints it: its flat colour first, `off` out of register, then its key line. `lw` 0 leaves the colour alone. */
+  print(pts: Pt[], fill: number, { lw = 3.2, off = 2, rough = 0.45 }: { lw?: number; off?: number; rough?: number } = {}): void {
+    this.poly(spline(pts, 7).map(p => ({ x: p.x + off, y: p.y + off * 0.7 })), fill);
+    if (lw > 0) this.cut(pts, lw, C.print.ink, { closed: true, rough });
   }
 }

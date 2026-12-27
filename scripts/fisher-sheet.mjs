@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Saves one screen of Tangerine Fisher's contact sheet as a PNG: screen 1 (the fish, the
-// default) or screen 2 (everything else).
+// default), 3 (inked, rainbow, own and turning), 4 (thirty fish) or 2 (everything else).
 //
 //   npm run build
-//   node scripts/fisher-sheet.mjs <output.png> [1|2]
+//   node scripts/fisher-sheet.mjs <output.png> [1|2|3|4]
 //
 // It serves the existing build from dist/lib4gz-fe/browser on a local port, starts headless Brave
 // (CHROME_BIN overrides the path) with a throwaway profile, and drives it over the DevTools
@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 const OUT = process.argv[2];
 const SCREEN = process.argv[3] ?? '1';
-if (!OUT || !['1', '2'].includes(SCREEN)) {
-  console.error('usage: node scripts/fisher-sheet.mjs <output.png> [1|2]');
+if (!OUT || !['1', '2', '3', '4'].includes(SCREEN)) {
+  console.error('usage: node scripts/fisher-sheet.mjs <output.png> [1|2|3|4]');
   process.exit(2);
 }
 const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
 import { bridgeOf, GameData } from '../bridge';
-import { backdrop, button, clearScene, setupStage, wrapText } from '../look/ui';
+import { button, clearScene, setupStage, wrapText } from '../look/ui';
+import { backdrop } from './backdrop';
 import { guarded } from './guard';
 import { DEMO_KEY, SCENE } from './keys';
 
@@ -32,11 +33,11 @@ export class BootScene extends Phaser.Scene {
     const cx = UI.stage.w / 2;
     const cy = UI.stage.h / 2;
     if (data.loading) {
-      wrapText(this, cx, cy, 'Loading…', UI.stage.w - 2 * UI.pad, { size: UI.font.heading });
+      wrapText(this, cx, cy, 'Loading…', UI.stage.w - 2 * UI.pad, { size: UI.font.heading, halo: true });
       return;
     }
     if (data.error) {
-      wrapText(this, cx, cy - 60, data.error, UI.stage.w - 4 * UI.pad, { color: UI.colors.danger, size: UI.font.heading });
+      wrapText(this, cx, cy - 60, data.error, UI.stage.w - 4 * UI.pad, { color: UI.colors.danger, size: UI.font.heading, halo: true });
       button(this, cx, cy + 60, 'Retry', () => bridgeOf(this).intent('retry'));
       return;
     }

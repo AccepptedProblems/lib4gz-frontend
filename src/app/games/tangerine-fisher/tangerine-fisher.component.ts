@@ -69,7 +69,7 @@ interface FinishedState {
   template: '<div #stage class="stage"></div>',
   styles: [
     `:host { display: block }`,
-    `.stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 80vh; overflow: hidden; background: #0b6fa8 }`,
+    `.stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 80vh; overflow: hidden; background: #2d4d68 }`,
     `.stage canvas { touch-action: none; user-select: none }`,
   ],
 })
@@ -175,7 +175,7 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Creates the Phaser game outside the zone once the fonts have loaded. */
-  private startGame(bridge: Bridge, sheet: 0 | 1 | 2, demo = false): void {
+  private startGame(bridge: Bridge, sheet: number, demo = false): void {
     const ratio = Math.min(window.devicePixelRatio || 1, C.ui.maxPixelRatio);
     this.zone.runOutsideAngular(() => {
       // The canvas measures text with whatever font is registered when the game boots, so the
@@ -191,7 +191,7 @@ export class TangerineFisherComponent implements AfterViewInit, OnDestroy {
           parent: this.stage().nativeElement,
           width: Math.round(C.ui.stage.w * ratio),
           height: Math.round(C.ui.stage.h * ratio),
-          backgroundColor: C.ui.colors.seaBottom,
+          backgroundColor: C.ui.colors.ground,
           scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, expandParent: false },
           callbacks: { preBoot: game => { game.registry.set(BRIDGE_KEY, bridge); game.registry.set(SHEET_KEY, sheet); game.registry.set(DEMO_KEY, demo); game.registry.set(DEVICE_KEY, this.device); game.registry.set(SOUND_KEY, this.sound); attachVisits(game, this.visits); } },
           // The sheet is captured as a picture, which a WebGL canvas gives only if it keeps its buffer.
@@ -526,30 +526,29 @@ export function browserDevice(win: Window = window): Device {
   };
 }
 
-/** 1 or 2 when the address carries `?sheet=1` or `?sheet=2`: a screen of the contact sheet, which makes no server call; else 0. */
-function sheetScreen(): 0 | 1 | 2 {
-  const screen = new URLSearchParams(window.location.search).get('sheet');
-  return screen === '1' ? 1 : screen === '2' ? 2 : 0;
+/** 1 to 4 when the address carries `?sheet=1` to `?sheet=4`: a screen of the contact sheet, which makes no server call; else 0. */
+function sheetScreen(): number {
+  const screen = new URLSearchParams(window.location.search).get('sheet') ?? '';
+  return /^[1-4]$/.test(screen) ? Number(screen) : 0;
 }
 
-/** Open Sans's subset files in `public/fonts/` and the characters each covers (Fontsource's ranges). */
-const READ_SUBSETS: readonly [string, string][] = [
+/** The subset files of each typeface in `public/fonts/` and the characters each covers (Google Fonts' ranges). */
+const SUBSETS: readonly [string, string][] = [
   ['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
   ['latin-ext', 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'],
   ['vietnamese', 'U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB'],
 ];
 
 /**
- * Registers the game's typefaces from `public/fonts/`: Oswald, and Open Sans for typed text.
+ * Registers the game's typefaces from `public/fonts/`: Pattaya, and Be Vietnam Pro for reading.
  * Resolves either way: offline, or in a browser without `FontFace`, the canvas falls back to the
  * rest of each stack.
  */
 function loadFonts(): Promise<void> {
   if (typeof FontFace === 'undefined') return Promise.resolve();
   return Promise.all([
-    loadFace(C.ui.font.family, '/fonts/oswald-variable.woff2', { weight: '200 700' }),
-    ...READ_SUBSETS.map(([subset, unicodeRange]) =>
-      loadFace(C.ui.read.family, `/fonts/open-sans-${subset}.woff2`, { weight: '300 800', unicodeRange })),
+    ...[C.ui.font, C.ui.read].flatMap(({ family, files }) => SUBSETS.map(([subset, unicodeRange]) =>
+      loadFace(family, `/fonts/${files}-${subset}.woff2`, { weight: '100 900', unicodeRange }))),
   ]).then(() => undefined);
 }
 

@@ -41,6 +41,7 @@ export interface AnswerField {
 
 /** The class of the bar's element, for specs and for nothing else. */
 export const ANSWER_FIELD_CLASS = 'fisher-answer';
+const K = C.ui.colors;
 
 let ids = 0;
 
@@ -57,7 +58,7 @@ export function openAnswerField(host: HTMLElement, opts: AnswerFieldOptions): An
   Object.assign(form.style, {
     position: 'absolute', left: '0', right: '0', bottom: '0', zIndex: '5', boxSizing: 'border-box',
     display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', padding: '8px 12px',
-    background: 'rgba(14, 42, 71, 0.92)', color: '#ffffff', fontFamily: '"Open Sans", Arial, sans-serif',
+    background: '#f3e6c6', color: K.text, borderTop: `4px solid ${K.text}`, fontFamily: C.ui.read.stack,
     opacity: '0', transition: `opacity ${C.ui.fadeMs}ms ease`,
   } satisfies Partial<CSSStyleDeclaration>);
 
@@ -78,20 +79,20 @@ export function openAnswerField(host: HTMLElement, opts: AnswerFieldOptions): An
   // 16 px at least, or a phone zooms the page in when the field takes focus.
   Object.assign(input.style, {
     flex: '1 1 200px', minWidth: '0', minHeight: '44px', boxSizing: 'border-box', fontSize: '18px', padding: '6px 12px',
-    border: '2px solid #f0cf91', borderRadius: '10px', background: '#fff4dc', color: '#0e2a47', fontFamily: 'inherit',
+    border: `3px solid ${K.text}`, borderRadius: '0', background: K.onDark, color: K.text, fontFamily: 'inherit',
   });
 
   const button = doc.createElement('button');
   button.type = 'submit';
   button.textContent = 'Send';
   Object.assign(button.style, {
-    minHeight: '48px', minWidth: '96px', padding: '0 20px', fontSize: '18px', fontWeight: '700', border: '0',
-    borderRadius: '12px', background: '#ff8a1f', color: '#ffffff', cursor: 'pointer', fontFamily: 'inherit',
+    minHeight: '48px', minWidth: '96px', padding: '0 20px', fontSize: '18px', fontWeight: '700', border: `3px solid ${K.text}`,
+    borderRadius: '0', boxShadow: `4px 4px 0 ${K.text}`, background: '#e6a82c', color: K.text, cursor: 'pointer', fontFamily: 'inherit',
   });
 
   const verdict = doc.createElement('div');
   verdict.setAttribute('aria-live', 'polite');
-  Object.assign(verdict.style, { flex: '1 0 100%', fontSize: '15px', fontWeight: '600', color: '#ffd23f', minHeight: '0' });
+  Object.assign(verdict.style, { flex: '1 0 100%', fontSize: '15px', fontWeight: '600', color: K.danger, minHeight: '0' });
 
   // Over the field, whole: never cut, it scrolls within three lines' height. Hidden until a keyboard lifts the bar.
   const question = doc.createElement('div');

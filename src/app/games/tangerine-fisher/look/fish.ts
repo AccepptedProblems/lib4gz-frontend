@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
 import { FISH, FishLook, lookOf } from './fish-catalogue';
-import { drawBody, drawSlime, drawTail, growth, hueCss, PHASES, shapeOf, tailRise } from './fish-draw';
+import { drawBody, drawTail, EDGE, FishStyle, hueCss, jointOf, lengthOf, PHASES, PLAIN, reachOf } from './fish-draw';
+import { Level } from './fish-dress';
 import { Art, canBake, characters, safeText } from './bake';
 import { Box, offset, union } from './ink';
 import { LAYER } from './layers';
-import { stageScale } from './ui';
+import { Strip } from './strip';
+import { Column, columnAt, FACING, Turn } from './swim-wave';
+import { accentRoom, stageScale } from './ui';
 
 /**
  * The only thing a scene may import from the fish drawings. A scene asks for a fish, tells it
@@ -18,14 +21,18 @@ const F = C.fish;
 export interface FishState {
   /** Shown above the fish. Typed by a person: may hold Vietnamese letters. */
   name: string;
-  /** The right answers in a row. Sets the fatness and the title. */
+  /** The right answers in a row. Sets which of the three drawings and the title. */
   streak: number;
   /** The moving rainbow on the tail and the name. */
   rainbow: boolean;
-  /** The see-through green goo. */
+  /** Covered in a jellyfish's black ink. */
   slimed: boolean;
   /** 1 faces right, -1 faces left. */
   facing: 1 | -1;
+  /** The player's own: a yellow edge round it. */
+  edged: boolean;
+  /** Without its scale lines: one of a crowd. */
+  bare: boolean;
 }
 
 export interface Fish {
@@ -79,12 +86,17 @@ export function depthOf(streak: number): number {
 /** The depth of every fish's label: above every fish depth `depthOf` can give. */
 export const LABEL_DEPTH = LAYER.label;
 
+/** Which of its three drawings a fish of this streak wears: it changes with the titles. */
+export function levelOf(streak: number): Level {
+  return Math.min(2, F.titles.filter(t => streak >= t.from).length) as Level;
+}
+
 /**
- * How many times the plain fish a fish of this streak is drawn, in length and height: 1 to 3. A holder such as the
- * octopus sizes itself by it. The plain fish itself is drawn at `C.fish.scale`.
+ * How many times the plain fish a fish of this streak is drawn, in length and height. A holder such as a jellyfish's tentacle
+ * sizes itself by it. The plain fish itself is drawn at `C.fish.scale`.
  */
 export function sizeOf(streak: number): number {
-  return growth(fatnessOf(streak));
+  return F.sizes[levelOf(streak)];
 }
 
 /** The title a streak has earned, or null. */
@@ -98,16 +110,14 @@ export function createFish(scene: Phaser.Scene, lookId: string): Fish {
 }
 
 /** A still fish with no name, fitted to a `size` square and centred on the origin: for pickers. */
-export function fishPortrait(scene: Phaser.Scene, lookId: string, size: number, fatness = 0): Phaser.GameObjects.Container {
+export function fishPortrait(scene: Phaser.Scene, lookId: string, size: number, streak = 0): Phaser.GameObjects.Container {
   const look = lookOf(lookId);
-  const fat = fatnessOf(fatness);
-  const baked = canBake(scene);
-  const tail = new Art(scene, baked);
-  const body = new Art(scene, baked);
-  const b = body.show(`fish:${look.id}:${fat}`, g => drawBody(g, look, fat));
-  const tb = tail.show(tailKey(look, fat, null, false), g => drawTail(g, look, fat, { phase: null, slimed: false }));
-  const J = shapeOf(look, fat).J;
-  const box = union(b, offset(tb, J.x, J.y));
+  const level = levelOf(streak);
+  const tail = new Art(scene);
+  const body = new Art(scene);
+  const J = jointOf(look, level);
+  const b = body.show(keyOf('fish', look, level, PLAIN), g => drawBody(g, look, level, PLAIN));
+  const box = union(b, offset(tail.show(keyOf('fish-tail', look, level, PLAIN), g => drawTail(g, look, level, PLAIN)), J.x, J.y));
   const cx = (box.left + box.right) / 2;
   const cy = (box.top + box.bottom) / 2;
   tail.node.setPosition(J.x - cx, J.y - cy);
@@ -115,51 +125,69 @@ export function fishPortrait(scene: Phaser.Scene, lookId: string, size: number, 
   return scene.make.container({}, false).add([tail.node, body.node]).setScale(size / Math.max(box.right - box.left, box.bottom - box.top));
 }
 
-function tailKey(look: FishLook, fat: number, step: number | null, slimed: boolean): string {
-  return `fish-tail:${look.id}:${fat}:${step === null ? 'own' : step}${slimed ? ':slime' : ''}`;
+function keyOf(part: 'fish' | 'fish-tail', look: FishLook, level: Level, { step, inked, edge, bare }: FishStyle): string {
+  return `${part}:${look.id}:${level}${step === null ? '' : `:turn${step}`}${inked ? ':inked' : ''}${edge ? ':edge' : ''}${bare ? ':bare' : ''}`;
 }
 
-/** The tail's turn at its widest, in radians, for a fish of fatness `fat`. */
-function flapOf(fat: number): number {
-  return 0.26 * (1 - 0.5 * (fat / F.maxFatness));
-}
 /** How far the body bobs, up and down. */
 const BOB = 2.5;
+/** A turn's poses: how wide the front and the rear are drawn, below 0 still facing the old way. The head goes first. */
+export const TURN: readonly (readonly [front: number, rear: number])[] = [[-0.5, -0.9], [0.4, -0.5], [0.8, 0.4], [0.95, 0.8]];
+const KEYS = [[-1, -1], ...TURN, [1, 1]];
 
+/** The turn `poses` of its poses in, smooth between them, begun at `from`: a fish sent back in mid-turn goes on from where it is. Null once it is over. */
+export function turnAfter(poses: number, from: Turn = { front: -1, rear: -1 }): Turn | null {
+  const i = Math.floor(Math.max(0, poses));
+  if (i >= KEYS.length - 1) return null;
+  const t = Math.max(0, poses) - i;
+  const between = (end: 0 | 1): number => KEYS[i][end] + (KEYS[i + 1][end] - KEYS[i][end]) * t;
+  const begun = (start: number, width: number): number => 1 - ((1 - width) * (1 - start)) / 2;
+  return { front: begun(from.front, between(0)), rear: begun(from.rear, between(1)) };
+}
+
+/** A tail and a body, each with its yellow edge under it, all on meshes that one wave bends. */
 class FishView implements Fish {
   readonly object: Phaser.GameObjects.Container;
+  readonly label: Phaser.GameObjects.Container;
   private readonly flipper: Phaser.GameObjects.Container;
   private readonly tail: Art;
   private readonly body: Art;
-  private readonly slime: Art;
-  readonly label: Phaser.GameObjects.Container;
-  private labelDy = 0;
+  /** The yellow edge. */
+  private readonly edges: [tail: Art, body: Art];
   private nameText: Phaser.GameObjects.Text | null = null;
   /** A rainbow name has one Text per turn, each painted once, made when its turn first comes. */
   private phaseTexts: (Phaser.GameObjects.Text | undefined)[] = [];
   private destroyed = false;
 
-  private state: FishState = { name: '', streak: 0, rainbow: false, slimed: false, facing: 1 };
+  private state: FishState = { name: '', streak: 0, rainbow: false, slimed: false, facing: 1, edged: false, bare: false };
+  private level: Level = 0;
   /** What is drawn now. */
-  private fat = -1;
+  private bodyDrawn = '';
   private tailDrawn = '';
-  private slimeDrawn = '';
   private labelDrawn = '';
-  private bodyBox: Box = { left: 0, right: 0, top: 0, bottom: 0 };
-  private tailBox: Box = { left: 0, right: 0, top: 0, bottom: 0 };
-  private slimeBox: Box = { left: 0, right: 0, top: 0, bottom: 0 };
   /** The rainbow's turn: how many `rainbowMs` of time have passed, 0 when still. */
   private step = 0;
   /** Keeps neighbours from swimming in step. */
   private phase = 0;
+  /** When the turn under way began, or null. */
+  private turnAt: number | null = null;
+  private now: number | null = null;
+  private turn: Turn = FACING;
+  private turnFrom: Turn = FACING;
+  /** Where the wave is, and how strong: `C.fish.swim.rest` in still water, 1 in a fast swim, 0 with motion off. */
+  private beat = 0;
+  private effort = 0;
+  /** Where the fish was at its last frame. */
+  private was: { x: number; y: number; at: number } | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly look: FishLook) {
     const baked = canBake(scene);
-    this.tail = new Art(scene, baked);
-    this.body = new Art(scene, baked);
-    this.slime = new Art(scene, baked);
-    this.slime.node.setVisible(false);
-    this.flipper = scene.make.container({}, false).add([this.tail.node, this.body.node, this.slime.node]);
+    const art = (): Art => new Art(scene, baked, true);
+    this.tail = art();
+    this.body = art();
+    this.edges = [art(), art()];
+    for (const e of this.edges) e.setVisible(false);
+    this.flipper = scene.make.container({}, false).add([this.edges[0].node, this.edges[1].node, this.tail.node, this.body.node]);
     this.label = scene.make.container({}, false).setDepth(LABEL_DEPTH);
     this.object = scene.make.container({}, false).add([this.flipper]);
     this.flipper.y = F.lift;
@@ -172,6 +200,10 @@ class FishView implements Fish {
     const next = { ...this.state, ...state };
     next.name = (next.name ?? '').normalize('NFC');
     next.streak = Math.max(0, Math.floor(next.streak) || 0);
+    if (next.facing !== this.state.facing) {
+      this.turnAt = this.now;
+      this.turn = this.turnFrom = { front: -this.turn.front, rear: -this.turn.rear }; // the same fish, seen from its new side
+    }
     this.state = next;
     this.apply();
   }
@@ -195,25 +227,45 @@ class FishView implements Fish {
       this.step = step;
       if (this.state.rainbow) this.paintRainbow();
     }
-    if (motion) {
-      const p = timeMs / 1000 + this.phase;
-      this.tail.node.rotation = Math.sin(p * 7) * flapOf(this.fat);
-      this.flipper.y = F.lift + Math.sin(p * 2.4) * BOB;
-    } else {
-      this.tail.node.rotation = 0;
-      this.flipper.y = F.lift;
+    this.now = motion ? timeMs : null;
+    if (!motion) this.turnAt = null;
+    const turn = this.turnAt === null ? null : turnAfter(((timeMs - this.turnAt) / 1000) * F.posesPerSecond, this.turnFrom);
+    if (!turn) this.turnAt = null;
+    this.turn = turn ?? FACING;
+    this.swim(timeMs, motion);
+    this.bend();
+    this.flipper.y = F.lift + (motion ? Math.sin((timeMs / 1000 + this.phase) * 2.4) * BOB : 0);
+  }
+
+  /** Moves the wave on: the faster the fish goes, the wider and the quicker it beats. */
+  private swim(timeMs: number, motion: boolean): void {
+    const { x, y } = this.object;
+    const W = F.swim;
+    const dt = this.was ? Math.max(0, Math.min(100, timeMs - this.was.at)) : 0;
+    if (!motion) this.effort = 0;
+    else if (dt === 0) this.effort = Math.max(W.rest, this.effort);
+    else {
+      const speed = Math.hypot(x - this.was!.x, y - this.was!.y) / (dt / 1000);
+      const goal = W.rest + (1 - W.rest) * Math.min(1, speed / W.fast);
+      this.effort += (goal - this.effort) * (1 - Math.exp(-dt / W.easeMs));
+      const quick = Math.max(0, (this.effort - W.rest) / (1 - W.rest));
+      this.beat = (this.beat + (dt / 1000) * (W.beats[0] + (W.beats[1] - W.beats[0]) * quick) * 2 * Math.PI) % (2 * Math.PI);
+    }
+    this.was = { x, y, at: timeMs };
+  }
+
+  /** Bends every mesh by the one wave, so the tail never leaves the body. */
+  private bend(): void {
+    const length = lengthOf(this.look, this.level);
+    const at = (x: number, out: Column): void => { columnAt(x, length, this.beat + this.phase, this.effort * (this.look.swing ?? 1), this.turn, out); };
+    const joint = jointOf(this.look, this.level).x;
+    for (const [art, dx] of [[this.tail, joint], [this.edges[0], joint], [this.body, 0], [this.edges[1], 0]] as const) {
+      if (art.node instanceof Strip && art.node.visible) art.node.bend(at, dx);
     }
   }
 
   below(): number {
-    const J = shapeOf(this.look, this.fat).J;
-    // the tail turns about the joint by up to its flap either way: the lowest corner of its box, turned
-    const flap = flapOf(this.fat);
-    const t = this.tailBox;
-    let tail = -Infinity;
-    for (const a of [-flap, flap]) for (const x of [t.left, t.right]) for (const y of [t.top, t.bottom]) tail = Math.max(tail, x * Math.sin(a) + y * Math.cos(a));
-    const bottom = Math.max(this.bodyBox.bottom, J.y + tail, this.state.slimed ? this.slimeBox.bottom : -Infinity);
-    return (F.lift + BOB + bottom) * this.object.scaleY;
+    return (F.lift + BOB + this.reach().bottom) * this.object.scaleY;
   }
 
   destroy(): void {
@@ -223,25 +275,28 @@ class FishView implements Fish {
     this.label.destroy();
   }
 
+  private reach(): Box {
+    const r = reachOf(this.look, this.level, this.state.slimed);
+    const e = this.state.edged ? EDGE / 2 : 0;
+    return { left: r.left - e, right: r.right + e, top: r.top - e, bottom: r.bottom + e };
+  }
+
   private apply(): void {
-    const { name, streak, rainbow, slimed, facing } = this.state;
-    const fat = fatnessOf(streak);
-    const fatChanged = fat !== this.fat;
-    this.fat = fat;
+    const { name, streak, rainbow, slimed, facing, edged, bare } = this.state;
+    this.level = levelOf(streak);
     this.phase = [...this.look.id, ...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 628 / 100;
     this.flipper.scaleX = facing;
 
-    if (fatChanged) this.bodyBox = this.body.show(`fish:${this.look.id}:${fat}`, g => drawBody(g, this.look, fat));
-    const slimeDrawn = slimed ? String(fat) : '';
-    if (slimeDrawn !== this.slimeDrawn) {
-      this.slimeDrawn = slimeDrawn;
-      if (slimed) this.slimeBox = this.slime.show(`fish-slime:${this.look.id}:${fat}`, g => drawSlime(g, this.look, fat));
-      if (slimed) this.slime.setVisible(true); else this.slime.hide();
+    const drawn = `${this.level}:${slimed}:${edged}`;
+    const bodyDrawn = `${drawn}:${bare}`;
+    if (bodyDrawn !== this.bodyDrawn) {
+      this.bodyDrawn = bodyDrawn;
+      this.paintBody();
     }
-    const tailDrawn = `${fat}:${rainbow}:${slimed}`;
+    const tailDrawn = `${drawn}:${rainbow}`;
     if (tailDrawn !== this.tailDrawn) {
       this.tailDrawn = tailDrawn;
-      this.tail.unhold(); // a new fatness, rainbow or slime frees the old rainbow turns
+      this.tail.unhold(); // a new size, rainbow or ink frees the old rainbow turns
       this.paintTail();
     }
     const labelDrawn = `${name}:${titleOf(streak)}:${rainbow}`;
@@ -249,18 +304,38 @@ class FishView implements Fish {
       this.labelDrawn = labelDrawn;
       this.buildLabel();
     }
+    this.bend();
     this.placeLabel();
   }
 
+  private paintBody(): void {
+    const { look, level } = this;
+    const { slimed: inked, edged, bare } = this.state;
+    const show = (art: Art, style: FishStyle): void => { art.show(keyOf('fish', look, level, style), g => drawBody(g, look, level, style)); };
+    const style: FishStyle = { ...PLAIN, inked, bare };
+    show(this.body, style);
+    const edge: FishStyle = { ...style, edge: true, bare: false };
+    const [tail, body] = this.edges;
+    if (edged) {
+      show(body, edge);
+      tail.show(keyOf('fish-tail', look, level, edge), g => drawTail(g, look, level, edge));
+      this.atJoint(tail);
+    }
+    for (const e of this.edges) if (edged) e.setVisible(true); else e.hide();
+  }
+
   private paintTail(): void {
-    const { rainbow, slimed } = this.state;
-    const fat = this.fat;
-    const J = shapeOf(this.look, fat).J;
-    const phase = rainbow ? this.step / PHASES : null;
+    const { rainbow, slimed: inked } = this.state;
+    const { look, level } = this;
+    const style: FishStyle = { ...PLAIN, step: rainbow ? this.step : null, inked };
     // a rainbow tail keeps each of its turns baked once, while it has the rainbow
-    const box = this.tail.show(tailKey(this.look, fat, rainbow ? this.step : null, slimed), g => drawTail(g, this.look, fat, { phase, slimed }), Infinity, rainbow);
-    this.tail.node.setPosition(J.x, J.y);
-    this.tailBox = box;
+    this.tail.show(keyOf('fish-tail', look, level, style), g => drawTail(g, look, level, style), Infinity, rainbow);
+    this.atJoint(this.tail);
+  }
+
+  /** A mesh is moved to the joint by its bend. */
+  private atJoint(tail: Art): void {
+    if (!(tail.node instanceof Strip)) tail.node.setX(jointOf(this.look, this.level).x);
   }
 
   /** The rainbow moved: the tail's bands and the name's gradient. */
@@ -317,15 +392,16 @@ class FishView implements Fish {
     this.paintName();
   }
 
-  /** The label stands clear above everything the fish draws, at the extremes of its bob and its tail's flap. */
+  /** The label stands clear above everything the fish draws, at the extremes of its bob and its wave. */
   private placeLabel(): void {
-    const tailTop = shapeOf(this.look, this.fat).J.y + tailRise(this.look, this.fat, flapOf(this.fat));
-    const top = Math.min(this.bodyBox.top, tailTop, this.state.slimed ? this.slimeBox.top : 0);
     // 1 unit of the stage clear of the fish, whatever its scale
-    this.labelDy = F.lift - BOB + top;
-    this.label.setPosition(this.object.x, this.object.y + this.labelDy * this.object.scaleY - 1);
+    const top = (F.lift - BOB + this.reach().top) * this.object.scaleY - 1;
+    this.label.setPosition(this.object.x, this.object.y + top);
   }
 }
+
+/** Room under a name's letters for the edge of a dot below, as in "Ộ". */
+const NAME_FOOT = 3;
 
 function nameLabel(scene: Phaser.Scene, text: string, color: string): Phaser.GameObjects.Text {
   return safeText(scene, {
@@ -338,6 +414,7 @@ function nameLabel(scene: Phaser.Scene, text: string, color: string): Phaser.Gam
       stroke: F.nameInk,
       strokeThickness: 4,
       resolution: stageScale(scene),
+      padding: { top: accentRoom(F.nameSize).top, bottom: NAME_FOOT },
     },
-  }).setOrigin(0, 1);
+  }).setOrigin(0, 1).setY(NAME_FOOT);
 }

@@ -8,7 +8,7 @@ import { HOST_CLOSED, Phase, QuestionMsg, RevealMsg, spotUsed, usedHooks } from 
 import { LAYER } from '../look/layers';
 import { createRipples, Ripples } from '../look/ripple';
 import { timeBar, TimeBar, timeColor } from '../look/time-bar';
-import { button, iconButton, label, panel, plate, setupStage, wrapText } from '../look/ui';
+import { button, iconButton, label, panel, plate, setupStage, slip, textHeight, wrapText } from '../look/ui';
 import { RoomVisit, visitsOf } from '../visit';
 import type { FisherRoom } from '../../../shared/models';
 import { bridgeOf } from '../bridge';
@@ -40,7 +40,7 @@ type Drawn = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Depth
 /** A host's command sent and not yet seen through: its button shows it and takes no second press. */
 export type HostPending = 'pause' | 'resume' | 'end';
 
-interface StripBox { left: number; w: number; cell: number; lift: number; overSchool: boolean }
+interface StripBox { left: number; w: number; cell: number; lift: number; inSea: boolean }
 
 /**
  * The rounds, on the visit the lobby began: the lead-in, a hook round, a net round, each reveal and the waits between
@@ -181,7 +181,7 @@ export class RoundScene extends Phaser.Scene {
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, end);
     this.events.once(Phaser.Scenes.Events.DESTROY, end);
-    this.update(this.time.now);
+    this.update(this.game.getTime()); // the scene's own clock is stale until its first frame
   }
 
   override update(time: number): void {
@@ -225,6 +225,7 @@ export class RoundScene extends Phaser.Scene {
     this.settlePending(s, phase);
     if (this.menu && !menuAllowed(s, phase)) this.menu = null;
     if (this.toast && time >= this.toast.until) this.toast = null;
+    this.stage?.setFloor(this.strip?.top ?? null);
     this.stage?.frame(s, now, phase, time, motionOf(this), finePointer(this));
     this.ripples?.tick(time, motionOf(this));
     this.syncField(s, phase, visit, time);
@@ -405,7 +406,7 @@ export class RoundScene extends Phaser.Scene {
     const key = `${q.n}\n${q.text}`;
     if (this.box?.key !== key) {
       const t = this.questionText(this.stripBox(q), q);
-      this.box = { key, content: Math.max(t.height, this.floor()) };
+      this.box = { key, content: Math.max(textHeight(t) + R.strip.barGap, this.floor()) };
       t.destroy();
     }
     return this.box.content;
@@ -414,16 +415,19 @@ export class RoundScene extends Phaser.Scene {
   /** The least content height: the left cell's, or the result's main line and minor line at their biggest letters. */
   private floor(): number {
     if (this.floorH === 0) {
-      const main = label(this, 0, 0, 'Ag', { size: R.result.px, bold: true });
+      const main = label(this, 0, 0, 'Ag', { size: R.result.px });
       const minor = label(this, 0, 0, 'Ag', { size: R.result.minor, typed: true });
-      this.floorH = Math.max(R.strip.cellH, main.height + 6 + minor.height);
+      this.floorH = Math.max(R.strip.cellH, textHeight(main) + 6 + textHeight(minor));
       main.destroy();
       minor.destroy();
     }
     return this.floorH;
   }
 
-  /** The result in the question's box: both lines shrink together, never below `minPx`; the box grows only if they still do not fit. */
+  /**
+   * The result in the question's box, now only as tall as its two lines need: after a long question it would hide the sea
+   * and the caught fish. They shrink together, never below `minPx`, only when they need more than the question did.
+   */
   private resultStrip(q: QuestionMsg, lines: { main: string; minor: string; good: boolean | null }): void {
     const S = R.strip;
     const box = this.stripBox(q);
@@ -432,16 +436,16 @@ export class RoundScene extends Phaser.Scene {
     let mainPx: number = R.result.px;
     let minorPx: number = R.result.minor;
     const main = wrapText(this, box.left + box.cell + S.pad, 0, lines.main, width, {
-      size: mainPx, bold: true, originX: 0, color: lines.good === true ? UI.colors.good : lines.good === false ? UI.colors.danger : UI.colors.text,
+      size: mainPx, originX: 0, color: lines.good === true ? UI.colors.good : lines.good === false ? UI.colors.danger : UI.colors.text,
     }).setOrigin(0, 0);
     const minor = wrapText(this, box.left + box.cell + S.pad, 0, lines.minor, width, { size: minorPx, typed: true, originX: 0 }).setOrigin(0, 0);
-    while (main.height + 6 + minor.height > content && (mainPx > S.minPx || minorPx > S.minPx)) {
+    while (textHeight(main) + 6 + textHeight(minor) > content && (mainPx > S.minPx || minorPx > S.minPx)) {
       mainPx = Math.max(S.minPx, mainPx - 2);
       minorPx = Math.max(S.minPx, minorPx - 2);
       main.setFontSize(mainPx);
       minor.setFontSize(minorPx);
     }
-    this.layStrip(box, Math.max(content, main.height + 6 + minor.height), [main, minor], false);
+    this.layStrip(box, Math.max(this.floor(), textHeight(main) + 6 + textHeight(minor)), [main, minor], false);
   }
 
   /**
@@ -451,7 +455,7 @@ export class RoundScene extends Phaser.Scene {
    */
   private stripBox(q: QuestionMsg): StripBox {
     const S = R.strip;
-    return { left: (STAGE.w - S.w) / 2, w: S.w, cell: S.cell, lift: this.barLift(q), overSchool: q.kind === 'choice' };
+    return { left: (STAGE.w - S.w) / 2, w: S.w, cell: S.cell, lift: this.barLift(q), inSea: q.kind === 'choice' };
   }
 
   private barLift(q: QuestionMsg | null): number {
@@ -463,13 +467,14 @@ export class RoundScene extends Phaser.Scene {
     const S = R.strip;
     const h = contentH + 2 * S.pad;
     const top = STAGE.h - S.edge - box.lift - h;
-    // The hook round's strip sits above the school but under the hooks, their lines and the player's own fish.
-    const depth = box.overSchool ? LAYER.school + 1 : R.depth;
+    // The hook round's strip sits above the other fish but under the hooks, their lines and the player's own fish.
+    const depth = box.inSea ? LAYER.strip : R.depth;
     this.putPanel(panel(this, box.left, top, box.w, h), depth);
-    let y = top + S.pad + (contentH - texts.reduce((n, t) => n + t.height, 0) - (texts.length - 1) * 6) / 2;
+    const middle = (contentH - texts.reduce((n, t) => n + textHeight(t), 0) - (texts.length - 1) * 6) / 2;
+    let y = top + S.pad + (withBar ? Math.max(S.barGap, middle) : middle);
     for (const t of texts) {
-      t.setY(y);
-      y += t.height + 6;
+      t.setY(y - (t.padding.top ?? 0));
+      y += textHeight(t) + 6;
       this.putPanel(t, depth);
     }
     if (withBar) {
@@ -482,7 +487,7 @@ export class RoundScene extends Phaser.Scene {
   /** A wrapped text whose letters shrink by 2 from `maxPx` toward `minPx` until it is no taller than `maxH`; never cut. */
   private fitted(x: number, y: number, text: string, width: number, maxH: number, maxPx: number, minPx: number, originX: number): Phaser.GameObjects.Text {
     const t = wrapText(this, x, y, text, width, { size: maxPx, typed: true, originX }).setOrigin(originX, 0);
-    for (let px = maxPx; t.height > maxH && px > minPx;) {
+    for (let px = maxPx; textHeight(t) > maxH && px > minPx;) {
       px = Math.max(minPx, px - 2);
       t.setFontSize(px);
     }
@@ -537,7 +542,7 @@ export class RoundScene extends Phaser.Scene {
       return;
     }
     this.badge(s, q, me);
-    if (menuAllowed(s, phase)) this.put(keepPress(this, 'settings', iconButton(this, R.back.x, R.barY, R.back.w, 'gear', () => this.toggleMenu(), R.menu.gearAlpha)), 'gear');
+    if (menuAllowed(s, phase)) this.put(keepPress(this, 'settings', iconButton(this, R.back.x, R.barY, R.back.w, 'gear', () => this.toggleMenu())), 'gear');
 
     if (pause !== null) this.board('pause', pause.text, pause.minor);
     else if (phase === 'ended') this.board('ended', 'The game is over.', 'The ranking is on its way.');
@@ -546,22 +551,22 @@ export class RoundScene extends Phaser.Scene {
     else if (q && this.strip && clock) {
       const cx = this.strip.left + R.strip.cell / 2;
       const mid = (this.strip.top + this.strip.bottom) / 2;
-      const big = { size: R.strip.secondsPx, bold: true, color: UI.colors.text };
+      const big = { size: R.strip.secondsPx, color: UI.colors.text };
       if (phase === 'lead-in') {
-        this.put(label(this, cx, mid - 36, 'Starts in', { size: R.small, bold: true, color: UI.colors.muted }), 'clock');
+        this.put(label(this, cx, mid - 36, 'Starts in', { size: R.small, color: UI.colors.muted }), 'clock');
         this.seconds = this.put(label(this, cx, mid + 10, clock, big), 'clock');
       } else if (phase === 'question') {
         const count = s.count ? `${s.count.answered} of ${s.count.of} answered` : '';
         this.seconds = this.put(label(this, cx, count ? mid - 18 : mid, clock, big), 'clock');
         // A watching host's screen is the one the class sees: the count is as big as the clock allows.
         if (count) {
-          const counted = this.put(label(this, cx, mid + 30, count, { size: s.watching ? R.text : R.small, bold: s.watching, color: s.watching ? UI.colors.text : UI.colors.muted }), 'clock');
+          const counted = this.put(label(this, cx, mid + 30, count, { size: s.watching ? R.text : R.small, typed: true, color: s.watching ? UI.colors.text : UI.colors.muted }), 'clock');
           // "30 of 30 answered" is wider than the cell: it shrinks to fit, never past the strip's edge or the question
           const room = R.strip.cell - 2 * R.strip.pad;
           if (counted.width > room) counted.setScale(room / counted.width);
         }
       } else {
-        this.put(label(this, cx, mid, clock, { size: R.small, bold: true, color: UI.colors.text }), 'clock');
+        this.put(label(this, cx, mid, clock, { size: R.small, color: UI.colors.text }), 'clock');
       }
     }
 
@@ -571,29 +576,29 @@ export class RoundScene extends Phaser.Scene {
       const left = this.strip?.left ?? (STAGE.w - R.strip.w) / 2;
       const room = this.strip?.w ?? R.strip.w;
       const w = Math.min(room, 200 + text.length * 14);
-      this.put(plate(this, left + (room - w) / 2, STAGE.h - 84, w, 72, R.dark, 0.85, 0xffffff), 'mine');
-      this.put(wrapText(this, left + room / 2, STAGE.h - 48, text, w - 40, { size: R.text, bold: true, color: UI.colors.onAccent, typed: true }), 'mine');
+      this.put(slip(this, left + (room - w) / 2, STAGE.h - 84, w, 72), 'mine');
+      this.put(wrapText(this, left + room / 2, STAGE.h - 48, text, w - 40, { size: R.text, typed: true }), 'mine');
     }
     // Not a member of this question (joined late, or away when it opened): until its reveal ends.
     const late = s.status.kind === 'in-room' && q !== null && s.notMember === q.n && !s.watching;
     if (late && this.strip && (phase === 'lead-in' || phase === 'question' || phase === 'reveal')) {
       const N = R.lateLine;
       const y = this.strip.top - N.gap - N.h;
-      this.put(plate(this, this.strip.left, y, N.w, N.h, R.dark, 0.78, 0xffffff), 'late');
-      this.put(label(this, this.strip.left + N.w / 2, y + N.h / 2, 'You can answer the next question.', { size: R.small, bold: true, color: UI.colors.onAccent }), 'late');
+      this.put(slip(this, this.strip.left, y, N.w, N.h), 'late');
+      this.put(label(this, this.strip.left + N.w / 2, y + N.h / 2, 'You can answer the next question.', { size: R.small }), 'late');
     }
     // the host's command on its way, while the menu that shows it is closed
     const note = this.pendingWords(phase);
     if (note !== null && this.menu === null) {
       const N = R.pendingNote;
-      this.put(plate(this, (STAGE.w - N.w) / 2, N.y, N.w, N.h, R.dark, 0.85, 0xffffff), 'note');
-      this.put(label(this, STAGE.w / 2, N.y + N.h / 2, note, { size: R.small, bold: true, color: UI.colors.onAccent }), 'note');
+      this.put(slip(this, (STAGE.w - N.w) / 2, N.y, N.w, N.h), 'note');
+      this.put(label(this, STAGE.w / 2, N.y + N.h / 2, note, { size: R.small }), 'note');
     }
     if (this.toast) {
       // over the menu too: a refusal of what was pressed in it
       const T = R.toast;
       this.put(panel(this, (STAGE.w - T.w) / 2, T.y - T.h / 2, T.w, T.h), 'toast').setDepth(R.menu.depth + 5);
-      this.put(wrapText(this, STAGE.w / 2, T.y, this.toast.text, T.w - 40, { size: R.small, color: UI.colors.danger, bold: true }), 'toast').setDepth(R.menu.depth + 5.5);
+      this.put(wrapText(this, STAGE.w / 2, T.y, this.toast.text, T.w - 40, { size: R.small, color: UI.colors.danger }), 'toast').setDepth(R.menu.depth + 5.5);
     }
     if (s.status.kind !== 'in-room') this.away(s.status);
     this.fades?.draw('hud', this.hudUi, time);
@@ -852,7 +857,7 @@ export class RoundScene extends Phaser.Scene {
     this.put(dim, 'away').setDepth(R.depth + 10);
     const { text, minor } = boardWords(status);
     this.put(panel(this, cx - B.w / 2, B.y, B.w, B.h), 'away').setDepth(R.depth + 11);
-    this.put(wrapText(this, cx, B.y + B.h * 0.28, text, B.w - 2 * UI.pad, { size: UI.font.heading, bold: true }), 'away').setDepth(R.depth + 11.5);
+    this.put(wrapText(this, cx, B.y + B.h * 0.28, text, B.w - 2 * UI.pad, { size: UI.font.heading }), 'away').setDepth(R.depth + 11.5);
     if (minor) this.put(wrapText(this, cx, B.y + B.h * 0.5, minor, B.w - 2 * UI.pad, { size: R.small, color: UI.colors.muted }), 'away').setDepth(R.depth + 11.5);
     this.put(keepPress(this, 'board-back', button(this, cx, B.y + B.h * 0.78, 'Back', () => this.leave(), { w: 300, h: R.touch, quiet: true })), 'away').setDepth(R.depth + 11.5);
   }
@@ -874,7 +879,7 @@ export class RoundScene extends Phaser.Scene {
   private startLetters(word: string): void {
     const K = R.startCount;
     // one name for every word: the countdown fades in and out as a whole, and each new word pops at full strength
-    this.startText = this.put(label(this, STAGE.w / 2, K.y, word, { size: word.length === 1 ? K.px : K.goPx, bold: true, color: K.color }).setStroke(UI.colors.text, K.ink), 'start');
+    this.startText = this.put(label(this, STAGE.w / 2, K.y, word, { size: word.length === 1 ? K.px : K.goPx, color: K.color }).setStroke(UI.colors.onDark, K.halo), 'start');
   }
 
   /** Every frame: a new word pops (its letters ease down to their size), none under reduced motion. */
@@ -893,24 +898,24 @@ export class RoundScene extends Phaser.Scene {
   /** The break's one line, quiet at the bottom of the open sea: no question shows. */
   private breakLine(text: string): void {
     const L = R.breakLine;
-    this.put(plate(this, (STAGE.w - L.w) / 2, STAGE.h - R.strip.edge - L.h, L.w, L.h, R.dark, 0.6, 0xffffff), 'break-line');
-    this.put(label(this, STAGE.w / 2, STAGE.h - R.strip.edge - L.h / 2, text, { size: R.small, bold: true, color: UI.colors.onAccent }), 'break-line');
+    this.put(slip(this, (STAGE.w - L.w) / 2, STAGE.h - R.strip.edge - L.h, L.w, L.h), 'break-line');
+    this.put(label(this, STAGE.w / 2, STAGE.h - R.strip.edge - L.h / 2, text, { size: R.small }), 'break-line');
   }
 
   /** The player's place, or "Watching" for a host who watches, with which question this is. */
   private badge(s: RoomState, q: QuestionMsg | null, me: RoomState['players'][number] | null): void {
     const B = R.badge;
     const left = B.x - B.w / 2;
-    this.put(plate(this, left, 8, B.w, B.h + 16, R.dark, 0.78, 0xffffff), 'badge');
-    if (q) this.put(label(this, B.x, 8 + 22, `Question ${q.n} of ${q.of}`, { size: R.small, bold: true, color: UI.colors.onAccent }), 'badge');
+    this.put(slip(this, left, 8, B.w, B.h + 16), 'badge');
+    if (q) this.put(label(this, B.x, 8 + 22, `Question ${q.n} of ${q.of}`, { size: R.small }), 'badge');
     if (s.watching || !me) {
-      this.put(label(this, B.x, 8 + 66, 'Watching', { size: 34, bold: true, color: R.gold }), 'badge');
-      this.put(label(this, B.x, 8 + 102, 'every fish shown', { size: R.small, color: UI.colors.onAccent }), 'badge');
+      this.put(label(this, B.x, 8 + 66, 'Watching', { size: 34, color: UI.colors.danger }), 'badge');
+      this.put(label(this, B.x, 8 + 102, 'every fish shown', { size: R.small }), 'badge');
       return;
     }
     const place = me.place === null ? '–' : ordinal(me.place);
-    this.put(label(this, B.x, 8 + 62, `${place} of ${s.players.length}`, { size: 34, bold: true, color: R.gold }), 'badge');
-    this.put(label(this, B.x, 8 + 100, `${me.points.toLocaleString('en-US')} points`, { size: R.small, color: UI.colors.onAccent }), 'badge');
+    this.put(label(this, B.x, 8 + 62, `${place} of ${s.players.length}`, { size: 34, color: UI.colors.danger }), 'badge');
+    this.put(label(this, B.x, 8 + 100, `${me.points.toLocaleString('en-US')} points`, { size: R.small }), 'badge');
   }
 
   /** A board under the name `part` (`pause`, `ended`, `final`): a board that changes only its words keeps its alpha. */
@@ -918,7 +923,7 @@ export class RoundScene extends Phaser.Scene {
     const B = R.board;
     const cx = STAGE.w / 2;
     this.put(panel(this, cx - B.w / 2, B.y, B.w, B.h), part);
-    this.put(wrapText(this, cx, B.y + B.h * (action ? 0.28 : minor ? 0.38 : 0.5), text, B.w - 2 * UI.pad, { size: UI.font.heading, bold: true }), part);
+    this.put(wrapText(this, cx, B.y + B.h * (action ? 0.28 : minor ? 0.38 : 0.5), text, B.w - 2 * UI.pad, { size: UI.font.heading }), part);
     const line = minor ? this.put(wrapText(this, cx, B.y + B.h * (action ? 0.5 : 0.64), minor, B.w - 2 * UI.pad, { size: R.small, color: UI.colors.muted }), part) : null;
     if (action) this.put(keepPress(this, `board-${action.caption}`, button(this, cx, B.y + B.h * 0.78, action.caption, action.run, { w: 300, h: R.touch })), part);
     return line;

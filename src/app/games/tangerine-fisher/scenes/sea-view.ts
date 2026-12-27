@@ -82,9 +82,10 @@ export class SeaView {
         this.fish.set(p.id, shown);
       }
       const mine = p.id === state.me;
-      shown.view.setState({ name: p.name, streak: p.streak, facing: shown.facing });
+      shown.view.setState({ name: p.name, streak: p.streak, facing: shown.facing, edged: mine });
       shown.view.object.setDepth((mine ? LAYER.own : LAYER.fish) + depthOf(p.streak));
       shown.view.label.setDepth(mine ? LAYER.ownLabel : LABEL_DEPTH);
+      shown.view.setScale(mine ? C.fish.own : 1);
       const alpha = p.connected ? 1 : C.lobby.awayAlpha;
       shown.view.object.setAlpha(alpha);
       shown.view.label.setAlpha(alpha);

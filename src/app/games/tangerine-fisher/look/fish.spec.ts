@@ -1,15 +1,20 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
 import { SpecClock } from '../testing/spec-clock';
-import { DEFAULT_FISH, FISH, lookOf } from './fish-catalogue';
-import { openSans } from '../testing/fonts';
-import { area, Box, Rec, recording, union } from './spec-recording';
-import { createFish, depthOf, Fish, fatnessOf, FISH_IDS, fishPortrait, FishState, LABEL_DEPTH, sizeOf, titleOf } from './fish';
+import { DEFAULT_FISH, FISH } from './fish-catalogue';
+import { gameFonts, linesOf } from '../testing/fonts';
+import { Box, Rec, recording, union } from './spec-recording';
+import { createFish, depthOf, Fish, fatnessOf, FISH_IDS, fishPortrait, FishState, LABEL_DEPTH, levelOf, sizeOf, titleOf, TURN, turnAfter } from './fish';
+import { jointOf, lengthOf } from './fish-draw';
+import { Column, columnAt, FACING, Turn } from './swim-wave';
 
 const F = C.fish;
+const PRINT = C.print;
+const RAINBOW_COLOURS = 8;
 
-/** What a spec needs to look into a fish: its Graphics in the order the view makes them (tail, body, slime). */
-interface Probe { fish: Fish; tail: Rec; body: Rec; slime: Rec; flipper: Phaser.GameObjects.Container; label: Phaser.GameObjects.Container; id: string }
+/** What a spec needs to look into a fish: its Graphics by what they draw, and its wave. */
+interface Swim { turn: Turn; effort: number; beat: number; phase: number }
+interface Probe { fish: Fish; swim: Swim; tail: Rec; body: Rec; edges: Rec[]; flipper: Phaser.GameObjects.Container; label: Phaser.GameObjects.Container }
 
 describe('look/fish', () => {
   let game: Phaser.Game;
@@ -22,7 +27,7 @@ describe('look/fish', () => {
   }
 
   beforeAll(async () => {
-    await openSans();
+    await gameFonts();
     game = new Phaser.Game({ type: Phaser.HEADLESS, width: C.ui.stage.w, height: C.ui.stage.h, audio: { noAudio: true }, banner: false, scene: [ProbeScene] });
     await clock.take(game);
     scene = game.scene.getScene('Probe');
@@ -33,33 +38,42 @@ describe('look/fish', () => {
     await clock.destroy(game);
   });
 
-  /** A fish of `id` whose Graphics record, in a state. */
   function probe(id: string, state: Partial<FishState> = {}): Probe {
     const fish = createFish(scene, id);
     fish.setState({ name: 'Ngọc Ánh', ...state });
     const [flipper] = fish.object.list as Phaser.GameObjects.Container[];
-    const label = fish.label;
-    const [tail, body, slime] = recs.slice(-3);
-    return { fish, tail, body, slime, flipper, label, id };
+    const [tail, body, ...edges] = recs.slice(-4);
+    return { fish, swim: fish as unknown as Swim, tail, body, edges, flipper, label: fish.label };
   }
 
-  /** The body's own fill: the biggest fill in the fish's body colour. */
-  function bodyBox(p: Probe): Box {
-    const colour = lookOf(p.id).colors['body'];
-    const fills = p.body.calls.filter(c => c.name.startsWith('fill') && c.colour === colour);
-    return fills.map(c => c.box).sort((a, b) => area(b) - area(a))[0];
-  }
+  const covers = (r: Rec): Box => union(r.calls.map(c => c.box));
+  const size = (b: Box): [number, number] => [b.right - b.left, b.bottom - b.top];
+  const texts = (p: Probe): Phaser.GameObjects.Text[] => p.label.list as Phaser.GameObjects.Text[];
+  const nameBox = (p: Probe): Box => union(texts(p).map(linesOf));
 
-  /** Everything drawn, in the fish's own space (the flipper's lift included). */
+  /** Everything drawn at rest, in the fish's own space. */
   function drawn(p: Probe): Box {
-    // the tang's thin light rim is decoration round the outline, not part of the fish's length
-    const halo = lookOf(p.id).halo;
-    const at = (r: Rec): Box[] => r.calls.filter(c => c.colour !== halo || c.name.startsWith('fill')).map(c => ({ left: c.box.left + r.g.x, right: c.box.right + r.g.x, top: c.box.top + r.g.y + p.flipper.y, bottom: c.box.bottom + r.g.y + p.flipper.y }));
-    return union([...at(p.body), ...at(p.tail), ...at(p.slime)]);
+    const t = covers(p.tail);
+    return union([covers(p.body), { left: t.left + p.tail.g.x, right: t.right + p.tail.g.x, top: t.top, bottom: t.bottom }]);
   }
 
-  function texts(p: Probe): Phaser.GameObjects.Text[] {
-    return p.label.list as Phaser.GameObjects.Text[];
+  /** What a fish covers over its whole motion, facing right, in stage units about its position: every point it draws, through a fast swim's wave and its bob. */
+  function reach(p: Probe, id: string, streak: number): Box {
+    const box: Box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    const look = FISH.find(f => f.id === id)!;
+    const bobs: number[] = [];
+    for (let t = 0; t < 8000; t += 40) { p.fish.tick(t, true); bobs.push(p.flipper.y); }
+    const [high, low] = [Math.min(...bobs), Math.max(...bobs)];
+    const k = p.fish.object.scaleY;
+    const at: Column = { x: 0, y: 0 };
+    for (const [r, dx] of [[p.tail, jointOf(look, levelOf(streak)).x], [p.body, 0]] as [Rec, number][]) for (const q of r.calls.flatMap(c => c.pts)) {
+      for (let i = 0; i < 40; i++) {
+        columnAt(q.x + dx, lengthOf(look, levelOf(streak)), (i / 40) * 2 * Math.PI, look.swing ?? 1, FACING, at);
+        box.left = Math.min(box.left, at.x * k); box.right = Math.max(box.right, at.x * k);
+        box.top = Math.min(box.top, (q.y + at.y + high) * k); box.bottom = Math.max(box.bottom, (q.y + at.y + low) * k);
+      }
+    }
+    return box;
   }
 
   it('holds the eight fish by id, and starts a new player as the tangerine', () => {
@@ -68,122 +82,232 @@ describe('look/fish', () => {
     expect(new Set(FISH.map(f => f.name)).size).toBe(8);
   });
 
-  it('draws every fish at fatness 0, 3 and 6, with the rainbow and with slime', () => {
+  it('changes its drawing with its title: at 3 and at 6 in a row, and at no other streak', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 25].map(levelOf)).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2]);
+    const p = probe('koi');
+    for (let streak = 1; streak <= 12; streak++) {
+      const before = p.body.clears;
+      p.fish.setState({ streak });
+      expect(p.body.clears - before).withContext(`streak ${streak}`).toBe(streak === 3 || streak === 6 ? 1 : 0);
+    }
+    p.fish.destroy();
+  });
+
+  it('draws each size anew, never one drawing made larger: more pieces each time, its key line no thicker', () => {
     for (const id of FISH_IDS) {
-      for (const state of [{ streak: 0 }, { streak: 3 }, { streak: 6 }, { streak: 4, rainbow: true }, { streak: 4, slimed: true }]) {
-        const p = probe(id, state);
-        const at = `${id} ${JSON.stringify(state)}`;
-        expect(p.body.calls.length).withContext(at).toBeGreaterThan(10);
-        expect(p.tail.calls.length).withContext(at).toBeGreaterThan(0);
-        const box = drawn(p);
-        expect(box.right - box.left).withContext(at).toBeGreaterThan(60);
-        expect(box.bottom - box.top).withContext(at).toBeGreaterThan(35);
-        p.fish.destroy();
-      }
+      const at = [0, 3, 6].map(streak => probe(id, { streak }));
+      const pieces = at.map(p => p.body.calls.length + p.tail.calls.length);
+      expect(pieces[1]).withContext(id).toBeGreaterThan(pieces[0]);
+      expect(pieces[2]).withContext(id).toBeGreaterThan(pieces[1]);
+      const shapes = at.map(p => {
+        const [w, h] = size(drawn(p));
+        return w / h;
+      });
+      expect(new Set(shapes.map(s => s.toFixed(3))).size).withContext(`${id} proportions`).toBe(3);
+      at.forEach(p => { expect(p.fish.object.scaleX).toBe(F.scale); p.fish.destroy(); });
     }
   });
 
-  it('is drawn about 96 long at fatness 0, and shown 0.8 of that: 20% smaller, its name at full size', () => {
-    expect(F.scale).toBe(0.8);
-    for (const id of FISH_IDS) {
-      const p = probe(id);
-      const box = drawn(p);
-      expect(box.right - box.left).withContext(id).toBeGreaterThan(76);
-      expect(box.right - box.left).withContext(id).toBeLessThan(116);
-      expect([p.fish.object.scaleX, p.fish.object.scaleY]).withContext(id).toEqual([0.8, 0.8]);
-      expect(p.label.scaleX).toBe(1);
-      expect(texts(p)[0].style.fontSize).toBe(`${F.nameSize}px`);
-      // a scene's own scale goes on top of it
-      p.fish.setScale(2);
-      expect(p.fish.object.scaleX).toBeCloseTo(1.6, 9);
+  it('draws in the print\'s colours alone', () => {
+    const own = [PRINT.ink, PRINT.paper, PRINT.white, PRINT.red, PRINT.yellow, PRINT.green, PRINT.indigo, PRINT.pink, PRINT.leaf, PRINT.foam];
+    for (const id of FISH_IDS) for (const state of [{}, { streak: 3 }, { streak: 6 }, { slimed: true, streak: 6 }, { rainbow: true }, { edged: true }]) {
+      const p = probe(id, state);
+      const used = new Set([p.tail, p.body, ...p.edges].flatMap(r => r.calls.map(c => c.colour)));
+      expect([...used].filter(c => !own.includes(c))).withContext(`${id} ${JSON.stringify(state)}`).toEqual([]);
       p.fish.destroy();
     }
   });
 
-  it('swells taller and rounder at every step from 0 to the top fatness', () => {
+  it('is about 100 long at the start and grows with each drawing, shown at 0.8 of that, its name at full size', () => {
+    expect(F.sizes).toEqual([1, 1.35, 1.75]);
     for (const id of FISH_IDS) {
-      const p = probe(id);
-      let last = { h: 0, round: 0 };
-      for (let streak = 0; streak <= C.fish.maxFatness; streak++) {
-        p.fish.setState({ streak });
-        const b = bodyBox(p);
-        const now = { h: b.bottom - b.top, round: (b.bottom - b.top) / (b.right - b.left) };
-        expect(now.h).withContext(`${id} ${streak} taller`).toBeGreaterThan(last.h);
-        expect(now.round).withContext(`${id} ${streak} rounder`).toBeGreaterThan(last.round);
+      const [a, b, c] = [0, 3, 6].map(streak => {
+        const p = probe(id, { streak });
+        const [w, h] = size(drawn(p));
+        expect(p.fish.object.scaleX).toBe(0.8);
+        expect(p.label.scaleX).toBe(1);
+        p.fish.destroy();
+        return { w, h };
+      });
+      expect(a.w).withContext(id).toBeGreaterThan(70);
+      expect(a.w).withContext(id).toBeLessThan(125);
+      for (const [small, big] of [[a, b], [b, c]]) {
+        expect(big.w / small.w).withContext(`${id} length`).toBeGreaterThan(1.15);
+        expect(big.h / small.h).withContext(`${id} height`).toBeGreaterThan(1.15);
+      }
+    }
+  });
+
+  it('keeps the plain fish and its name inside the 150 by 110 slot, with 2 to spare above and below, and every name 1 to 3 units clear above its fish', () => {
+    const names = ['Ngọc Ánh', 'Nguyễn Thị Hương Giang', 'W'];
+    for (const id of FISH_IDS) for (const streak of [0, 3, 6]) for (const slimed of [false, true]) {
+      const p = probe(id, { streak, slimed });
+      const art = reach(p, id, streak);
+      for (const name of names) {
+        p.fish.setState({ name });
+        const at = `${id} "${name}" ${streak} ${slimed}`;
+        const label = nameBox(p);
+        expect(art.top - label.bottom).withContext(`${at}: name clear above the fish`).toBeGreaterThanOrEqual(0.9);
+        expect(art.top - label.bottom).withContext(`${at}: name near the fish`).toBeLessThanOrEqual(3);
+        expect(size(label)[0]).withContext(at).toBeLessThanOrEqual(F.box.w);
+        if (streak > 0) continue;
+        const all = union([art, label]);
+        expect(Math.max(-all.left, all.right)).withContext(`${at} half width`).toBeLessThanOrEqual(F.box.w / 2);
+        expect(-all.top).withContext(`${at} above`).toBeLessThanOrEqual(F.box.h / 2 - 2);
+        if (!slimed) expect(all.bottom).withContext(`${at} below`).toBeLessThanOrEqual(F.box.h / 2 - 2);
+      }
+      expect(p.fish.below()).withContext(`${id} ${streak} ${slimed} below`).toBeGreaterThanOrEqual(art.bottom - 0.01);
+      expect(p.fish.below()).withContext(`${id} ${streak} ${slimed} below`).toBeLessThanOrEqual(art.bottom + 3);
+      p.fish.destroy();
+    }
+  });
+
+  it('turns round through four poses, its head first, smoothly', () => {
+    expect(TURN.length).toBe(4);
+    TURN.forEach(([front, rear], i) => {
+      const at = turnAfter(i + 1)!;
+      expect(at.front).toBeCloseTo(front, 9);
+      expect(at.rear).toBeCloseTo(rear, 9);
+    });
+    const p = probe('koi');
+    p.fish.tick(1000, true);
+    expect(p.swim.turn).toEqual(FACING);
+    p.fish.setState({ facing: -1 });
+    let headAt = -1;
+    let tailAt = -1;
+    let last = -1;
+    const end = 1000 + (1000 / F.posesPerSecond) * (TURN.length + 1);
+    for (let t = 1000; t < end + 20; t += 4) {
+      p.fish.tick(t, true);
+      const { front, rear } = p.swim.turn;
+      expect(front - last).withContext(`no jump at ${t}`).toBeLessThan(0.06);
+      last = front;
+      if (headAt < 0 && front > 0) headAt = t;
+      if (tailAt < 0 && rear > 0) tailAt = t;
+    }
+    expect(headAt).toBeGreaterThan(1000);
+    expect(tailAt).toBeGreaterThan(headAt);
+    expect(p.swim.turn).toEqual(FACING);
+    expect(p.flipper.scaleX).toBe(-1);
+    expect(p.label.scaleX).toBe(1);
+    p.fish.destroy();
+  });
+
+  it('goes on from where it is when it is sent back in the middle of a turn', () => {
+    for (const after of [40, 90, 150, 220, 300]) {
+      const p = probe('koi');
+      p.fish.tick(1000, true);
+      p.fish.setState({ facing: -1 });
+      p.fish.tick(1000 + after, true);
+      const seen = (): number[] => [p.swim.turn.front * p.flipper.scaleX, p.swim.turn.rear * p.flipper.scaleX];
+      const [front, rear] = seen();
+      p.fish.setState({ facing: 1 });
+      expect(seen()[0]).withContext(`${after} ms`).toBeCloseTo(front, 9);
+      p.fish.tick(1000 + after, true);
+      expect(seen()[0]).withContext(`${after} ms`).toBeCloseTo(front, 9);
+      expect(seen()[1]).withContext(`${after} ms`).toBeCloseTo(rear, 9);
+      p.fish.tick(2000, true);
+      expect(seen()).toEqual([1, 1]);
+      p.fish.destroy();
+    }
+  });
+
+  it('turns at once with motion off, and before it was ever shown', () => {
+    const p = probe('koi', { facing: -1 });
+    p.fish.tick(0, true);
+    expect([p.swim.turn, p.flipper.scaleX]).toEqual([FACING, -1]);
+    p.fish.setState({ facing: 1 });
+    p.fish.tick(20, false);
+    expect([p.swim.turn, p.flipper.scaleX]).toEqual([FACING, 1]);
+    p.fish.destroy();
+  });
+
+  it('stays at the place it is given while it turns', () => {
+    const p = probe('guppy');
+    p.fish.tick(0, true);
+    p.fish.setPosition(700, 500);
+    p.fish.setState({ facing: -1 });
+    for (let t = 0; t < 500; t += 16) {
+      p.fish.tick(t, true);
+      expect([p.fish.object.x, p.fish.object.y, p.flipper.x]).toEqual([700, 500, 0]);
+    }
+    p.fish.destroy();
+  });
+
+  it('beats wider and quicker the faster it swims, eases back to rest, and stands still with motion off', () => {
+    const W = F.swim;
+    const p = probe('guppy', { streak: 3 });
+    const clears = [p.body.clears, p.tail.clears];
+    let t = 1000;
+    let x = 100;
+    /** Swims for a second; the beats it made, in turns. */
+    const swim = (speed: number): number => {
+      let turns = 0;
+      let last = p.swim.beat;
+      for (let i = 0; i < 100; i++) {
+        t += 10;
+        x += speed / 100;
+        p.fish.setPosition(x, 500);
+        p.fish.tick(t, true);
+        const d = p.swim.beat - last;
+        turns += (d < 0 ? d + 2 * Math.PI : d) / (2 * Math.PI);
+        last = p.swim.beat;
+      }
+      return turns;
+    };
+    p.fish.setPosition(x, 500);
+    p.fish.tick(t, true);
+    expect(swim(0)).toBeCloseTo(W.beats[0], 2);
+    expect(p.swim.effort).toBeCloseTo(W.rest, 3);
+    swim(W.fast);
+    expect(p.swim.effort).toBeCloseTo(1, 1);
+    expect(swim(W.fast)).toBeCloseTo(W.beats[1], 1);
+    swim(3 * W.fast);
+    expect(p.swim.effort).withContext('never past a fast swim').toBeLessThanOrEqual(1);
+    swim(0);
+    expect(p.swim.effort).toBeCloseTo(W.rest, 1);
+    expect([p.body.clears, p.tail.clears]).withContext('moving redraws nothing').toEqual(clears);
+    p.fish.tick(t + 10, false);
+    expect([p.swim.effort, p.flipper.y]).toEqual([0, F.lift]);
+    p.fish.destroy();
+  });
+
+  it('runs the wave from the nose to the tail, wider all the way, and none with no effort', () => {
+    const at: Column = { x: 0, y: 0 };
+    const peak = (x: number): { wide: number; when: number } => {
+      let best = { wide: 0, when: 0 };
+      for (let i = 0; i < 360; i++) {
+        const y = columnAt(x, 100, (i * Math.PI) / 180, 1, FACING, at).y;
+        if (y > best.wide) best = { wide: y, when: i };
+      }
+      return best;
+    };
+    const [nose, middle, tail] = [50, 0, -45].map(peak);
+    expect(nose.wide).toBeLessThan(middle.wide);
+    expect(middle.wide).toBeLessThan(tail.wide / 2);
+    expect(nose.when).toBeLessThan(middle.when);
+    for (const x of [50, 0, -45, -90]) {
+      columnAt(x, 100, 1, 0, FACING, at);
+      expect(at.x).toBeCloseTo(x, 9);
+      expect(at.y).toBeCloseTo(0, 9);
+    }
+  });
+
+  it('never lets two lines of a fish cross but at the fold of a turn', () => {
+    const at: Column = { x: 0, y: 0 };
+    for (let q = 0; q < 5; q += 0.1) {
+      const turn = turnAfter(q)!;
+      let folds = 0;
+      let last = NaN;
+      let way = 0;
+      for (let x = -120; x <= 60; x++) {
+        const now = columnAt(x, 100, 0, 1, turn, at).x;
+        const step = Math.sign(now - last);
+        if (step && way && step !== way) folds++;
+        if (step) way = step;
         last = now;
       }
-      expect(last.round).withContext(`${id} at the top`).toBeGreaterThan(0.75); // a plump oval
-      expect(fatnessOf(25)).toBe(6);
-      p.fish.destroy();
-    }
-  });
-
-  /**
-   * What a fish covers over its whole motion (the tail's flap, the body's bob), with the tail's real outline turned by
-   * the flap: left and right as drawn facing right. In the scene's units about the fish's position, as its name is: the
-   * fish's own space times its scale (`C.fish.scale`).
-   */
-  function reach(p: Probe): Box {
-    const box: Box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-    const take = (x: number, y: number, pad: number): void => {
-      box.left = Math.min(box.left, x - pad); box.right = Math.max(box.right, x + pad);
-      box.top = Math.min(box.top, y - pad); box.bottom = Math.max(box.bottom, y + pad);
-    };
-    for (let t = 0; t < 2700; t += 10) {
-      p.fish.tick(t, true);
-      const rot = p.tail.g.rotation;
-      const [sin, cos] = [Math.sin(rot), Math.cos(rot)];
-      for (const r of [p.body, p.slime]) for (const c of r.calls) for (const q of [{ x: c.box.left, y: c.box.top }, { x: c.box.right, y: c.box.bottom }]) take(q.x + r.g.x, q.y + r.g.y + p.flipper.y, 0);
-      for (const c of p.tail.calls) for (const q of c.pts) take(p.tail.g.x + q.x * cos - q.y * sin, p.tail.g.y + p.flipper.y + q.x * sin + q.y * cos, c.pad);
-    }
-    p.fish.tick(0, false);
-    const k = p.fish.object.scaleY;
-    return { left: box.left * k, right: box.right * k, top: box.top * k, bottom: box.bottom * k };
-  }
-
-  it('keeps the plain fish (not its slime drips) and its name inside the 150 by 110 slot, with 2 to spare above and below, and every name clear of its fish', () => {
-    const names = ['Ngọc Ánh', 'Nguyễn Thị Hương Giang', 'Đặng Quốc Thịnh Ơi', 'W'];
-    for (const id of FISH_IDS) {
-      for (const name of names) {
-        for (let streak = 0; streak <= F.maxFatness; streak++) {
-          const p = probe(id, { name, streak, rainbow: streak === 5 });
-          const art = reach(p);
-          const name_ = union(texts(p).map(t => t.getBounds()));
-          const at = `${id} "${name}" ${streak}`;
-          expect(name_.bottom).withContext(`${at}: name clear above the fish`).toBeLessThanOrEqual(art.top + 0.5);
-          expect(name_.right - name_.left).withContext(at).toBeLessThanOrEqual(F.box.w);
-          if (streak === 0) {
-            const all = union([art, name_]);
-            // a fish faces either way: the wider side counts on both
-            expect(Math.max(-all.left, all.right)).withContext(`${at} half width`).toBeLessThanOrEqual(F.box.w / 2);
-            expect(-all.top).withContext(`${at} above`).toBeLessThanOrEqual(F.box.h / 2 - 2);
-            expect(all.bottom).withContext(`${at} below`).toBeLessThanOrEqual(F.box.h / 2 - 2);
-          }
-          p.fish.destroy();
-        }
-      }
-    }
-  });
-
-  it('draws a fish 1 + f / 3 times as long as the plain one: twice at 3, three times at 6, growing at every step, and at least as fast in height', () => {
-    for (const id of FISH_IDS) {
-      const p = probe(id);
-      const plain = drawn(p);
-      const [w0, h0] = [plain.right - plain.left, plain.bottom - plain.top];
-      let last = { w: 0, h: 0 };
-      for (let streak = 0; streak <= F.maxFatness; streak++) {
-        p.fish.setState({ streak });
-        const b = drawn(p);
-        const [w, h] = [b.right - b.left, b.bottom - b.top];
-        const factor = 1 + streak / 3;
-        expect(w / (w0 * factor)).withContext(`${id} ${streak} length ${w.toFixed(1)} against ${(w0 * factor).toFixed(1)}`).toBeGreaterThan(0.97);
-        expect(w / (w0 * factor)).withContext(`${id} ${streak} length ${w.toFixed(1)} against ${(w0 * factor).toFixed(1)}`).toBeLessThan(1.03);
-        expect(w).withContext(`${id} ${streak} longer`).toBeGreaterThan(last.w);
-        expect(h).withContext(`${id} ${streak} taller`).toBeGreaterThan(last.h);
-        expect(h / h0).withContext(`${id} ${streak} height grows at least as fast as length`).toBeGreaterThanOrEqual(w / w0 - 1e-6);
-        last = { w, h };
-      }
-      p.fish.destroy();
+      expect(folds).withContext(`${q.toFixed(1)} poses in`).toBeLessThanOrEqual(1);
     }
   });
 
@@ -191,82 +315,105 @@ describe('look/fish', () => {
     for (let s = 1; s <= 12; s++) expect(depthOf(s)).toBeLessThanOrEqual(depthOf(s - 1));
     expect(depthOf(0)).toBeGreaterThan(depthOf(6));
     expect(depthOf(25)).toBe(depthOf(6));
-  });
-
-  it('holds the name 1 to 2 units above its own fish, whatever the fish does', () => {
-    for (const id of FISH_IDS) {
-      for (const streak of [0, 3, 6]) {
-        const p = probe(id, { name: 'Ngọc Ánh', streak });
-        const name = union(texts(p).map(t => t.getBounds()));
-        const gap = reach(p).top - name.bottom;
-        expect(gap).withContext(`${id} ${streak} gap`).toBeGreaterThanOrEqual(1 - 1e-6);
-        expect(gap).withContext(`${id} ${streak} gap`).toBeLessThanOrEqual(2);
-        p.fish.destroy();
-      }
-    }
+    expect(fatnessOf(25)).toBe(6);
   });
 
   it('gives the eight fish eight different silhouettes', () => {
     const measures = FISH_IDS.map(id => {
       const p = probe(id);
-      const all = drawn(p);
-      const body = bodyBox(p);
-      const tailBoxes = p.tail.calls.map(c => c.box);
-      const tail = union(tailBoxes);
-      const w = all.right - all.left;
-      const h = all.bottom - all.top;
+      const [w, h] = size(drawn(p));
+      const [tw, th] = size(covers(p.tail));
+      const colour = FISH.find(f => f.id === id)!.body;
+      const body = p.body.calls.filter(c => c.colour === colour).map(c => c.box).sort((a, b) => size(b)[0] * size(b)[1] - size(a)[0] * size(a)[1])[0];
+      const top = drawn(p).top;
       p.fish.destroy();
-      return [w, h, (body.bottom - body.top) / (body.right - body.left), (tail.right - tail.left) / w, (tail.bottom - tail.top) / h, (body.top - all.top) / h];
+      return [w, h, tw / w, th / h, size(body)[1] / size(body)[0], (body.top - top) / h];
     });
-    for (let i = 0; i < measures.length; i++) {
-      for (let j = i + 1; j < measures.length; j++) {
-        const far = measures[i].some((m, k) => Math.abs(m - measures[j][k]) / Math.max(Math.abs(m), Math.abs(measures[j][k]), 1e-6) > 0.12);
-        expect(far).withContext(`${FISH_IDS[i]} and ${FISH_IDS[j]} differ in a measure`).toBeTrue();
-      }
+    for (let i = 0; i < measures.length; i++) for (let j = i + 1; j < measures.length; j++) {
+      const far = measures[i].some((m, k) => Math.abs(m - measures[j][k]) / Math.max(Math.abs(m), Math.abs(measures[j][k]), 1e-6) > 0.12);
+      expect(far).withContext(`${FISH_IDS[i]} and ${FISH_IDS[j]} differ in a measure`).toBeTrue();
     }
   });
 
-  it('adds the slime only when slimed, see-through, over the body and the tail', () => {
-    for (const id of FISH_IDS) {
-      const plain = probe(id, { streak: 4 });
-      expect(plain.slime.calls.length).withContext(id).toBe(0);
-      expect(plain.slime.g.visible).toBeFalse();
-      expect(plain.tail.calls.some(c => c.colour === F.slime)).toBeFalse();
-      const goo = probe(id, { streak: 4, slimed: true });
-      expect(goo.slime.g.visible).toBeTrue();
-      expect(goo.slime.calls.length).withContext(id).toBeGreaterThan(5);
-      const gooCalls = goo.slime.calls.filter(c => c.colour === F.slime);
-      expect(gooCalls.length).withContext(id).toBeGreaterThan(5);
-      expect(gooCalls.every(c => c.alpha < 1)).withContext(id).toBeTrue(); // the eye is drawn again on top, opaque
-      expect(goo.tail.calls.some(c => c.colour === F.slime && c.alpha < 1)).withContext(id).toBeTrue();
-      goo.fish.setState({ slimed: false });
-      expect(goo.slime.g.visible).toBeFalse();
-      expect(goo.tail.calls.some(c => c.colour === F.slime)).toBeFalse();
-      plain.fish.destroy();
-      goo.fish.destroy();
+  it('pours the ink over the whole back, not from the middle down', () => {
+    const area = (pts: { x: number; y: number }[]): number => Math.abs(pts.reduce((n, a, i) => { const b = pts[(i + 1) % pts.length]; return n + a.x * b.y - b.x * a.y; }, 0)) / 2;
+    const within = (a: Box, b: Box): boolean => a.left > b.left - 4 && a.right < b.right + 4 && a.top > b.top - 4 && a.bottom < b.bottom + 4;
+    const biggest = (r: Rec, colour: number, on?: Box): Box => r.calls.filter(c => c.name === 'fillPoints' && c.colour === colour && (!on || within(c.box, on))).sort((a, b) => area(b.pts) - area(a.pts))[0].box;
+    for (const id of FISH_IDS) for (const streak of [0, 3, 6]) {
+      const p = probe(id, { streak });
+      const body = biggest(p.body, FISH.find(f => f.id === id)!.body);
+      p.fish.setState({ slimed: true });
+      expect(biggest(p.body, PRINT.ink, body).top).withContext(`${id} ${streak}`).toBeLessThan(body.top + size(body)[1] * 0.15);
+      p.fish.destroy();
     }
   });
 
-  it('puts the rainbow on the tail in bands and on the name in a gradient, and only then', () => {
+  it('pours ink over a fish and its tail only when slimed, and leaves its eye showing', () => {
+    const black = (r: Rec): number => r.calls.filter(c => c.colour === PRINT.ink).reduce((n, c) => Math.max(n, size(c.box)[0] * size(c.box)[1]), 0);
     for (const id of FISH_IDS) {
-      const look = lookOf(id);
-      const own = Object.values(look.colors);
-      const plain = probe(id);
-      const tailFills = (p: Probe): Set<number> => new Set(p.tail.calls.filter(c => c.name === 'fillPoints').map(c => c.colour));
-      expect(tailFills(plain).size).withContext(id).toBeLessThanOrEqual(3);
-      expect([...tailFills(plain)].every(c => own.includes(c))).withContext(id).toBeTrue();
-      expect(typeof texts(plain)[0].style.color).toBe('string');
-      const rainbow = probe(id, { rainbow: true });
+      const p = probe(id, { streak: 3 });
+      const [body, tail] = [p.body.calls.length, p.tail.calls.length];
+      const plain = black(p.tail);
+      p.fish.setState({ slimed: true });
+      expect(p.body.calls.length).withContext(id).toBeGreaterThan(body);
+      expect(black(p.tail)).withContext(id).toBeGreaterThanOrEqual(plain);
+      const pour = p.body.calls.map((c, i) => ({ c, i })).filter(({ c }) => c.colour === PRINT.ink).sort((a, b) => size(b.c.box)[0] * size(b.c.box)[1] - size(a.c.box)[0] * size(a.c.box)[1])[0];
+      const whiteAfter = p.body.calls.slice(pour.i).some(c => c.colour === PRINT.white);
+      expect(whiteAfter).withContext(`${id} eye over the ink`).toBeTrue();
+      p.fish.setState({ slimed: false });
+      expect([p.body.calls.length, p.tail.calls.length]).withContext(id).toEqual([body, tail]);
+      p.fish.destroy();
+    }
+  });
+
+  it('puts the rainbow on the tail in plates and on the name in a gradient, and only then', () => {
+    for (const id of FISH_IDS) {
+      const p = probe(id);
+      const tailFills = (): number => new Set(p.tail.calls.map(c => c.colour)).size;
+      const plain = p.tail.calls.length;
+      expect(tailFills()).withContext(id).toBeLessThanOrEqual(3);
+      expect(typeof texts(p)[0].style.color).toBe('string');
+      p.fish.setState({ rainbow: true });
       for (const streak of [0, 3, 6]) {
-        rainbow.fish.setState({ streak });
-        expect(tailFills(rainbow).size).withContext(`${id} ${streak}`).toBeGreaterThanOrEqual(5); // at least five bands
+        p.fish.setState({ streak });
+        expect(tailFills()).withContext(`${id} ${streak}`).toBeGreaterThanOrEqual(5);
       }
-      expect(typeof texts(rainbow)[0].style.color).withContext(id).not.toBe('string'); // a gradient
-      rainbow.fish.setState({ rainbow: false });
-      expect(tailFills(rainbow).size).withContext(id).toBeLessThanOrEqual(3);
-      expect(typeof texts(rainbow)[0].style.color).toBe('string');
-      plain.fish.destroy();
-      rainbow.fish.destroy();
+      expect(typeof texts(p)[0].style.color).withContext(id).not.toBe('string');
+      p.fish.setState({ rainbow: false, streak: 0 });
+      expect(p.tail.calls.length).withContext(id).toBe(plain);
+      expect(typeof texts(p)[0].style.color).toBe('string');
+      p.fish.destroy();
+    }
+  });
+
+  it('moves the rainbow a few times a second, on the tail and the name alone, and never with motion off', () => {
+    const p = probe('guppy', { rainbow: true });
+    p.fish.tick(4000, true);
+    const start = [p.tail.clears, p.body.clears];
+    for (let t = 4000; t < 4000 + F.rainbowMs * RAINBOW_COLOURS; t += 16) p.fish.tick(t, true);
+    expect(p.body.clears).toBe(start[1]);
+    expect(p.tail.clears - start[0]).toBeGreaterThanOrEqual(RAINBOW_COLOURS - 1);
+    expect(p.tail.clears - start[0]).toBeLessThanOrEqual(RAINBOW_COLOURS);
+    p.fish.tick(9000, false);
+    const still = p.tail.clears;
+    for (let t = 9000; t < 11000; t += 16) p.fish.tick(t, false);
+    expect(p.tail.clears).toBe(still);
+    p.fish.destroy();
+  });
+
+  it('puts one flat yellow edge round the player\'s own fish, a little past its outline, and on no other', () => {
+    for (const id of FISH_IDS) {
+      const p = probe(id, { streak: 3 });
+      expect(p.edges.every(e => !e.g.visible)).withContext(id).toBeTrue();
+      p.fish.setState({ edged: true });
+      expect(p.edges.every(e => e.g.visible)).withContext(id).toBeTrue();
+      expect(new Set(p.edges.flatMap(e => e.calls.map(c => c.colour)))).withContext(id).toEqual(new Set([PRINT.yellow]));
+      const [inner, outer] = [covers(p.body), covers(p.edges[1])];
+      expect(inner.top - outer.top).withContext(id).toBeCloseTo(6, 3);
+      expect(outer.right - inner.right).withContext(id).toBeCloseTo(6, 3);
+      p.fish.setState({ edged: false });
+      expect(p.edges.every(e => !e.g.visible)).withContext(id).toBeTrue();
+      p.fish.destroy();
     }
   });
 
@@ -292,83 +439,6 @@ describe('look/fish', () => {
       expect(shown()).withContext(`streak ${streak}`).toEqual(want ? ['Lan', want] : ['Lan']);
     }
     p.fish.destroy();
-  });
-
-  it('faces the way it swims, and the name never flips', () => {
-    const p = probe('koi');
-    expect(p.flipper.scaleX).toBe(1);
-    p.fish.setState({ facing: -1 });
-    expect(p.flipper.scaleX).toBe(-1);
-    expect(p.label.scaleX).toBe(1);
-    p.fish.setState({ facing: 1 });
-    expect(p.flipper.scaleX).toBe(1);
-    p.fish.destroy();
-  });
-
-  it('moves a fish only when motion is on, and redraws only when its state changes', () => {
-    const p = probe('guppy', { streak: 3 });
-    p.fish.tick(0, false);
-    const rest = { y: p.flipper.y, turn: p.tail.g.rotation };
-    for (const t of [1, 333, 7777]) {
-      p.fish.tick(t, false);
-      expect({ y: p.flipper.y, turn: p.tail.g.rotation }).toEqual(rest);
-    }
-    const seen = new Set<number>();
-    for (let t = 0; t < 2000; t += 16) {
-      p.fish.tick(t, true);
-      seen.add(p.tail.g.rotation);
-    }
-    expect(seen.size).toBeGreaterThan(20);
-    expect(p.flipper.y).not.toBe(rest.y);
-    // no redraw from time, from the same state again, or from facing
-    const clears = (): number[] => [p.tail.clears, p.body.clears, p.slime.clears];
-    const before = clears();
-    p.fish.setState({ streak: 3, name: 'Ngọc Ánh' });
-    p.fish.setState({ facing: -1 });
-    for (let t = 2000; t < 4000; t += 16) p.fish.tick(t, true);
-    expect(clears()).toEqual(before);
-    // a rainbow redraws the tail and the name a few times a second, never the body
-    p.fish.setState({ rainbow: true });
-    const start = clears();
-    for (let t = 4000; t < 5000; t += 16) p.fish.tick(t, true);
-    expect(p.body.clears).toBe(start[1]);
-    const redraws = p.tail.clears - start[0];
-    expect(redraws).toBeGreaterThanOrEqual(2);
-    expect(redraws).toBeLessThanOrEqual(5);
-    // with motion off it stands still as a rainbow
-    const still = p.tail.clears;
-    for (let t = 5000; t < 7000; t += 16) p.fish.tick(t, false);
-    expect(p.tail.clears).toBeLessThanOrEqual(still + 1);
-    p.fish.destroy();
-  });
-
-  it('grows spots, peel dots and whiskers with the fish: a mark at fatness 6 is three times its size at 0', () => {
-    const dots: [string, string][] = [['tangerine', 'peel'], ['puffer', 'spot'], ['guppy', 'spot']];
-    for (const [id, key] of dots) {
-      const colour = lookOf(id).colors[key];
-      const first = (p: Probe): Box => p.body.calls.find(c => c.name === 'fillCircle' && c.colour === colour)!.box;
-      const small = probe(id, { streak: 0 });
-      const big = probe(id, { streak: 6 });
-      const [a, b] = [first(small), first(big)];
-      expect((b.right - b.left) / (a.right - a.left)).withContext(`${id} dot`).toBeGreaterThan(2.85);
-      expect((b.right - b.left) / (a.right - a.left)).withContext(`${id} dot`).toBeLessThan(3.15);
-      const all = (p: Probe): Box => union(p.body.calls.filter(c => c.name === 'fillCircle' && c.colour === colour).map(c => c.box));
-      expect((all(big).right - all(big).left) / (all(small).right - all(small).left)).withContext(`${id} dots`).toBeGreaterThan(2.85);
-      small.fish.destroy();
-      big.fish.destroy();
-    }
-    // the tang's cheek line and the koi's whiskers are lines whose width grows too
-    const width = (id: string, streak: number, pick: (c: { name: string; colour: number; pad: number; pts: unknown[] }) => boolean): number => {
-      const p = probe(id, { streak });
-      const w = Math.max(...p.body.calls.filter(pick).map(c => c.pad * 2));
-      p.fish.destroy();
-      return w;
-    };
-    const white = lookOf('tang').colors['white'];
-    expect(width('tang', 10, c => c.name === 'strokePoints' && c.colour === white) / width('tang', 0, c => c.name === 'strokePoints' && c.colour === white)).toBeGreaterThan(2.85);
-    const ink = F.ink;
-    const whisker = (c: { name: string; colour: number; pts: unknown[] }): boolean => c.name === 'strokePoints' && c.colour === ink && c.pts.length === 3;
-    expect(width('koi', 10, whisker)).toBeGreaterThan(width('koi', 0, whisker) * 2.5);
   });
 
   it('draws names on their own object above every fish, and keeps it in step with the fish', () => {
@@ -398,9 +468,9 @@ describe('look/fish', () => {
     expect(big.fish.label.scaleX).toBe(1);
     // the reach above the fish scales with it, the one unit of air does not
     expect(big.fish.label.y - 400).toBeCloseTo((gap + 1) / 3 - 1, 6);
-    expect(sizeOf(3)).toBeCloseTo(2, 9);
-    expect(sizeOf(6)).toBeCloseTo(3, 9);
-    expect(sizeOf(10)).toBeCloseTo(3, 9);
+    expect(sizeOf(3)).toBe(1.35);
+    expect(sizeOf(6)).toBe(1.75);
+    expect(sizeOf(10)).toBe(1.75);
     small.fish.destroy();
     big.fish.destroy();
     expect(small.fish.label.scene).toBeFalsy();

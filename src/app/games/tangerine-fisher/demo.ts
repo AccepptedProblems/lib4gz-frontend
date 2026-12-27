@@ -23,7 +23,7 @@ export const DEMO_MOMENTS = [
   'not-understood', 'signed-out', 'unreachable', 'sideways', 'early-end', 'reduced-reveal',
   // step 15's review: an answer on its way and taken, the question over a keyboard, long answers at the end hooks
   'net-sending', 'net-sent', 'net-keyboard', 'hook-long', 'class-of-30',
-  // round 8: the break after a reveal (the octopi spitting their fish out, every fish swimming), fish swimming in a typed question,
+  // round 8: the break after a reveal (the jellyfish letting their fish go, every fish swimming), fish swimming in a typed question,
   // and the menu the gear opens (the capture script presses the gear), for a host and a player, a class of 30 and of 3
   'break', 'net-swim', 'menu-host-30', 'menu-player-30', 'menu-host-3', 'menu-player-3',
   // a reconnect inside a break: the server's snapshot holds no question and no reveal
@@ -36,6 +36,8 @@ export const DEMO_MOMENTS = [
   'late-pick', 'late-watch',
   // the reader's fish has bitten: the tag locked, to set beside `hook-play`'s aimed one
   'hook-locked',
+  // a class of 30 in which nobody answered: the jellyfish take everyone
+  'hook-nobody',
 ] as const;
 export type DemoMoment = typeof DEMO_MOMENTS[number];
 
@@ -274,7 +276,7 @@ function script(m: DemoMoment, t0: number): Script {
     }
     case 'hook-next': {
       const r = hookReveal(2, t0 + 600);
-      // The next lead-in: each fish where the result left it, the swallowed ones slimed, the fastest in the rainbow; the
+      // The next lead-in: each fish where the result left it, the caught ones inked, the fastest in the rainbow; the
       // server says my swim again at the open.
       const q3 = HOOK_Q(3, t0 + 6000, { text: 'Đỉnh núi nào cao nhất Việt Nam?', options: ['Fansipan', 'Pu Si Lung', 'Bạch Mã', 'Langbiang'], rainbow: idOf(6), slimed: [idOf(2), idOf(9)] });
       const placed = resultSwims(BIT4, PLACE4, t0 - 4400);
@@ -285,8 +287,8 @@ function script(m: DemoMoment, t0: number): Script {
       };
     }
     case 'break': {
-      // The question's clock runs out and its reveal comes, its octopi with it, and right after it the server's swims: each
-      // fish that bit from its hook to its own place under it. Then the break: each octopus spits its fish out, the server
+      // The question's clock runs out and its reveal comes, its jellyfish with it, and right after it the server's swims: each
+      // fish that bit from its hook to its own place under it. Then the break: each jellyfish lets its fish go, the server
       // says every swim again as it stands, three swim away, and the ranking board slides from the old order to the new
       // (a hold, then the slide).
       const r = hookReveal(2, t0 + 2600);
@@ -320,6 +322,15 @@ function script(m: DemoMoment, t0: number): Script {
         you: demoIsHost(m) ? HOST : ME, hostPlays: false, roster: people,
         snapshot: snap({ question: q, players: placed(people), count: { t: 'count', answered: Math.floor(people.length / 3), of: people.length } }),
         later: [], readyMs: 1200,
+      };
+    }
+    case 'hook-nobody': {
+      const players = placed(CLASS_30);
+      const none = players.map(p => ({ id: p.id, outcome: 'none' as const, hook: null, gained: 0, points: p.points, streak: 0, place: p.place }));
+      return {
+        ...base, roster: CLASS_30,
+        snapshot: snap({ phase: 'reveal', question: HOOK_Q(2, t0 - 22_000), reveal: { t: 'reveal', n: 2, right: 2, net: null, fastest: null, players: none, nextAt: t0 + 6000 }, players }),
+        later: [], readyMs: 3600,
       };
     }
     case 'start-count': {

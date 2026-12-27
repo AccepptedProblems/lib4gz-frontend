@@ -1,22 +1,29 @@
 import Phaser from 'phaser';
 import { C } from '../constants';
-import { openSans } from '../testing/fonts';
+import { gameFonts, linesOf } from '../testing/fonts';
 import { area, Box, Rec, recording, union } from './spec-recording';
 import { SpecClock } from '../testing/spec-clock';
 import { Angler, AnglerPose, anglerDesign, anglerOffset, CAST_MS, createAngler } from './angler';
-import { BUBBLE } from './angler-draw';
+import { BUBBLE, HEAD_PEG } from './angler-draw';
 import { createFish, depthOf, sizeOf } from './fish';
-import { createHook, fitTag, Hook, HookMode, tagHeight, tagWideAt } from './hook';
-import { createJelly, createSchool, JELLY_COLOURWAYS, layoutSchool, SCHOOL, SCHOOL_FADE_MS } from './jelly';
+import { createHook, fitTags, Hook, HookMode, TagFit, tagHeight, tagWideAt } from './hook';
+import { Pt } from './ink';
 import { HOOK_EYE, LAYER } from './layers';
+import { createLurker, createPuff, createTentacle } from './lurker';
 import { bagHalf, BAG, createMark, createNet, PACK_SCALE, packFish, PackItem } from './net';
-import { BELL, createOctopus, OctopusPose } from './octopus';
 import { createSea } from './sea';
 
 const T = C.tag;
 const SWIM = { left: 20, right: 1580, top: 200, bottom: 880 };
 const WATERLINE = C.sea.waterline;
 const HOOKS = [260, 620, 980, 1340].map(x => ({ x, y: 330 }));
+const contrast = (text: string, back: number): number => {
+  const light = (c: Phaser.Display.Color): number => [c.red, c.green, c.blue]
+    .map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [a, b] = [light(Phaser.Display.Color.HexStringToColor(text)), light(Phaser.Display.Color.IntegerToColor(back))];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+};
 const slot = (i: number): { x: number; y: number } => ({ x: 125 + 150 * (i % 10), y: 560 + 110 * Math.floor(i / 10) });
 
 /** The rest of the drawings on headless Phaser with the recording stand-in for Graphics: boxes, no pixels. */
@@ -31,7 +38,7 @@ describe('look/scenery', () => {
   }
 
   beforeAll(async () => {
-    await openSans();
+    await gameFonts();
     game = new Phaser.Game({ type: Phaser.HEADLESS, width: C.ui.stage.w, height: C.ui.stage.h, audio: { noAudio: true }, banner: false, scene: [ProbeScene] });
     await clock.take(game);
     scene = game.scene.getScene('Scenery');
@@ -53,20 +60,16 @@ describe('look/scenery', () => {
   const signature = (r: Rec): string => JSON.stringify(r.calls.map(c => [c.name, c.colour, c.alpha, c.box]));
 
   describe('layers', () => {
-    it('orders the layers so the school hides fish but never hooks, tags or the player\'s own fish', () => {
-      const order = [LAYER.sea, LAYER.angler, depthOf(10), depthOf(0), LAYER.octopus, LAYER.label, LAYER.net, LAYER.school, LAYER.line, LAYER.hook, LAYER.own, LAYER.own + depthOf(0), LAYER.ownLabel, LAYER.tag];
+    it('orders the layers so the jellyfish wait behind every fish, take them from over them, and hide no hook, tag or own fish', () => {
+      const order = [LAYER.sea, LAYER.angler, LAYER.pale + depthOf(10), LAYER.pale + depthOf(0), LAYER.lurker, depthOf(10), depthOf(0), LAYER.grip, LAYER.label, LAYER.net, LAYER.strip, LAYER.line, LAYER.hook, LAYER.own, LAYER.own + depthOf(0), LAYER.ownGrip, LAYER.ownLabel, LAYER.tag];
       for (let i = 1; i < order.length; i++) expect(order[i]).withContext(`layer ${i}`).toBeGreaterThanOrEqual(order[i - 1]);
-      expect(LAYER.school).toBeGreaterThan(LAYER.label); // hides every other fish and every name
-      expect(LAYER.hook).toBeGreaterThan(LAYER.school);
-      expect(LAYER.line).toBeGreaterThan(LAYER.school);
-      expect(LAYER.tag).toBeGreaterThan(LAYER.school);
-      expect(LAYER.own + depthOf(0)).toBeLessThan(LAYER.ownLabel); // own fish below its name
+      expect(LAYER.lurker).toBeLessThan(depthOf(10));
+      expect(LAYER.grip).toBeGreaterThan(depthOf(0)); // a tentacle coils over the fish it takes
+      expect(LAYER.grip).toBeLessThan(LAYER.own); // but one at that depth would run under the own fish
+      expect(LAYER.ownGrip).toBeGreaterThan(LAYER.own + depthOf(0));
+      expect(LAYER.ownGrip).toBeLessThan(LAYER.ownLabel);
       expect(LAYER.own).toBeGreaterThan(LAYER.hook); // a fish at its hook sits over the hook and under the tag
-      expect(LAYER.tag).toBeGreaterThan(LAYER.ownLabel); // over a three-times fish and its name
-      // an octopus that holds the player's own fish: over that fish at every size, under its name and every tag
-      expect(LAYER.ownOctopus).toBeGreaterThan(LAYER.own + depthOf(0));
-      expect(LAYER.ownOctopus).toBeLessThan(LAYER.ownLabel);
-      expect(LAYER.octopus).toBeLessThan(LAYER.own); // the plain octopus would sit under the own fish
+      expect(LAYER.tag).toBeGreaterThan(LAYER.ownLabel); // over the biggest fish and its name
       // a tap's ring: over every fish and name, under every tag and every widget
       expect(LAYER.ripple).toBeGreaterThan(LAYER.ownLabel);
       expect(LAYER.ripple).toBeGreaterThan(LAYER.own + depthOf(0));
@@ -75,87 +78,121 @@ describe('look/scenery', () => {
   });
 
   describe('sea', () => {
-    it('draws sky, shore, water growing deeper and a seabed over the whole stage', () => {
+    const plates = (r: Rec): { colour: number; box: Box }[] => r.calls.filter(c => c.name === 'fillPoints' && (C.print.water as number[]).includes(c.colour) && c.box.bottom === C.ui.stage.h);
+
+    it('prints paper, a pier and three plates of water growing deeper over the whole stage, in the print\'s colours alone', () => {
       const { thing: sea, made } = build(() => createSea(scene, C.sea));
       const back = made[0];
-      expect(back.calls.length).toBeGreaterThan(150);
-      const box = boxOf(back);
-      expect(box.left).toBeLessThanOrEqual(0);
-      expect(box.right).toBeGreaterThanOrEqual(C.ui.stage.w);
-      expect(box.top).toBeLessThanOrEqual(0);
-      expect(box.bottom).toBeGreaterThanOrEqual(C.ui.stage.h);
-      // the water's bands get darker toward the seabed
-      const water = back.calls.filter(c => c.name === 'fillPoints' && c.box.top >= C.sea.waterline - 1 && c.box.bottom - c.box.top < 30 && c.box.right - c.box.left >= C.ui.stage.w);
-      expect(water.length).toBeGreaterThan(30);
+      const paper = back.calls[0];
+      expect([paper.colour, paper.box.left, paper.box.top, paper.box.right, paper.box.bottom]).toEqual([C.print.paper, 0, 0, C.ui.stage.w, C.ui.stage.h]);
+      const water = plates(back);
+      expect(water.map(w => w.colour)).toEqual([...C.print.water]);
       const light = (c: number): number => ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
-      expect(light(water[water.length - 1].colour)).toBeLessThan(light(water[0].colour));
+      for (const [i, w] of water.entries()) {
+        expect([w.box.left, w.box.right]).toEqual([0, C.ui.stage.w]);
+        if (i > 0) {
+          expect(w.box.top).toBeGreaterThan(water[i - 1].box.top + 100);
+          expect(light(w.colour)).toBeLessThan(light(water[i - 1].colour));
+        }
+      }
+      const { water: _, ...flat } = C.print;
+      const known = new Set<number>([...Object.values(flat), ...C.print.water, 0xfffdf0, 0xbe965a]); // the last two: the brush's tracks in the paper
+      expect(made.flatMap(r => r.calls).filter(c => !known.has(c.colour))).toEqual([]);
       expect(sea.object.depth).toBe(LAYER.sea);
       sea.destroy();
     });
 
-    it('places its water, shore and rays by the waterline it is given', () => {
-      for (const waterline of [190, 260]) {
-        const { thing: sea, made } = build(() => createSea(scene, { waterline, seabedY: C.sea.seabedY }));
-        const top = made[0].calls.find(c => c.name === 'fillPoints' && c.colour === 0x5fd6ea)!; // the water's first band
-        expect(top.box.top).withContext(`${waterline}`).toBeCloseTo(waterline, 6);
-        // the hills sit on the shore, over the water's top edge
-        const hills = made[0].calls.filter(c => c.name === 'fillPoints' && c.colour === 0x7ccf8a);
-        expect(hills.length).toBe(1);
-        expect(hills[0].box.left).toBeGreaterThanOrEqual(-2); // an edge stroke only: nothing spills past the stage
-        expect(hills[0].box.right).toBeLessThanOrEqual(C.ui.stage.w + 2);
-        expect(hills[0].box.bottom).toBeLessThan(waterline);
-        expect((sea.object.list[1] as Phaser.GameObjects.Graphics).y).toBe(waterline); // the rays start at the waterline
-        sea.destroy();
-      }
+    it('draws the same print every time: its baked texture is shared, and its first pass only measures', () => {
+      const a = build(() => createSea(scene, C.sea));
+      const b = build(() => createSea(scene, C.sea));
+      expect(a.made.map(signature)).toEqual(b.made.map(signature));
+      a.thing.destroy();
+      b.thing.destroy();
     });
 
-    it('moves its rays and bubbles only with motion on', () => {
-      const { thing: sea } = build(() => createSea(scene, C.sea));
-      const kids = sea.object.list as Phaser.GameObjects.Image[];
-      const where = (): string => JSON.stringify(kids.map(k => [k.x, k.y, k.rotation, k.alpha]));
+    it('places its water, pier and wave boards by the waterline it is given, and the rainbow waves by the seabed', () => {
+      const tops = [190, 260].map(waterline => {
+        const { thing: sea, made } = build(() => createSea(scene, { waterline, seabedY: C.sea.seabedY }));
+        expect(plates(made[0])[0].box.top).withContext(`${waterline}`).toBeCloseTo(waterline, 6);
+        const pier = made[0].calls.find(c => c.colour === C.print.red && c.box.left === 0 && c.box.right === C.ui.stage.w)!;
+        const [, far, near, bed] = sea.object.list as Phaser.GameObjects.Graphics[];
+        const at = [pier.box.top - waterline, far.y - waterline, near.y - waterline, bed.y];
+        sea.destroy();
+        return at;
+      });
+      expect(tops[1]).toEqual(tops[0]);
+      expect(tops[0][3]).toBe(C.sea.seabedY);
+      expect(tops[0][0]).toBe(C.sea.shoreY - 4 - C.sea.waterline); // the anglers' feet are on the boards of the pier
+    });
+
+    it('slides its boards only with motion on, the two wave boards against each other, and never shows an end of one', () => {
+      const { thing: sea, made } = build(() => createSea(scene, C.sea));
+      const kids = sea.object.list as Phaser.GameObjects.Graphics[];
+      const xs = (): number[] => kids.map(k => k.x);
       sea.tick(0, false);
-      const rest = where();
-      for (const t of [500, 4000, 99999]) { sea.tick(t, false); expect(where()).toBe(rest); }
-      sea.tick(3000, true);
-      expect(where()).not.toBe(rest);
+      const rest = xs();
+      for (const t of [500, 4000, 99999]) { sea.tick(t, false); expect(xs()).toEqual(rest); }
+      const boxes = made.map(boxOf);
+      let moved = false;
+      for (let t = 0; t < 20000; t += 250) {
+        sea.tick(t, true);
+        const now = xs();
+        expect(now[0]).toBe(rest[0]);
+        expect(now[1] - rest[1]).withContext(`${t}`).toBeCloseTo(rest[2] - now[2], 6);
+        moved ||= Math.abs(now[1] - rest[1]) > 20;
+        for (const i of [1, 2, 3]) {
+          expect(now[i] + boxes[i].left).withContext(`board ${i} at ${t}`).toBeLessThanOrEqual(0);
+          expect(now[i] + boxes[i].right).withContext(`board ${i} at ${t}`).toBeGreaterThanOrEqual(C.ui.stage.w);
+        }
+      }
+      expect(moved).toBeTrue();
+      expect(kids[3].y + boxes[3].bottom).toBeGreaterThanOrEqual(C.ui.stage.h);
       sea.destroy();
     });
   });
 
   describe('anglers', () => {
-    /** The body's box (the first Graphics) in stage units, with its scale. */
+    /** The size of the body with its head, and of the head alone, in stage units. `made` is body, free arm, rod arm, rod, cord, bubble, head. */
     const silhouette = (i: number): number[] => {
       const { thing: a, made } = build(() => createAngler(scene, i, { x: 0, y: 0 }, { x: 100, y: 300 }));
-      const b = boxOf(made[0]);
       const k = a.object.scaleX;
-      const w = (b.right - b.left) * k;
-      const h = (b.bottom - b.top) * k;
-      const hat = made[0].calls.filter(c => c.box.top < b.top + 0.3 * (b.bottom - b.top));
-      const hatW = hat.length ? (boxOf({ ...made[0], calls: hat }).right - boxOf({ ...made[0], calls: hat }).left) * k : 0;
+      const head = boxOf(made[6]);
+      const body = boxOf(made[0]);
       a.destroy();
-      return [w, h, w / h, hatW / w];
+      return [(body.bottom - (HEAD_PEG.y + head.top)) * k, (head.right - head.left) * k, (head.bottom - head.top) * k];
     };
 
-    it('draws four different people, recognisable by silhouette', () => {
+    it('draws four different people, told apart by their size and head, each in a jacket of their own colour', () => {
       const all = [0, 1, 2, 3].map(silhouette);
-      for (const s of all) { expect(s[0]).toBeGreaterThan(30); expect(s[1]).toBeGreaterThan(80); expect(s[1]).toBeLessThan(150); }
+      for (const s of all) { expect(s[0]).toBeGreaterThan(80); expect(s[0]).toBeLessThan(150); }
       for (let i = 0; i < 4; i++) {
         for (let j = i + 1; j < 4; j++) {
-          const far = all[i].some((m, k) => Math.abs(m - all[j][k]) / Math.max(Math.abs(m), Math.abs(all[j][k]), 1e-6) > 0.1);
+          const far = all[i].some((m, k) => Math.abs(m - all[j][k]) / Math.max(m, all[j][k]) > 0.05);
           expect(far).withContext(`angler ${i} and ${j} differ in a measure`).toBeTrue();
         }
       }
-      expect(anglerDesign(0).hat?.kind).toBe('brim');
-      expect(anglerDesign(0).beard).toBeTrue();
-      expect(anglerDesign(1).bun).toBeTrue();
-      expect(anglerDesign(2).hat?.kind).toBe('cap');
-      expect(anglerDesign(3).pigtails).toBeDefined();
+      expect([0, 1, 2, 3].map(i => anglerDesign(i).head)).toEqual(['turban', 'leaf-hat', 'tufts', 'buns']);
+      expect(new Set([0, 1, 2, 3].map(i => anglerDesign(i).top)).size).toBe(4);
       expect(anglerDesign(99)).toBe(anglerDesign(3)); // an index is clamped
     });
 
-    function pieces(a: Angler): { flip: Phaser.GameObjects.Container; group: Phaser.GameObjects.Container; bubble: Phaser.GameObjects.Container } {
-      const [flip, bubble] = a.object.list as Phaser.GameObjects.Container[];
-      return { flip, group: flip.list[2] as Phaser.GameObjects.Container, bubble };
+    it('sits them on the pier: the jacket on the boards, the legs over the edge', () => {
+      for (let i = 0; i < 4; i++) {
+        const { thing: a, made } = build(() => createAngler(scene, i, { x: 0, y: 0 }, HOOKS[0]));
+        const d = anglerDesign(i);
+        const jacket = made[0].calls.filter(c => c.colour === d.top && c.box.right - c.box.left > 30);
+        expect(jacket[0].box.bottom).withContext(`angler ${i}`).toBeLessThan(8);
+        expect(made[0].calls.filter(c => c.colour === d.legs && c.box.bottom > 15 && c.box.top < 0).length).withContext(`angler ${i}`).toBeGreaterThanOrEqual(2);
+        expect(boxOf(made[0]).bottom).withContext(`angler ${i}`).toBeGreaterThan(20);
+        a.destroy();
+      }
+    });
+
+    type Piece = Phaser.GameObjects.Container;
+    function pieces(a: Angler): { figure: Piece; group: Piece; head: Piece; bubble: Piece } {
+      const [figure, bubble] = a.object.list as Piece[];
+      const [, group, head] = figure.list as Piece[];
+      return { figure, group, head, bubble };
     }
 
     it('shows the one who asks by a raised hand and a speech bubble, and nobody else', () => {
@@ -207,28 +244,38 @@ describe('look/scenery', () => {
       }
     });
 
-    it('turns the other three to face the asker: a side view, flipped to the asker\'s side', () => {
-      const asker = 3;
-      for (let i = 0; i < 3; i++) {
-        const { thing: a, made } = build(() => createAngler(scene, i, { x: 300 + i * 360, y: 170 }, HOOKS[i]));
-        const front = signature(made[0]);
-        const eyes = (): number[] => made[0].calls.filter(c => c.name === 'fillEllipse' && c.colour === 0xffffff && c.box.right - c.box.left < 12).map(c => (c.box.left + c.box.right) / 2);
-        expect(eyes().length).toBe(2);
-        expect(eyes()[0] + eyes()[1]).toBeCloseTo(0, 5); // facing the viewer: symmetric
-        const look = asker > i ? 1 : -1;
+    it('turns the other three to the asker by the head alone: mirrored to the asker\'s side, the body and the rod where they were', () => {
+      const { thing: a, made } = build(() => createAngler(scene, 1, { x: 700, y: C.sea.shoreY }, HOOKS[1]));
+      const plain = signature(made[6]);
+      const body = signature(made[0]);
+      a.tick(0, false);
+      const tip = { ...a.tip };
+      const eyes = (): number[] => made[6].calls.filter(c => c.name === 'fillCircle' && c.colour === C.print.ink).map(c => (c.box.left + c.box.right) / 2);
+      const middle = (eyes()[0] + eyes()[1]) / 2;
+      expect(Math.abs(middle)).toBeLessThan(1.5); // facing the viewer
+      for (const look of [1, -1] as const) {
         a.setState({ look });
-        expect(signature(made[0])).not.toBe(front);
-        expect(eyes().length).toBe(1);
-        expect(eyes()[0]).toBeGreaterThan(0); // drawn turned to +x
-        expect(pieces(a).flip.scaleX).toBe(look); // and mirrored to the asker's side when the asker is to the left
-        a.setState({ look: 0 });
-        expect(signature(made[0])).toBe(front);
-        expect(pieces(a).flip.scaleX).toBe(1);
-        a.destroy();
+        a.tick(0, false);
+        expect(signature(made[6])).not.toBe(plain);
+        expect((eyes()[0] + eyes()[1]) / 2).toBeGreaterThan(middle + 3); // drawn turned to +x
+        expect(pieces(a).head.scaleX).toBe(look); // and mirrored for an asker on the left
+        expect(signature(made[0])).toBe(body);
+        expect(pieces(a).figure.scaleX).toBe(1);
+        expect(a.tip).toEqual(tip);
       }
-      const { thing: a } = build(() => createAngler(scene, 0, { x: 700, y: 170 }, HOOKS[0]));
-      a.setState({ look: -1 });
-      expect(pieces(a).flip.scaleX).toBe(-1);
+      a.setState({ look: 0 });
+      expect(signature(made[6])).toBe(plain);
+      expect(pieces(a).head.scaleX).toBe(1);
+      a.destroy();
+    });
+
+    it('changes its pose twelve times a second, never between', () => {
+      const { thing: a } = build(() => createAngler(scene, 2, { x: 400, y: C.sea.shoreY }, HOOKS[2]));
+      a.setState({ pose: 'asking' });
+      const poses = new Set<string>();
+      for (let t = 0; t < 2000; t += 10) { a.tick(t, true); poses.add(JSON.stringify([pieces(a).figure.rotation, pieces(a).figure.list.map(o => (o as Piece).rotation), a.tip])); }
+      expect(poses.size).toBeGreaterThan(12);
+      expect(poses.size).toBeLessThanOrEqual(24);
       a.destroy();
     });
 
@@ -265,7 +312,7 @@ describe('look/scenery', () => {
       a.tick(9000, true);
       const out = cord.scaleY * 64;
       a.tick(9500, true);
-      expect(cord.scaleY * 64).toBeCloseTo(out, 0);
+      expect(Math.abs(cord.scaleY * 64 - out)).toBeLessThan(8); // the tip rocks a little with the body
       a.destroy();
     });
 
@@ -289,38 +336,25 @@ describe('look/scenery', () => {
       a.destroy();
     });
 
-    it('stands on both legs in profile', () => {
-      for (let i = 0; i < 4; i++) {
-        const d = anglerDesign(i);
-        const { thing: a, made } = build(() => createAngler(scene, i, { x: 100, y: 170 }, HOOKS[0]));
-        a.setState({ look: 1 });
-        const body = made[0];
-        const legColour = d.below === 'trousers' ? d.belowColor : d.skin;
-        const legs = body.calls.filter(c => c.name === 'fillPoints' && c.colour === legColour && c.box.bottom > -d.legLen * 0.3 && c.box.bottom < 0 && c.box.right - c.box.left < 20);
-        expect(legs.length).withContext(`angler ${i} legs in profile`).toBeGreaterThanOrEqual(2);
-        const shoes = body.calls.filter(c => c.name === 'fillEllipse' && c.colour === d.shoe && c.box.right - c.box.left > 20);
-        expect(shoes.length).toBe(2);
-        expect(Math.abs(shoes[0].box.left - shoes[1].box.left)).toBeGreaterThan(6); // a step apart
-        a.destroy();
-      }
-    });
-
-    it('keeps the rod and its line in front of the body, pointing the way the figure faces, with the line still running to its hook', () => {
+    it('keeps the rod in front of the body and pointing to its hook\'s side whichever way the head faces, the line running to its hook', () => {
       for (const look of [-1, 0, 1] as const) {
         const { thing: a } = build(() => createAngler(scene, 1, { x: 700, y: C.sea.shoreY }, { x: 900, y: 330 }));
         a.setState({ look });
         a.tick(0, false);
-        const { flip, group } = pieces(a);
-        expect(flip.list.indexOf(group)).withContext('the rod group is drawn after the body').toBeGreaterThan(0);
-        expect(flip.list.indexOf(group)).toBe(flip.list.length - 1);
-        if (look < 0) expect(a.tip.x).withContext('turned left, the rod points left').toBeLessThan(700);
-        else expect(a.tip.x).withContext('facing right or the viewer, the rod points right').toBeGreaterThan(700);
+        const { figure, group } = pieces(a);
+        expect(figure.list.indexOf(group)).withContext('the rod is drawn after the body').toBe(1);
+        expect(a.tip.x).toBeGreaterThan(700);
         const cord = a.line.list[0] as Phaser.GameObjects.Graphics;
         expect(a.line.x).toBeCloseTo(a.tip.x, 6);
         expect(a.line.y).toBeCloseTo(a.tip.y, 6);
         a.setState({ pose: 'cast' });
-        a.tick(0, false);
-        expect(cord.scaleY * 64).toBeCloseTo(Math.hypot(900 - a.tip.x, 330 - HOOK_EYE - a.tip.y), 0); // to the hook's eye
+        // the line's far end is the hook's eye at every step of the rocking
+        for (const [t, motion] of [[0, false], [5000, true], [5400, true], [6300, true]] as [number, boolean][]) {
+          a.tick(t, motion);
+          const l = cord.scaleY * 64;
+          expect(a.line.x - Math.sin(cord.rotation) * l).withContext(`${look} ${t}`).toBeCloseTo(900, 4);
+          expect(a.line.y + Math.cos(cord.rotation) * l).withContext(`${look} ${t}`).toBeCloseTo(330 - HOOK_EYE, 4);
+        }
         a.destroy();
       }
     });
@@ -344,12 +378,12 @@ describe('look/scenery', () => {
 
     it('shows a cast\'s still frame leaning, with the rod raised, where idle stands straight', () => {
       const { thing: a } = build(() => createAngler(scene, 2, { x: 400, y: C.sea.shoreY }, HOOKS[2]));
-      const { flip, group } = pieces(a);
+      const { figure, group } = pieces(a);
       a.tick(0, false);
-      expect([flip.rotation, group.rotation]).toEqual([0, 0]);
+      expect([figure.rotation, group.rotation]).toEqual([0, 0]);
       a.setState({ pose: 'cast' });
       a.tick(0, false);
-      expect(flip.rotation).toBeGreaterThan(0.05); // a lean toward the water
+      expect(figure.rotation).toBeGreaterThan(0.05); // a lean toward the water
       expect(group.rotation).toBeLessThan(-0.1); // the rod up
       a.destroy();
     });
@@ -367,8 +401,8 @@ describe('look/scenery', () => {
       // both arms forward and up, the body leaning into the throw, a coil of rope in the hand
       expect(made[1].calls.length).toBeGreaterThan(0);
       expect(boxOf(made[1]).right).toBeGreaterThan(30); // the other arm reaches across and forward too
-      expect(pieces(a).flip.rotation).toBeGreaterThan(0.1);
-      expect(made[2].calls.filter(c => c.name === 'strokeCircle' && c.colour === 0xc9a15a).length).toBeGreaterThanOrEqual(3); // the coil
+      expect(pieces(a).figure.rotation).toBeGreaterThan(0.1);
+      expect(made[2].calls.filter(c => c.colour === C.print.yellow).length).toBeGreaterThanOrEqual(3); // the coil
       expect(a.line.depth).toBe(LAYER.line);
       expect(a.object.depth).toBe(LAYER.angler);
       a.destroy();
@@ -376,7 +410,7 @@ describe('look/scenery', () => {
   });
 
   describe('hooks and tags', () => {
-    const fitted = (text: string): { lines: string[]; px: number; width: number } => fitTag(text);
+    const fitted = (text: string): TagFit => fitTags([text]).tags[0];
     const ctx = document.createElement('canvas').getContext('2d')!;
     const wide = (s: string, px: number): number => { ctx.font = `${C.ui.read.weight} ${px}px ${C.ui.read.stack}`; return ctx.measureText(s).width; };
     const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
@@ -442,7 +476,7 @@ describe('look/scenery', () => {
         const { hook } = make(text);
         const box = hook.tagBox!;
         const t = hook.tag.list.find(o => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text;
-        const b = t.getBounds();
+        const b = linesOf(t);
         expect(box.bottom).withContext(text).toBe(HOOKS[1].y - T.lift); // the foot does not move
         expect(box.right - box.left).toBeLessThanOrEqual(T.maxW + 1e-6);
         expect(b.left).withContext(text).toBeGreaterThanOrEqual(box.left - 0.5);
@@ -452,7 +486,7 @@ describe('look/scenery', () => {
         expect(t.text.split('\n').length).toBe(hook.lines.length);
         console.log(`TAG ${text.slice(0, 12)}... ${hook.lines.length} lines at ${hook.fontPx}px: ${box.right - box.left} x ${box.bottom - box.top + T.pointer}, top at y ${box.top}`);
         if (text === 'A' || text === sixty || text === two) expect(box.bottom - box.top).toBeGreaterThanOrEqual(last);
-        else expect(box.top).toBeGreaterThanOrEqual(T.edge);
+        else if (text !== emoji) expect(box.top).toBeGreaterThanOrEqual(T.edge); // the emoji need the room beside them, which a round gives (round-tags.spec)
         last = box.bottom - box.top;
         hook.destroy();
       }
@@ -469,7 +503,7 @@ describe('look/scenery', () => {
         const { hook } = make(answer);
         const text = hook.tag.list.find(o => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text;
         const box = hook.tagBox!;
-        const b = text.getBounds();
+        const b = linesOf(text);
         expect(box.right - box.left).toBeLessThanOrEqual(T.maxW + 1e-6);
         expect(b.left).withContext(answer).toBeGreaterThanOrEqual(box.left - 0.5);
         expect(b.right).withContext(answer).toBeLessThanOrEqual(box.right + 0.5);
@@ -519,7 +553,7 @@ describe('look/scenery', () => {
             expect(hook.fontPx).withContext(name).toBeLessThanOrEqual(T.floorPx);
             // what the fit counts is never less than the real tag, so a fit tag is on the stage
             expect(box.bottom - box.top).withContext(name).toBeLessThanOrEqual(tagHeight(hook.lines.length, hook.fontPx) + 1e-6);
-            const natural = fitTag(text); // the unlimited tag at the floor
+            const natural = fitTags([text]).tags[0]; // the unlimited tag at the floor
             const fits24 = tagHeight(natural.lines.length, T.floorPx) <= room(i);
             if (fits24) expect(hook.fontPx).withContext(`${name}: 24 fits`).toBe(T.floorPx);
             else expect(hook.fontPx).withContext(`${name}: 24 does not fit`).toBeLessThan(T.floorPx);
@@ -527,7 +561,7 @@ describe('look/scenery', () => {
             expect(box.left).withContext(name).toBeGreaterThanOrEqual(0);
             expect(box.right).withContext(name).toBeLessThanOrEqual(C.ui.stage.w);
             expect(box.right - box.left).withContext(name).toBeLessThanOrEqual(tagWideAt(HOOKS[i].x, xs) + 1e-6);
-            const real = (hook.tag.list.find(o => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text).height / hook.lines.length / hook.fontPx;
+            const real = linesOf(hook.tag.list.find(o => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text).height / hook.lines.length / hook.fontPx;
             expect(real).withContext(`${name}: a line's height over its font`).toBeLessThanOrEqual(T.lineGap);
             report.push(`${name} @${i}: ${hook.fontPx}px (line height x${real.toFixed(3)}), ${hook.lines.length} lines, ${box.right - box.left} wide, top ${box.top}${box.top < T.edge ? ` OVERFLOWS the stage by ${T.edge - box.top}` : ''}`);
             hook.destroy();
@@ -566,7 +600,7 @@ describe('look/scenery', () => {
         for (const [name, text] of Object.entries(worst)) {
           measure.calls.reset();
           const t0 = performance.now();
-          for (let i = 0; i < 5; i++) fitTag(text, T.maxW, { height: room(1), wide: tagWideAt(620, xs) });
+          for (let i = 0; i < 5; i++) fitTags([text], T.maxW, { height: room(1), wide: tagWideAt(620, xs) });
           const ms = (performance.now() - t0) / 5;
           const n = measure.calls.count() / 5;
           most = Math.max(most, n);
@@ -585,10 +619,14 @@ describe('look/scenery', () => {
       expect(new Set(hooks).size).toBe(4);
       expect(new Set(tags).size).toBe(4);
       const call = (i: number): Rec => seen[i].made[1];
-      expect(call(2).calls.some(c => c.colour === 0x1fae4b)).toBeTrue(); // right: green, a check
-      expect(call(1).calls.some(c => c.colour === 0xff8a1f)).toBeTrue(); // locked: tangerine, a padlock
+      expect(call(2).calls.some(c => c.colour === C.print.green)).toBeTrue(); // right: green, a check
+      expect(call(1).calls.some(c => c.colour === C.print.yellow)).toBeTrue(); // locked: yellow, a padlock
       expect(seen[3].hook.object.alpha).toBeLessThan(0.7); // dimmed
-      expect(seen[3].hook.tag.alpha).toBeLessThan(1);
+      // a wrong answer is still read: nothing shows through its tag, and its words stand out from it
+      expect(seen[3].hook.tag.alpha).toBe(1);
+      expect(call(3).calls.every(c => c.colour !== C.print.dimPlate || c.alpha === 1)).toBeTrue();
+      expect(contrast(C.printText.muted, C.print.dimPlate)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(C.ui.colors.onDark, C.print.red)).withContext('a key\'s number').toBeGreaterThanOrEqual(4.5);
       expect(seen[2].made[0].calls.length).toBeGreaterThan(seen[0].made[0].calls.length + 5); // the halo
       const empty = make('');
       expect(empty.hook.lines).toEqual([]);
@@ -601,7 +639,7 @@ describe('look/scenery', () => {
       [...seen, empty].forEach(s => s.hook.destroy());
     });
 
-    it('draws an aimed hook apart from a carried and a locked one: a tangerine outline, no padlock, no halo, and the same fit and box', () => {
+    it('draws an aimed hook apart from a carried and a locked one: a red band, no padlock, one ring, and the same fit and box', () => {
       const answers = ['Paris', 'Hà Nội là thủ đô của nước Cộng hòa xã hội chủ nghĩa Việt Nam', 'W'.repeat(200)];
       for (const answer of answers) {
         const carrying = make(answer, 'carrying');
@@ -613,11 +651,12 @@ describe('look/scenery', () => {
         expect(signature(aimed.made[1])).withContext(name).not.toBe(signature(carrying.made[1]));
         expect(signature(aimed.made[1])).withContext(name).not.toBe(signature(locked.made[1]));
         const tag = aimed.made[1];
-        // tangerine outline round the plate, and no padlock (white shapes) as the locked tag has
-        expect(tag.calls.some(c => c.colour === 0xff8a1f)).withContext(name).toBeTrue();
-        expect(tag.calls.filter(c => c.colour === 0xffffff).length).withContext(name).toBe(0);
-        expect(locked.made[1].calls.filter(c => c.colour === 0xffffff).length).withContext(name).toBeGreaterThan(0);
-        // the hook's ring has no filled halo
+        // a red band in the plate, and no padlock (its shackle is the one paper line) as the locked tag has
+        const shackles = (r: Rec): number => r.calls.filter(c => c.name === 'strokePoints' && c.colour === C.print.paper).length;
+        expect(tag.calls.some(c => c.colour === C.print.red)).withContext(name).toBeTrue();
+        expect(shackles(tag)).withContext(name).toBe(0);
+        expect(shackles(locked.made[1])).withContext(name).toBeGreaterThan(0);
+        // one ring round the hook, where a locked one has two
         expect(aimed.made[0].calls.length).toBeLessThan(locked.made[0].calls.length);
         expect(aimed.made[0].calls.length).toBeGreaterThan(carrying.made[0].calls.length);
         // the fit and the tag's box are the carried ones, and the drawing stays within the carried drawing's box
@@ -663,15 +702,15 @@ describe('look/scenery', () => {
       hook.destroy();
     });
 
-    it('keeps a tag readable beside a fish three times normal size at the hook: the tag layer is above it and its name', () => {
+    it('keeps a tag readable beside a fish of the largest size at the hook: the tag layer is above it and its name', () => {
       const fish = createFish(scene, 'clown');
       fish.setState({ name: 'Lan', streak: 10 });
-      expect(sizeOf(10)).toBeCloseTo(3, 9);
+      expect(sizeOf(10)).toBe(C.fish.sizes[2]);
       const { hook } = make('Hà Nội', 'locked');
       expect(hook.tag.depth).toBeGreaterThan(LAYER.own + depthOf(0));
       expect(hook.tag.depth).toBeGreaterThan(fish.label.depth);
       expect(hook.tag.depth).toBeGreaterThan(LAYER.ownLabel);
-      expect(hook.object.depth).toBeGreaterThan(LAYER.school);
+      expect(hook.object.depth).toBeGreaterThan(LAYER.label);
       fish.destroy();
       hook.destroy();
     });
@@ -684,8 +723,8 @@ describe('look/scenery', () => {
       expect(b.bottom - b.top).toBeLessThan(70);
       expect(b.right - b.left).toBeLessThan(55);
       expect(b.top).toBeLessThanOrEqual(-HOOK_EYE); // the eye at the top
-      // the wire: one open line (twice, outline then metal) that comes back up on the right
-      const wire = hook.calls.filter(c => c.name === 'strokePoints' && c.pts.length > 20);
+      // the wire: one line cut twice, ink then metal, that comes back up on the right
+      const wire = hook.calls.filter(c => c.name === 'fillPoints' && c.pts.length > 60 && c.box.bottom - c.box.top > 40);
       expect(wire.length).toBeGreaterThanOrEqual(2);
       const pts = wire[0].pts;
       const lowest = Math.max(...pts.map(p => p.y));
@@ -694,14 +733,14 @@ describe('look/scenery', () => {
       const tip = Math.min(...hook.calls.flatMap(c => c.pts).filter(p => p.x > 20).map(p => p.y));
       expect(tip).toBeGreaterThan(-HOOK_EYE * 0.62);
       expect(tip).toBeLessThan(-HOOK_EYE * 0.38);
-      expect(pts[pts.length - 1].x).toBeGreaterThan(30); // and the wire ends on the far side of the bend
-      expect(wire[1].pad * 2).toBeGreaterThanOrEqual(5.5); // a wire about 6 wide
-      expect(wire[1].pad * 2).toBeLessThanOrEqual(7);
+      expect(Math.max(...pts.map(p => p.x))).toBeGreaterThan(30); // and the wire ends on the far side of the bend
+      const across = Math.hypot(wire[1].pts[0].x - wire[1].pts[wire[1].pts.length - 1].x, wire[1].pts[0].y - wire[1].pts[wire[1].pts.length - 1].y);
+      expect(across).toBeGreaterThanOrEqual(4); // metal about 5 wide between its ink edges
+      expect(across).toBeLessThanOrEqual(6.5);
       // a point and a thin barb: two small filled spurs in the metal's colour, neither a big triangle
       const spurs = hook.calls.filter(c => c.name === 'fillPoints' && c.box.right - c.box.left < 14 && c.box.bottom - c.box.top < 24 && c.box.top < 0);
       expect(spurs.length).toBeGreaterThanOrEqual(2);
-      expect(wire.some(c => c.colour === 0xdfe7ee)).toBeTrue(); // metal grey
-      expect(hook.calls.some(c => c.name === 'strokePoints' && c.colour === 0xffffff)).toBeTrue(); // a highlight
+      expect(wire.map(c => c.colour)).toEqual([C.print.ink, C.print.paper]);
     });
 
     it('makes a new Text only when the answer changes: a change of mode restyles what is there', () => {
@@ -813,279 +852,127 @@ describe('look/scenery', () => {
     });
   });
 
-  describe('octopus', () => {
-    const poses: OctopusPose[] = ['arriving', 'holding', 'spitting'];
+  describe('the jellyfish under the answers', () => {
+    const L = C.lurker;
+    const HOME = { x: 620, y: L.y };
 
-    it('draws each pose differently', () => {
-      const { thing: o, made } = build(() => createOctopus(scene));
-      const sig = poses.map(p => { o.setPose(p); return [signature(made[0]), signature(made[1])]; });
-      for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { expect(sig[i][0]).not.toBe(sig[j][0]); expect(sig[i][1]).not.toBe(sig[j][1]); }
-      expect(made[0].calls.length).toBeGreaterThan(20);
-      expect(made[1].calls.length).toBeGreaterThan(5);
-      expect(o.object.depth).toBe(LAYER.octopus);
-      o.destroy();
+    /** Ticks from scene time `from` for `ms`, 20 ms a frame. */
+    const run = (l: ReturnType<typeof createLurker>, from: number, ms: number, motion = true): number => {
+      for (let t = from; t <= from + ms; t += 20) l.tick(t, motion);
+      return from + ms;
+    };
+
+    it('comes up from under the sea to its place, waits there, and sinks out of sight', () => {
+      const { thing: l } = build(() => createLurker(scene, HOME, 1));
+      l.tick(0, true);
+      expect(l.object.visible).toBeFalse();
+      expect(l.object.depth).toBe(LAYER.lurker);
+      l.setWaiting(true);
+      let t = run(l, 0, 200);
+      expect(l.object.visible).toBeTrue();
+      expect(l.root.y).toBeGreaterThan(C.sea.seabedY);
+      t = run(l, t, L.riseMs);
+      expect(l.up).toBe(1);
+      expect(Math.abs(l.root.y - HOME.y)).toBeLessThan(8);
+      expect(Math.abs(l.root.x - HOME.x)).toBeLessThan(10);
+      expect([l.object.x, l.object.y]).toEqual([l.root.x, l.root.y]);
+      l.setWaiting(false);
+      run(l, t, L.sinkMs + 40);
+      expect(l.up).toBe(0);
+      expect(l.object.visible).toBeFalse();
+      l.destroy();
+      expect(() => { l.tick(9999, true); l.setRage(1); }).not.toThrow();
     });
 
-    it('is an octopus: a tall mantle, the eyes low, eight thick arms with suckers that start under the eyes', () => {
-      const { thing: o, made } = build(() => createOctopus(scene));
-      const [arms, mantle] = made;
-      const mb = (): Box => union(mantle.calls.filter(c => c.name === 'fillPoints' && c.box.right - c.box.left > 100).map(c => c.box));
-      for (const p of poses) {
-        o.setPose(p);
-        const body = mb();
-        expect(body.bottom - body.top).withContext(p).toBeGreaterThan(1.05 * (body.right - body.left)); // taller than wide
-        // two white eyes, in the lower half of the mantle
-        const eyes = mantle.calls.filter(c => c.name === 'fillEllipse' && c.colour === 0xffffff && c.alpha === 1 && c.box.right - c.box.left > 20 && c.box.right - c.box.left < 40);
-        if (p !== 'spitting') {
-          expect(eyes.length).withContext(p).toBe(2);
-          for (const e of eyes) expect((e.box.top + e.box.bottom) / 2).withContext(p).toBeGreaterThan(body.top + 0.6 * (body.bottom - body.top));
-        }
-        // eight arms, each a thick ribbon, with suckers along them
-        const ribbons = arms.calls.filter(c => c.name === 'fillPoints');
-        expect(ribbons.length).withContext(p).toBe(8);
-        for (const r of ribbons) expect(Math.min(r.box.right - r.box.left, r.box.bottom - r.box.top)).toBeGreaterThan(20);
-        expect(arms.calls.filter(c => c.name === 'fillCircle').length).withContext(p).toBeGreaterThan(24);
-        // they start under the eyes, at the mantle's base
-        const eyeBottom = Math.max(...(eyes.length ? eyes : mantle.calls.filter(c => c.name === 'strokePoints' && c.pad > 2 && c.box.right - c.box.left < 30)).map(c => c.box.bottom));
-        // (a splayed arm may curl back up past them: it is the root that starts below)
-        for (const r of ribbons) expect(Math.min(r.pts[0].y, r.pts[r.pts.length - 1].y)).withContext(p).toBeGreaterThanOrEqual(eyeBottom - 2);
-      }
-      o.destroy();
-    });
-
-    it('wears a hue of its own, apart from the three jellyfish', () => {
-      const { thing: o, made } = build(() => createOctopus(scene));
-      const hueOf = (c: number): number => {
-        const r = ((c >> 16) & 255) / 255, g = ((c >> 8) & 255) / 255, b = (c & 255) / 255;
-        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-        const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-        return (h * 60 + 360) % 360;
-      };
-      const skin = made[0].calls.find(c => c.name === 'fillPoints')!.colour;
-      for (const way of [0, 1, 2]) {
-        const { thing: j, made: jm } = build(() => createJelly(scene, way));
-        const jc = jm[1].calls.find(c => c.name === 'fillPoints')!.colour;
-        const gap = Math.abs(hueOf(skin) - hueOf(jc));
-        expect(Math.min(gap, 360 - gap)).withContext(`jelly ${way}`).toBeGreaterThan(35);
-        j.destroy();
-      }
-      o.destroy();
-    });
-
-    it('spits the fish out through its mouth: it gives a point and a direction, and the pose shows the way out', () => {
-      const { thing: o, made } = build(() => createOctopus(scene));
-      o.setPosition(500, 400);
-      for (const g of [1, 2, 3]) {
-        o.setGrowth(g);
-        expect(Math.hypot(o.spit.dir.x, o.spit.dir.y)).toBeCloseTo(1, 6);
-        expect(o.spit.dir.y).toBeGreaterThan(0.6); // down, a little right
-        expect(o.spit.angle).toBeCloseTo(Math.atan2(o.spit.dir.y, o.spit.dir.x), 6);
-        expect(o.spit.at.x).toBeCloseTo(500, 6);
-        expect(o.spit.at.y).toBeGreaterThan(400 + 60 * g); // low, under the eyes
-        expect(o.spit.at.y).toBeLessThan(400 + BELL.ry * g);
-        // the one rule: a leaving fish's middle is 44 x growth along the way out from the mouth
-        const out = o.leaving();
-        expect(out.x).toBeCloseTo(o.spit.at.x + o.spit.dir.x * 44 * g, 6);
-        expect(out.y).toBeCloseTo(o.spit.at.y + o.spit.dir.y * 44 * g, 6);
-        expect(o.leaving(g)).toEqual(out);
-      }
-      o.setPose('spitting');
-      o.setGrowth(1);
-      // an open mouth at that point: an oval across the way out, dark inside, and white marks along the way out beside it
-      const mouth = made[1].calls.find(c => c.name === 'fillPoints' && c.colour === 0x5b1e4d)!;
-      expect((mouth.box.top + mouth.box.bottom) / 2).toBeCloseTo(o.spit.at.y - 400, 0);
-      expect((mouth.box.left + mouth.box.right) / 2).toBeCloseTo(o.spit.at.x - 500, 0);
-      // the leaving fish (a plain one is 96 long) has its tail inside that oval and its head out of it: along the way out
-      // its tail tip stands LEAVE - 48 from the mouth's middle, its nose LEAVE + 48
-      const depth = (p: { x: number; y: number }): number => (p.x - o.spit.at.x) * o.spit.dir.x + (p.y - o.spit.at.y) * o.spit.dir.y;
-      const mid = depth(o.leaving());
-      const halfDepth = Math.max(...mouth.pts.map(p => (p.x + 500 - o.spit.at.x) * o.spit.dir.x + (p.y + 400 - o.spit.at.y) * o.spit.dir.y));
-      expect(mid - 48).toBeLessThan(halfDepth);
-      expect(mid - 48).toBeGreaterThan(-halfDepth);
-      expect(mid + 48).toBeGreaterThan(halfDepth + 30);
-      expect(made[1].calls.filter(c => c.name === 'lineBetween' && c.colour === 0xffffff).length).toBeGreaterThanOrEqual(3);
-      // the marks run along the way out: parallel to `spit.dir`
-      for (const m of made[1].calls.filter(c => c.name === 'lineBetween' && c.colour === 0xffffff)) {
-        const v = { x: m.pts[3].x - m.pts[0].x, y: m.pts[3].y - m.pts[0].y };
-        expect(Math.abs((v.x * o.spit.dir.y - v.y * o.spit.dir.x) / Math.hypot(v.x, v.y))).toBeLessThan(0.05);
-      }
-      // and no dark puff below the arms, as before
-      expect(made[0].calls.some(c => c.name === 'fillCircle' && c.colour === 0x4b3a78)).toBeFalse();
-      o.destroy();
-    });
-
-    it('is see-through: its bell and tentacles are drawn with alpha below 1', () => {
-      const { thing: o, made } = build(() => createOctopus(scene));
-      for (const p of poses) {
-        o.setPose(p);
-        const bell = made[1].calls.filter(c => c.name === 'fillPoints' && c.box.right - c.box.left > 100);
-        expect(bell.length).toBeGreaterThan(0);
-        expect(bell.every(c => c.alpha < 0.5)).withContext(p).toBeTrue();
-        expect(made[0].calls.filter(c => c.name === 'fillPoints').every(c => c.alpha < 0.7)).withContext(p).toBeTrue();
-      }
-      o.destroy();
-    });
-
-    it('follows the growth of the fish it holds, 1x to 3x, and holds every size inside its bell', () => {
-      const { thing: o, made } = build(() => createOctopus(scene));
-      o.setPosition(500, 400);
-      o.setPose('holding');
+    it('opens its eyes wider as the time runs out, and lights flames round them in the second half', () => {
+      const { thing: l, made } = build(() => createLurker(scene, HOME));
+      const eyes = made[2];
+      const high = (): number => Math.max(...eyes.calls.filter(c => c.colour === C.print.paper).map(c => c.box.bottom - c.box.top));
+      const flames = (): number => eyes.calls.filter(c => c.colour === C.print.yellow).length;
       let last = 0;
-      for (const streak of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
-        const g = sizeOf(streak);
-        o.setGrowth(g);
-        expect(o.object.scaleX).toBeCloseTo(g, 9);
-        expect(o.object.scaleX).toBeGreaterThanOrEqual(last);
-        last = o.object.scaleX;
-        expect(o.belly.x).toBe(500);
-        expect(o.belly.y).toBeLessThan(400); // high in the mantle, clear of the eyes
-        expect(o.belly.y).toBeGreaterThan(400 - BELL.ry * g);
-        // the fish at the belly fits inside the bell (an ellipse, grown with the octopus)
-        for (const id of ['tangerine', 'puffer', 'angel', 'koi', 'guppy', 'clown', 'tang', 'betta']) {
-          const { thing: f, made: fr } = build(() => createFish(scene, id));
-          f.setState({ streak });
-          const box = union([...fr.map(r => ({ r })).flatMap(({ r }) => r.calls.map(c => ({ left: c.box.left + r.g.x, right: c.box.right + r.g.x, top: c.box.top + r.g.y, bottom: c.box.bottom + r.g.y })))]);
-          const halfW = (box.right - box.left) / 2;
-          const halfH = (box.bottom - box.top) / 2;
-          expect(halfW).withContext(`${id} ${streak} wide`).toBeLessThan(BELL.rx * g);
-          expect(halfH).withContext(`${id} ${streak} high`).toBeLessThan(BELL.ry * g * 0.8);
-          f.destroy();
-        }
+      for (const rage of [0, 0.25, 0.5, 0.75, 1]) {
+        l.setRage(rage);
+        expect(high()).withContext(`${rage}`).toBeGreaterThan(last);
+        last = high();
+        expect(flames() > 0).withContext(`${rage}`).toBe(rage >= 0.5);
       }
-      expect(o.object.scaleX).toBeCloseTo(3, 9);
-      expect(made[1].calls.length).toBeGreaterThan(0);
-      o.setGrowth(99);
-      expect(o.object.scaleX).toBe(3); // clamped
-      o.destroy();
+      const angry = signature(eyes);
+      l.setRage(7); // clamped
+      expect(signature(eyes)).toBe(angry);
+      l.destroy();
     });
 
-    it('moves nothing with motion off', () => {
-      const { thing: o, made } = build(() => createOctopus(scene));
-      const state = (): string => JSON.stringify([made[0].g.rotation, made[1].g.scaleX, made[1].g.scaleY]);
-      o.tick(0, false);
-      const rest = state();
-      for (const t of [200, 3333]) { o.tick(t, false); expect(state()).toBe(rest); }
-      o.tick(260, true);
-      expect(state()).not.toBe(rest);
-      o.destroy();
+    it('fades in place with motion off and moves nothing', () => {
+      const { thing: l } = build(() => createLurker(scene, HOME, 2));
+      l.setWaiting(true);
+      let t = run(l, 0, L.riseMs / 2, false);
+      expect(l.object.alpha).toBeGreaterThan(0.2);
+      expect(l.object.alpha).toBeLessThan(0.8);
+      expect(l.root).toEqual(HOME);
+      t = run(l, t, L.riseMs, false);
+      const pose = (): string => JSON.stringify([l.object.x, l.object.y, l.object.alpha, (l.object.list[1] as Phaser.GameObjects.Container).scaleX]);
+      const rest = pose();
+      expect(l.object.alpha).toBe(1);
+      t = run(l, t, 3000, false);
+      expect(pose()).toBe(rest);
+      run(l, t, 1000, true);
+      expect(pose()).not.toBe(rest);
+      l.destroy();
     });
-  });
 
-  describe('jellyfish', () => {
-    it('draws a jellyfish in each of its colourways', () => {
-      const sigs = new Set<string>();
-      for (let way = 0; way < JELLY_COLOURWAYS; way++) {
-        const { thing: j, made } = build(() => createJelly(scene, way));
-        expect(made[0].calls.length).toBeGreaterThan(5);
-        expect(made[1].calls.length).toBeGreaterThan(5);
-        sigs.add(signature(made[1]));
-        const b = boxOf(made[1]);
-        expect(b.right - b.left).toBeGreaterThan(100);
-        j.destroy();
+    it('runs its tentacle from the bell to the catch in one unbroken line, and coils round it only once there', () => {
+      const { thing: a } = build(() => createTentacle(scene));
+      const from = { x: 620, y: 590 };
+      const to = { x: 300, y: 380 };
+      const pieces = a.object.list.slice(0, -1) as Phaser.GameObjects.Graphics[];
+      const coil = a.object.list[a.object.list.length - 1] as Phaser.GameObjects.Graphics;
+      const ends = (p: Phaser.GameObjects.Graphics): Box => {
+        const half = 12 * p.scaleX;
+        return { left: p.x - Math.cos(p.rotation) * half, top: p.y - Math.sin(p.rotation) * half, right: p.x + Math.cos(p.rotation) * half, bottom: p.y + Math.sin(p.rotation) * half };
+      };
+      a.tick(1234, true);
+      for (const reach of [0.3, 0.7, 1]) {
+        a.place(from, to, reach, 1);
+        const line = pieces.map(ends);
+        expect(Math.hypot(line[0].left - from.x, line[0].top - from.y)).withContext(`${reach} starts`).toBeLessThan(2);
+        for (let i = 1; i < line.length; i++) expect(Math.hypot(line[i].left - line[i - 1].right, line[i].top - line[i - 1].bottom)).withContext(`${reach} piece ${i}`).toBeLessThan(3);
+        const end = line[line.length - 1];
+        const left = Math.hypot(end.right - to.x, end.bottom - to.y);
+        if (reach === 1) expect(left).toBeLessThan(2); else expect(left).toBeGreaterThan(40);
+        expect(coil.visible).withContext(`${reach}`).toBe(reach === 1);
       }
-      expect(sigs.size).toBe(JELLY_COLOURWAYS);
+      expect([coil.x, coil.y]).toEqual([to.x, to.y]);
+      a.place(from, to, 0, 1);
+      expect(a.object.visible).toBeFalse();
+      a.destroy();
     });
 
-    it('keeps a lone jellyfish\'s bell and tail still with motion off, and pulsing with motion on', () => {
-      const { thing: j, made } = build(() => createJelly(scene, 1, 1.2));
-      const part = (g: Phaser.GameObjects.Graphics): number[] => [g.x, g.y, g.rotation, g.scaleX, g.scaleY, g.alpha];
-      const state = (): string => JSON.stringify([made.map(r => part(r.g)), part(j.object as unknown as Phaser.GameObjects.Graphics)]);
-      j.tick(0, false);
-      const rest = state();
-      for (const t of [100, 420, 777, 5000]) { j.tick(t, false); expect(state()).withContext(`${t}`).toBe(rest); }
-      j.tick(300, true);
-      expect(state()).not.toBe(rest);
-      j.tick(310, false); // and back to still when motion goes off
-      expect(state()).toBe(rest);
-      j.destroy();
-      expect(() => j.tick(1, true)).not.toThrow();
+    it('coils wider round a bigger catch with a line of the same thickness', () => {
+      const { thing: a, made } = build(() => createTentacle(scene));
+      const sizes = C.fish.sizes.map(size => {
+        a.place({ x: 0, y: 0 }, { x: 200, y: 0 }, 1, size);
+        return boxOf(made[made.length - 1]);
+      });
+      const tall = sizes.map(b => b.bottom - b.top);
+      expect(tall[1]).toBeGreaterThan(tall[0] * 1.2);
+      expect(tall[2]).toBeGreaterThan(tall[1] * 1.15);
+      a.destroy();
     });
 
-    /** Every jellyfish of a school as it is placed now: its home and the strip's sway and the school's drift added. */
-    function placed(school: ReturnType<typeof createSchool>): { x: number; y: number; size: number }[] {
-      const rows = layoutSchool(SWIM, WATERLINE);
-      const strips = school.object.list.slice(1) as Phaser.GameObjects.Graphics[]; // the curtain is first
-      return rows.flatMap((row, r) => row.cells.map(c => ({ x: c.x + (strips[r].x - row.x) + school.object.x, y: c.y + (strips[r].y - row.y), size: c.size })));
-    }
-
-    it('lays out a school of many jellyfish behind a curtain, hidden until shown', () => {
-      const { thing: school } = build(() => createSchool(scene, SWIM, WATERLINE));
-      expect(school.count).toBeGreaterThan(60);
-      expect(school.object.depth).toBe(LAYER.school);
-      expect(school.object.visible).toBeFalse(); // hidden until shown
-      school.show();
-      expect(school.object.visible).toBeTrue();
-      school.destroy();
-    });
-
-    it('keeps every jellyfish wholly under the waterline, at both ends of its drift and sway and with the real swim area', () => {
-      const { thing: school } = build(() => createSchool(scene, SWIM, WATERLINE));
-      school.show();
-      let top = Infinity;
-      for (let t = SCHOOL_FADE_MS; t < SCHOOL_FADE_MS + 4200 * 2 * Math.PI; t += 100) {
-        school.tick(t, true);
-        top = Math.min(top, school.bounds.top);
-        // and the same read cell by cell: a bell's top is 63 units over its rim at size 1
-        for (const j of placed(school)) expect(j.y - SCHOOL.bellTop * j.size).withContext(`${t}`).toBeGreaterThan(WATERLINE);
-      }
-      expect(top).toBeGreaterThan(WATERLINE);
-      expect(top).toBeLessThan(WATERLINE + 40); // and the top row hangs right under it (`bounds` leaves the curtain out)
-      // with motion off, and not yet ticked, too
-      const still = createSchool(scene, SWIM, WATERLINE);
-      expect(still.bounds.top).toBeGreaterThan(WATERLINE);
-      still.destroy();
-      // a different waterline moves the top row with it
-      const low = createSchool(scene, SWIM, 320);
-      expect(low.bounds.top).toBeGreaterThan(320);
-      low.destroy();
-      school.destroy();
-    });
-
-    it('costs a few strips, not two Images a jellyfish', () => {
-      const { thing: school, made } = build(() => createSchool(scene, SWIM, WATERLINE));
-      expect(school.object.list.length).toBe(layoutSchool(SWIM, WATERLINE).length + 1); // a strip a row, and the curtain
-      expect(school.object.list.length).toBeLessThanOrEqual(8);
-      expect(made.length).toBe(school.object.list.length);
-      for (const r of made) expect(r.calls.length).toBeGreaterThan(100);
-      school.destroy();
-    });
-
-    it('breathes: each strip\'s height varies a little about its rim line, out of phase, with motion on only', () => {
-      const { thing: school } = build(() => createSchool(scene, SWIM, WATERLINE));
-      const strips = school.object.list.slice(1) as Phaser.GameObjects.Graphics[];
-      school.show();
-      school.tick(SCHOOL_FADE_MS * 3, false);
-      expect(new Set(strips.map(j => j.scaleY)).size).toBe(1);
-      school.tick(SCHOOL_FADE_MS * 3 + 900, true);
-      const scales = strips.map(j => j.scaleY);
-      expect(new Set(scales).size).toBeGreaterThan(3); // out of phase
-      for (const k of scales) expect(Math.abs(k - 1)).toBeLessThanOrEqual(SCHOOL.breath + 1e-9);
-      expect(school.bounds.top).toBeGreaterThan(WATERLINE);
-      school.destroy();
-    });
-
-    it('fades in place with motion off, drifts and sways with motion on', () => {
-      const { thing: school } = build(() => createSchool(scene, SWIM, WATERLINE));
-      const strips = school.object.list as Phaser.GameObjects.Graphics[];
-      const places = (): string => JSON.stringify([school.object.x, ...strips.map(j => [j.x, j.y])]);
-      school.show();
-      expect(school.object.visible).toBeTrue();
-      const rest = places();
-      school.tick(0, false);
-      expect(school.object.alpha).toBe(0);
-      school.tick(SCHOOL_FADE_MS / 2, false);
-      expect(school.object.alpha).toBeGreaterThan(0.3);
-      expect(school.object.alpha).toBeLessThan(0.8);
-      school.tick(SCHOOL_FADE_MS * 3, false);
-      expect(school.object.alpha).toBe(1);
-      expect(places()).toBe(rest);
-      school.tick(SCHOOL_FADE_MS * 3 + 1500, true);
-      expect(places()).not.toBe(rest);
-      school.tick(SCHOOL_FADE_MS * 3 + 1600, false);
-      expect(places()).toBe(rest);
-      school.hide();
-      expect(school.object.visible).toBeFalse();
-      school.destroy();
+    it('leaves a cloud of ink that spreads and is gone at the end; with motion off it only fades', () => {
+      const { thing: p } = build(() => createPuff(scene, { x: 300, y: 600 }, 1));
+      p.play(0, true);
+      const small = p.object.scaleX;
+      p.play(0.5, true);
+      expect(p.object.scaleX).toBeGreaterThan(small);
+      expect(p.object.alpha).toBeLessThan(1);
+      p.play(1, true);
+      expect(p.object.alpha).toBe(0);
+      p.play(0.2, false);
+      const still = p.object.scaleX;
+      p.play(0.9, false);
+      expect(p.object.scaleX).toBe(still);
+      p.destroy();
     });
   });
 
@@ -1108,8 +995,12 @@ describe('look/scenery', () => {
       expect(b.right - b.left).toBeGreaterThanOrEqual(NET.right - NET.left);
       expect(b.bottom - b.top).toBeGreaterThanOrEqual(NET.bottom - NET.top);
       // a fish shows through: no large filled shape, only lines, knots and the rim
-      const fills = mesh.calls.filter(c => c.name.startsWith('fill'));
-      expect(fills.every(c => area(c.box) < 1000)).toBeTrue();
+      const thick = (pts: Pt[]): number => {
+        const next = (i: number): Pt => pts[(i + 1) % pts.length];
+        const twice = Math.abs(pts.reduce((s, p, i) => s + p.x * next(i).y - next(i).x * p.y, 0));
+        return twice / pts.reduce((s, p, i) => s + Math.hypot(next(i).x - p.x, next(i).y - p.y), 0);
+      };
+      for (const c of mesh.calls.filter(c => c.name.startsWith('fill'))) expect(thick(c.pts)).toBeLessThan(20);
       expect(mesh.calls.filter(c => c.name === 'lineBetween').length).toBeGreaterThan(100);
       expect(net.object.depth).toBe(LAYER.net);
       net.destroy();
