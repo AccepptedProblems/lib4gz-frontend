@@ -24,6 +24,7 @@ export interface Projected {
 const UI = C.ui;
 const SW = UI.stage.w;
 const SH = UI.stage.h;
+const CLEAR = UI.weather.clear;
 
 /** What a scene shows when it cannot draw the race. */
 export const NO_WEBGL = 'Lightning Kart needs WebGL in this browser';
@@ -62,10 +63,8 @@ uniform vec3 skyMid;
 uniform vec3 horizon;
 uniform vec3 groundColor;
 uniform vec2 fog;
-uniform vec3 sunDir;
-uniform vec3 sunColor;
-uniform vec2 sunSize;
-uniform float sunGlow;
+uniform vec3 dimColor;
+uniform float dim;
 varying vec2 fragCoord;
 
 void main() {
@@ -81,16 +80,11 @@ void main() {
   vec3 u = vec3(cy * sp, sy * sp, cp);
   vec3 ray = f + r * nx + u * ny;
   if (ray.z >= -0.0005) {
-    // Sky: the row's height above the horizon row, as a fraction of the sky on screen, picks
-    // the gradient stop; the sun is a soft disc where the ray runs near the sun's direction
-    // (chord distance between unit vectors, which mediump resolves where a dot near 1 cannot).
+    // Sky: the row's height above the horizon row, as a fraction of the sky on screen, picks the gradient stop.
     float horizonNy = sp / cp;
     float e = clamp((ny - horizonNy) / max(tanHalfFov - horizonNy, 0.001), 0.0, 1.0);
-    vec3 sky = e < 0.45 ? mix(horizon, skyMid, e / 0.45) : mix(skyMid, skyTop, (e - 0.45) / 0.55);
-    float a = length(normalize(ray) - sunDir);
-    float disc = 1.0 - smoothstep(sunSize.x, sunSize.x * 1.15, a);
-    float glow = (1.0 - smoothstep(0.0, sunSize.y, a)) * sunGlow;
-    gl_FragColor = vec4(mix(sky, sunColor, clamp(disc + glow, 0.0, 1.0)), 1.0);
+    vec3 sky = e < 0.5 ? mix(horizon, skyMid, e / 0.5) : mix(skyMid, skyTop, (e - 0.5) / 0.5);
+    gl_FragColor = vec4(sky, 1.0);
     return;
   }
   float t = camHeight / -ray.z;
@@ -100,6 +94,7 @@ void main() {
   if (tuv.x >= 0.0 && tuv.x <= 1.0 && tuv.y >= 0.0 && tuv.y <= 1.0) {
     ground = texture2D(iChannel0, tuv).rgb;
   }
+  ground = mix(ground, dimColor, dim);
   float haze = smoothstep(fog.x, fog.y, t);
   gl_FragColor = vec4(mix(ground, horizon, haze), 1.0);
 }
@@ -125,25 +120,19 @@ function anisotropic(scene: Phaser.Scene, key: string, amount: number): void {
   gl.bindTexture(gl.TEXTURE_2D, bound);
 }
 
-/** The chord between two unit vectors `deg` apart; the shader measures the sun with it. */
-function chord(deg: number): number {
-  return 2 * Math.sin((deg * Math.PI) / 360);
-}
-
 function rgb(colour: number): { x: number; y: number; z: number } {
   return { x: ((colour >> 16) & 255) / 255, y: ((colour >> 8) & 255) / 255, z: (colour & 255) / 255 };
 }
 
-/** The sun as a unit vector in world space: `sunAzimuthDeg` is a heading, `sunElevationDeg` is up. */
-function sunDirection(): { x: number; y: number; z: number } {
-  const az = (UI.road.sunAzimuthDeg * Math.PI) / 180;
-  const el = (UI.road.sunElevationDeg * Math.PI) / 180;
-  return { x: Math.cos(az) * Math.cos(el), y: Math.sin(az) * Math.cos(el), z: Math.sin(el) };
+/** The weather over the road: the sky top to bottom, and how far everything on the ground goes to `colors.storm`. */
+export interface Weather {
+  sky: readonly [number, number, number];
+  dim: number;
 }
 
 /**
  * The mode 7 view: one full-stage shader samples the track texture through a perspective
- * ground-plane transform, draws the sunset sky with its sun above the horizon, and `project`
+ * ground-plane transform and draws the sky above the horizon, and `project`
  * puts sprites on the same ground. WebGL only; check `hasWebGL` before constructing one.
  */
 export class Mode7View {
@@ -159,19 +148,17 @@ export class Mode7View {
       tanHalfFov: { type: '1f', value: 1 },
       texOrigin: { type: '2f', value: { x: texture.originX, y: texture.originY } },
       texSize: { type: '2f', value: { x: texture.worldW, y: texture.worldH } },
-      skyTop: { type: '3f', value: rgb(UI.colors.sunset[0]) },
-      skyMid: { type: '3f', value: rgb(UI.colors.sunset[1]) },
-      horizon: { type: '3f', value: rgb(UI.colors.sunset[2]) },
-      groundColor: { type: '3f', value: rgb(UI.road.ground[0]) },
+      skyTop: { type: '3f', value: rgb(CLEAR.sky[0]) },
+      skyMid: { type: '3f', value: rgb(CLEAR.sky[1]) },
+      horizon: { type: '3f', value: rgb(CLEAR.sky[2]) },
+      groundColor: { type: '3f', value: rgb(UI.road.ground) },
       fog: { type: '2f', value: { x: C.camera.fogNear, y: C.camera.fogFar } },
-      sunDir: { type: '3f', value: sunDirection() },
-      sunColor: { type: '3f', value: rgb(UI.colors.yellow) },
-      sunSize: { type: '2f', value: { x: chord(UI.road.sunRadiusDeg), y: chord(UI.road.sunGlowDeg) } },
-      sunGlow: { type: '1f', value: UI.road.sunGlowAlpha },
+      dimColor: { type: '3f', value: rgb(UI.colors.storm) },
+      dim: { type: '1f', value: CLEAR.dim },
     });
     this.shader = scene.add.shader(base, SW / 2, SH / 2, SW, SH);
-    // Far away the ground is minified several texels per pixel, and one-texel lines (the paving,
-    // the stripe's core) alias into speckle that flickers in motion; the mipmap filter averages
+    // Far away the ground is minified several texels per pixel, and one-texel lines (the dashes,
+    // the kerb's line) alias into speckle that flickers in motion; the mipmap filter averages
     // them away. The track canvas is a power of two so Phaser generates the mipmaps on upload.
     this.shader.setChannel0(texture.key, { wrapS: 'clamp_to_edge', wrapT: 'clamp_to_edge', minFilter: 'linear_mipmap_linear', magFilter: 'linear' });
     anisotropic(scene, texture.key, UI.road.anisotropy);
@@ -187,6 +174,16 @@ export class Mode7View {
     s.setUniform('camHeight.value', cam.height);
     s.setUniform('camPitch.value', cam.pitch);
     s.setUniform('tanHalfFov.value', Math.tan((cam.fovDeg * Math.PI) / 360));
+  }
+
+  setWeather({ sky, dim }: Weather): void {
+    (['skyTop', 'skyMid', 'horizon'] as const).forEach((name, i) => {
+      const { x, y, z } = rgb(sky[i]);
+      this.shader.setUniform(`${name}.value.x`, x);
+      this.shader.setUniform(`${name}.value.y`, y);
+      this.shader.setUniform(`${name}.value.z`, z);
+    });
+    this.shader.setUniform('dim.value', dim);
   }
 
   /** Screen position and scale of a ground point, or null when it is behind the eye. */

@@ -1,22 +1,50 @@
 import Phaser from 'phaser';
 import { bridgeOf, GameData } from '../bridge';
-import { C } from '../engine/constants';
+import { C, cssHex } from '../engine/constants';
 import { characterOf, kartOf } from '../look/catalogue';
-import { drawRacer } from '../look/draw';
+import { painted } from '../look/scenery';
+import { drawings, Picture, sidePicture } from '../look/sprite';
 import { SCENE } from './keys';
-import { backdrop, button, label, setupStage, title } from './widgets';
+import { onLeave } from './stage';
+import { backdrop, button, clip, GoldPill, goldPill, label, plate, portrait, pressable, setupStage, stageScale, wrapText } from './widgets';
 
 const UI = C.ui;
-const LEFT_X = 260; // the title and the buttons, left of the racer
-const RACER_X = 700;
-const GROUND_Y = 450; // the racer's bottom centre, on the ground
-const HINT_Y = 492;
-// The tap zone: the tallest racer (Rex's crest, 1.81 kart widths) down to the hint's bottom.
-const ZONE = { x: RACER_X - 130, y: 130, w: 260, h: HINT_Y + 24 - 130 };
+const LEFT = 48;
+const RIGHT = UI.stage.w - LEFT;
+const ROW_Y = 54; // the middle of the top row
+const NAME_W = 150;
+const NAME = ['Lightning', 'Kart'];
+const LETTERS = { size: 67.5, stroke: 15, spacing: -2.7, w: 440, h: 170 };
 
-/** Title, Start (to Scope) and How to Play on the left; the player's racer on the right, a tap on it opens the Garage. */
+/** The game's name in white with a thick ink edge, every edge under every letter. */
+function gameName(scene: Phaser.Scene): Phaser.GameObjects.Image {
+  const { size, stroke, spacing, w, h } = LETTERS;
+  const key = painted(scene, 'name', w, h, w, (ctx) => {
+    ctx.font = `900 ${size}px ${UI.font.stack}`;
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = stroke;
+    ctx.strokeStyle = cssHex(UI.colors.line);
+    ctx.fillStyle = '#ffffff';
+    for (const paint of ['strokeText', 'fillText'] as const) {
+      NAME.forEach((word, row) => {
+        let x = 12;
+        for (const letter of word) {
+          ctx[paint](letter, x, 48 + row * size);
+          x += ctx.measureText(letter).width + spacing;
+        }
+      });
+    }
+  });
+  return scene.add.image(LEFT - 14, 96 + h / 2, key).setOrigin(0, 0.5).setScale(1 / stageScale(scene)).setAngle(-3);
+}
+
+/** The game's name, Race, the ways to the other screens along the top, the gold, the player (a tap opens the Garage) and their racer on the road. */
 export class HomeScene extends Phaser.Scene {
-  private racer!: Phaser.GameObjects.Graphics;
+  private racer!: Picture;
+  private gold!: GoldPill;
+  private player: Phaser.GameObjects.Container | null = null;
+  private playerLook = '';
 
   constructor() {
     super(SCENE.home);
@@ -24,39 +52,47 @@ export class HomeScene extends Phaser.Scene {
 
   create(): void {
     setupStage(this);
-    backdrop(this);
+    backdrop(this, 'home');
     const bridge = bridgeOf(this);
+    this.player = null;
+    this.playerLook = '';
 
-    title(this, LEFT_X, 170, 'LIGHTNING KART', { size: UI.font.title * 1.6, maxWidth: 2 * (LEFT_X - UI.pad) });
-    this.link(LEFT_X, 396, 'START', SCENE.scope);
-    this.link(LEFT_X, 396 + UI.button.h + 16, 'HOW TO PLAY', SCENE.howToPlay);
-    label(this, LEFT_X, UI.stage.h - UI.pad, `racing as ${bridge.data.user.name}`, { color: UI.colors.muted, size: UI.font.small });
+    let x = LEFT;
+    for (const [text, key] of [['Garage', SCENE.garage], ['Lucky Draw', SCENE.luckyDraw], ['How to play', SCENE.howToPlay]] as const) {
+      x += button(this, x, ROW_Y, text, () => this.scene.start(key), { originX: 0, size: 14.5 }).w + 12;
+    }
+    gameName(this);
+    wrapText(this, LEFT + 2, 290, 'Answer right and the storm builds under your wheels.', 310, { originX: 0, size: 16.5, weight: '700' });
+    button(this, LEFT, 360, 'Race', () => this.scene.start(SCENE.ready), { primary: true, h: 66, size: 25.5, originX: 0, icon: 'arrow' });
 
-    // drawn at full size in its own Graphics, never a scaled container, since a head must not be
-    this.racer = this.add.graphics().setPosition(RACER_X, GROUND_Y);
-    label(this, RACER_X, HINT_Y, 'tap to change');
-    const driver = this.add.zone(ZONE.x, ZONE.y, ZONE.w, ZONE.h).setOrigin(0).setInteractive({ useHandCursor: true });
-    let pressed = false;
-    driver.on('pointerdown', () => { pressed = true; });
-    driver.on('pointerout', () => { pressed = false; });
-    driver.on('pointerup', () => {
-      if (pressed) this.scene.start(SCENE.garage);
-      pressed = false;
-    });
+    const { character, kart } = lookOf(bridge.data);
+    this.racer = sidePicture(this, UI.home.x, UI.home.y, UI.home.kartW, character, kart);
+    this.gold = goldPill(this, RIGHT, ROW_Y);
 
-    const unsubscribe = bridge.onDataChanged(data => this.show(data));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    onLeave(this, bridge.onDataChanged((data) => this.show(data)));
     this.show(bridge.data);
   }
 
   private show(data: GameData): void {
-    this.racer.clear();
-    drawRacer(this.racer, 0, 0, UI.home.kartW, 0, characterOf(data.look.characterId), kartOf(data.look.kartId), null, 'front');
+    const { character, kart } = lookOf(data);
+    this.racer.put(drawings.side(character, kart));
+    this.gold.setGold(data.balance);
+    if (this.player && this.playerLook === character.id) return;
+    this.playerLook = character.id;
+    this.player?.destroy();
+    const h = UI.button.h;
+    const name = clip(label(this, 0, -2, data.user.name, { originX: 0, size: 14.5, weight: '700' }), NAME_W);
+    const w = 5 + 33 + 9 + name.width + 18;
+    name.setX(-w / 2 + 47);
+    const g = this.add.graphics();
+    const paint = (hovered: boolean): void => { plate(g.clear(), -w / 2, -h / 2, w, h, { r: h / 2, lip: UI.button.lip, fill: hovered ? UI.colors.pale : UI.colors.white }); };
+    paint(false);
+    this.player = this.add.container(RIGHT - w / 2, ROW_Y, [g, portrait(this, -w / 2 + 21.5, -2, character.id, 32), name]).setName('Player');
+    pressable(this.player, w, h, () => this.scene.start(SCENE.garage), paint);
+    this.gold.setX(RIGHT - w - 12);
   }
+}
 
-  /** A button to another scene, greyed while that scene is not registered. */
-  private link(x: number, y: number, text: string, key: string): void {
-    const exists = this.scene.get(key) !== null;
-    button(this, x, y, text, () => this.scene.start(key), { disabled: !exists });
-  }
+function lookOf(data: GameData): { character: ReturnType<typeof characterOf>; kart: ReturnType<typeof kartOf> } {
+  return { character: characterOf(data.look.characterId), kart: kartOf(data.look.kartId) };
 }

@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
-import { bridgeOf } from '../bridge';
 import { C } from '../engine/constants';
-import { createRace, LOCAL_RACER, Race, step } from '../engine/race';
+import { createRace, Race, step } from '../engine/race';
 import { hasWebGL, Mode7Camera, Mode7View, NO_WEBGL } from '../render/mode7';
 import { Props } from '../render/props';
 import { RoadOverlay } from '../render/road-overlay';
@@ -11,7 +10,7 @@ import { pointAt, worldAt } from '../track/geometry';
 import { LAP } from '../track/lap';
 import { TEST_TRACK } from '../track/test-track';
 import { SCENE } from './keys';
-import { cornerButton, label, setupStage } from './widgets';
+import { button, label, setupStage } from './widgets';
 
 const UI = C.ui;
 const W = UI.stage.w;
@@ -61,7 +60,7 @@ export class DebugScene extends Phaser.Scene {
     this.texture = createTrackTexture(this, `track-${this.start.track}`, this.race.built);
     const keyboard = this.input.keyboard;
     this.keys = keyboard ? (keyboard.addKeys({ left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN', q: 'Q', e: 'E', a: 'A', z: 'Z' }) as DebugScene['keys']) : null;
-    cornerButton(this, 'Home', () => this.scene.start(SCENE.home)).setDepth(100);
+    button(this, W - UI.pad, UI.top, 'Home', () => this.scene.start(SCENE.home), { originX: 1 }).setDepth(100);
     this.readout = label(this, UI.pad, H - UI.pad, '', { size: UI.font.small, originX: 0, color: UI.colors.text }).setDepth(100);
 
     if (this.start.mode === 'top') {
@@ -72,9 +71,9 @@ export class DebugScene extends Phaser.Scene {
       this.dot = this.add.circle(0, 0, 4, 0xff3b3b);
       for (const box of this.race.boxes) {
         const p = this.toStage(box);
-        this.add.rectangle(p.x, p.y, 6, 6, UI.road.box);
+        this.add.rectangle(p.x, p.y, 6, 6, UI.colors.yellow);
       }
-      const dot = { palm: UI.road.props.frondLight, billboard: UI.road.props.stripes[0], sign: UI.road.props.diamond };
+      const dot = { puff: UI.road.puff[0], cloud: UI.colors.white, sign: UI.road.props.board };
       for (const prop of this.race.built.props) {
         const p = this.toStage(prop);
         this.add.circle(p.x, p.y, 2, dot[prop.kind]);
@@ -95,7 +94,7 @@ export class DebugScene extends Phaser.Scene {
     at(pointAt(track, 0), 0xff3b3b); // the start line's centre
     at(pointAt(track, this.race.built.checkpoints[0]), UI.road.checkpoint);
     at(worldAt(track, 0, C.world.roadWidth / 2), 0xffffff); // the start line's right end
-    this.race.boxes.forEach((b) => at(b, UI.road.box));
+    this.race.boxes.forEach((b) => at(b, UI.colors.yellow));
     this.props = new Props(this, this.race.built, 10);
     this.overlay = new RoadOverlay(this, this.race.built, 0.5); // over the ground, under the skyline
   }

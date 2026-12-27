@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { C } from '../engine/constants';
 
-const CARD_COUNT = C.ui.cards.fill.length; // one card, and one number key, per colour
+const CARD_COUNT = C.ui.cards.max; // one number key per card
 const POINTERS = 3; // pointers the game tracks: two thumbs on the stage and one more
 
 export interface RaceInputHandlers {

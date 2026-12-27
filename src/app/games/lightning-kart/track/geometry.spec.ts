@@ -94,7 +94,7 @@ describe('track geometry', () => {
     for (const def of [LAP, TEST_TRACK]) {
       const built = buildTrack(def);
       expect(built.props.length).toBe(def.props.length);
-      expect(built.props.map((p) => p.kind)).toContain('palm');
+      expect(built.props.map((p) => p.kind)).toContain('puff');
       for (const p of built.props) {
         expect(p.d).toBeGreaterThanOrEqual(0);
         expect(p.d).toBeLessThan(built.track.length);

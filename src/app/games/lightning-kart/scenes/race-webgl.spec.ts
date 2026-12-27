@@ -5,14 +5,15 @@ import { EngineSound, setEngineSpeed } from '../engine/audio';
 import { placeKart } from '../engine/kart';
 import { applyBoost, LOCAL_RACER } from '../engine/race';
 import { hasWebGL } from '../render/mode7';
-import { Character } from '../look/catalogue';
-import { racerHead } from '../look/splash';
 import { AnswerChecker } from './answer-checker';
 import { Crackle } from './crackle';
-import { SHOUT_GROWN } from './fx';
 import { DEPTH } from './depth';
 import { SCENE } from './keys';
 import { RaceScene } from './race';
+import { RaceKart } from './race-kart';
+import { Balloons } from '../render/balloons';
+import { Hud } from './hud';
+import { LINE } from './splash';
 import { SCENES } from './index';
 import { SpecClock } from '../testing/spec-clock';
 import { card as question, dealtRace, FRESH_DRAWS, fakeCalls, keyChecker, RIGHT, STARTERS } from '../testing/fake-calls';
@@ -65,7 +66,7 @@ function expectLandingAt(frames: Frame[], landed: (f: Frame) => boolean, atMs: n
 /** Splash's run while one is on: her graphics and the throw's, and whether it has landed. */
 type SplashRun = {
   throw: { kind: 'bubble' | 'bottle' } | null; leaveMs: number | null; hit: boolean; from: { x: number; y: number } | null;
-  her: Phaser.GameObjects.Graphics; shot: Phaser.GameObjects.Graphics; say: { text: Phaser.GameObjects.Text; g: Phaser.GameObjects.Graphics } | null;
+  her: Phaser.GameObjects.Image; shot: Phaser.GameObjects.Graphics; say: Phaser.GameObjects.Container | null;
 } | null;
 
 /** The scene's private state, reached by the spec the way a player's keys would. */
@@ -76,18 +77,20 @@ interface Inside {
   wrongCount: number;
   openQuestion(q: RaceQuestion): void;
   answer(i: number | null): void;
-  landed(right: boolean, kind: string): void;
+  landed(right: boolean, kind: string, tierUp: string | null): void;
   splash: { run: SplashRun };
   setSound(on: boolean): void;
   hum: { ctx: AudioContext } | null;
   streak: { count: number; best: number };
-  badge: { shown: boolean; shatter(): void };
-  boxes: Phaser.GameObjects.Rectangle[];
+  hud: Hud;
+  balloons: Balloons;
+  kart: RaceKart;
+  weather: { now: { bolts: number } };
   panel: {
-    open: { ring: unknown; cards: Phaser.GameObjects.Container[]; countdown: Phaser.GameObjects.Text; bar: Phaser.GameObjects.Graphics } | null;
+    open: { ring: { g: Phaser.GameObjects.Graphics }; cards: Phaser.GameObjects.Container[]; countdown: Phaser.GameObjects.Text } | null;
     locked: boolean; question: RaceQuestion | null; show(q: RaceQuestion, nowMs: number): void; usedMs(nowMs: number): number;
   };
-  fx: { jolt: { lurch: number }; shout(text: string, colour: string): void };
+  fx: { jolt: { lurch: number }; shouting: string | null; wrongCard: { box: Phaser.GameObjects.Container } | null };
 }
 
 /** The polylines a Graphics holds, read back from its command buffer (line styles, paths, moves and lines only). */
@@ -104,6 +107,30 @@ function polylines(g: Phaser.GameObjects.Graphics): { x: number; y: number }[][]
   }
   return out;
 }
+
+/** The words on the race's object `o`, its own or in it. */
+function wordsOf(o: Phaser.GameObjects.GameObject | null | undefined): string[] {
+  if (o instanceof Phaser.GameObjects.Text) return [o.text];
+  return o instanceof Phaser.GameObjects.Container ? o.list.flatMap(wordsOf) : [];
+}
+
+/** The button on the stage that goes by `name`, wherever it is nested. */
+function buttonOf(scene: Phaser.Scene, name: string): Phaser.GameObjects.Container {
+  const all = (list: Phaser.GameObjects.GameObject[]): Phaser.GameObjects.Container[] =>
+    list.filter((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container).flatMap(o => [o, ...all(o.list)]);
+  const found = all(scene.children.list).find(o => o.name === name);
+  expect(found).withContext(name).toBeDefined();
+  return found!;
+}
+
+function tapOn(target: Phaser.GameObjects.Container): void {
+  expect(target.input?.enabled).withContext(target.name).toBeTrue();
+  target.emit('pointerdown');
+  target.emit('pointerup');
+}
+
+/** What a Graphics draws, to a thousandth of a px. */
+const drawing = (g: Phaser.GameObjects.Graphics): string => JSON.stringify((g.commandBuffer as unknown[]).map(v => (typeof v === 'number' ? +v.toFixed(3) : v)));
 
 /**
  * A Graphics' drawing with every point and arc centre taken relative to its first point, so a
@@ -228,12 +255,11 @@ describe('race scene in WebGL', () => {
 
     // Drive, then hold the right half: the kart slides to the road edge and stays on it.
     await until(() => me.d > 5, 'the kart moving');
-    // The sharp wall and stripe are drawn every racing frame, under the boxes, the props and the kart.
+    // The sharp kerb and dashes are drawn every racing frame, under the balloons, the props and the kart.
     {
       const overlay = (scene as unknown as { roadOverlay: { graphics: Phaser.GameObjects.Graphics } }).roadOverlay.graphics;
-      const { kartObj } = scene as unknown as { kartObj: Phaser.GameObjects.Container };
       expect(overlay.commandBuffer.length).toBeGreaterThan(0);
-      expect(overlay.depth).toBeLessThan(Math.min(DEPTH.world, kartObj.depth, ...inside.boxes.map(b => b.depth)));
+      expect(overlay.depth).toBeLessThan(Math.min(DEPTH.world, inside.kart.depth));
       const drawnAt = JSON.stringify(overlay.commandBuffer);
       await play(300);
       expect(JSON.stringify(overlay.commandBuffer)).not.toBe(drawnAt); // redrawn as the camera moves on
@@ -302,7 +328,7 @@ describe('race scene in WebGL', () => {
     inside.openQuestion(card);
     inside.answer(wrong);
     await settle();
-    expect(inside.landed).toHaveBeenCalledOnceWith(false, 'boost');
+    expect(inside.landed).toHaveBeenCalledOnceWith(false, 'boost', null);
     expect(me.effects.find(e => e.type === 'trap')?.left).toBe(C.trap.seconds);
     expect(inside.splash.run).not.toBe(firstRun);
     expect(scene.children.exists(firstRun.her)).toBeFalse();
@@ -333,10 +359,10 @@ describe('race scene in WebGL', () => {
     expect(checker.asked.map(a => [a.raceId, a.question.seq, a.index])).toEqual([['rce_spec', card.seq, RIGHT]]);
     expect(inside.panel.locked).toBeTrue();
     expect(inside.panel.open!.cards.map(c => c.alpha)).toEqual(card.options.map((_, i) => (i === RIGHT ? 1 : C.ui.cards.lockedAlpha)));
-    const frozen = (): string[] => [inside.panel.open!.countdown.text, JSON.stringify(inside.panel.open!.bar.commandBuffer)];
+    const frozen = (): string[] => [inside.panel.open!.countdown.text, JSON.stringify(inside.panel.open!.ring.g.commandBuffer)];
     const atPress = frozen();
     await play(C.answer.resendMs - 300);
-    expect(frozen()).toEqual(atPress); // the seconds and the bar stand still
+    expect(frozen()).toEqual(atPress); // the seconds and the ring stand still
     inside.answer(wrong);
     scene.handleEvents([{ type: 'item', kind: 'question', racerId: LOCAL_RACER }]);
     await settle();
@@ -357,14 +383,18 @@ describe('race scene in WebGL', () => {
     expect(inside.panel.question).toBeNull();
     expect([inside.correctCount, inside.streak.count]).toEqual([1, 1]);
     expect(inside.splash.run?.throw?.kind).toBe('bottle');
-    expect(inside.splash.run?.say?.text.text).toBe('Nhớ uống nước nha'); // her line on a bottle throw
+    expect(wordsOf(inside.splash.run?.say)).toEqual([LINE]); // her line on a bottle throw
     const watch = watchFrames(scene);
     const verdictMs = race.elapsedMs;
     await until(() => inside.splash.run!.hit, 'the bottle landing');
     watch.stop();
     // her speech bubble is on screen with its line as the bottle lands
-    expect([inside.splash.run!.say!.text.visible, inside.splash.run!.say!.g.visible]).toEqual([true, true]);
-    expect(inside.splash.run!.say!.g.commandBuffer.length).toBeGreaterThan(0);
+    expect(inside.splash.run!.say!.visible).toBeTrue();
+    {
+      const { left, right } = inside.splash.run!.say!.getBounds();
+      expect(left).toBeGreaterThan(C.ui.stage.w / 2);
+      expect(right).toBeLessThanOrEqual(C.ui.stage.w);
+    }
     // She came at the press and is long there: she throws at the verdict, so the bottle lands
     // a wind-up and a throw after it.
     expectLandingAt(watch.frames, f => f.boost === 'double', verdictMs + C.splash.windUpMs + C.splash.throwMs);
@@ -707,14 +737,16 @@ describe('race scene in WebGL', () => {
     expect(boosted(race)).toBeNull();
     expect(inside.panel.locked).toBeFalse();
 
-    // A card lifted under the pointer before the lock drops back to its place at the lock.
+    // An answer tinted under the pointer before the lock is plain again at the lock.
     const other = inside.panel.open!.cards[WRONG];
+    const box = other.list[0] as Phaser.GameObjects.Graphics;
+    const plain = drawing(box);
     other.emit('pointerover');
-    expect(other.y).toBeLessThan(other.getData('restY') as number);
+    expect(drawing(box)).not.toBe(plain);
     // Locked: a tap on a card is over that card, so it is no hold of that half of the stage.
     inside.answer(RIGHT);
     await settle();
-    expect(other.y).toBe(other.getData('restY') as number);
+    expect(drawing(box)).toBe(plain);
     const from = me.offset;
     await mouse('mousedown', other.x, other.y);
     expect(inside.pointerSteer).toBe(0);
@@ -722,9 +754,9 @@ describe('race scene in WebGL', () => {
     await mouse('mouseup', other.x, other.y);
     expect(me.offset).toBe(from);
     expect(checker.asked.length).toBe(1);
-    // and a locked card neither lifts under the pointer nor shows the hand
+    // and a locked answer neither changes under the pointer nor shows the hand
     other.emit('pointerover');
-    expect(other.y).toBe(other.getData('restY') as number); // where the card stands, whatever the pointer did before
+    expect(drawing(box)).toBe(plain);
     expect(other.input!.cursor).toBeFalsy();
 
     // Two thumbs: left held, right tapped and lifted, the left one steers again.
@@ -766,7 +798,7 @@ describe('race scene in WebGL', () => {
     expect(errors).toEqual([]);
   }, 40000);
 
-  it('keeps the kart still under reduced motion: no lurch on a boost, the stun\'s ring drawn and standing still, the kart on its point', async () => {
+  it('keeps the kart still under reduced motion: no lurch on a boost, the bubble that holds it drawn and standing still, the kart on its point', async () => {
     if (!(await booted())) { pending('no WebGL in this browser'); return; }
     spyOn(window, 'matchMedia').and.returnValue({ matches: true } as MediaQueryList);
     const { scene, inside, race, card } = await startRace();
@@ -782,19 +814,19 @@ describe('race scene in WebGL', () => {
     inside.answer(WRONG);
     await settle();
     await until(() => has(race, 'trap'), 'the trap');
-    const { stunFront, kartObj } = scene as unknown as { stunFront: Phaser.GameObjects.Graphics; kartObj: Phaser.GameObjects.Container };
-    const { stunBack } = scene as unknown as { stunBack: Phaser.GameObjects.Graphics };
+    const { bubble, body, box } = inside.kart as unknown as { bubble: Phaser.GameObjects.Graphics; body: Phaser.GameObjects.Container; box: Phaser.GameObjects.Container };
+    await step(); // the bubble closes in the frame after the landing
     const me = race.racers[0];
     const point = { d: me.d, offset: me.offset };
-    const rings = new Set<string>();
+    const held = new Set<string>();
     while (has(race, 'trap')) {
-      expect(stunFront.commandBuffer.length + stunBack.commandBuffer.length).toBeGreaterThan(0);
-      rings.add(shape(stunFront) + shape(stunBack));
+      expect(bubble.commandBuffer.length).toBeGreaterThan(0);
+      held.add(`${drawing(bubble)} ${body.rotation.toFixed(3)}`);
       expect({ d: me.d, offset: me.offset }).toEqual(point); // the kart on its point
       await step();
     }
-    expect(rings.size).toBe(1); // drawn and not turning: at most it slides with the head as the camera settles
-    expect(kartObj.visible).toBeTrue();
+    expect(held.size).toBe(1); // drawn, and the racer in it not swaying
+    expect(box.visible).toBeTrue();
     await play(500);
     scene.events.off(Phaser.Scenes.Events.POST_UPDATE, sample);
     expect(jolts.length).toBeGreaterThan(10);
@@ -839,7 +871,7 @@ describe('race scene in WebGL', () => {
     expect(lit).toBeGreaterThan(100); // and is mostly on
     expect(forks).toBeGreaterThan(0);
     expect(kinked).toBeGreaterThan(lit);
-    // a white-hot core: the narrowest stroke is white, over wider blue ones
+    // a pale core: the narrowest stroke, over a wider yellow one and an ink line round both
     const styles: [number, number][] = [];
     const b = g.commandBuffer as number[];
     for (let i = 0; i < b.length;) {
@@ -848,8 +880,8 @@ describe('race scene in WebGL', () => {
       else i += 1; // BEGIN_PATH, STROKE_PATH
     }
     const narrowest = styles.reduce((m, st) => (st[0] < m[0] ? st : m), styles[0]);
-    expect(narrowest[1]).toBe(0xffffff);
-    expect(styles.some(st => st[0] > narrowest[0] && st[1] !== 0xffffff)).toBeTrue();
+    expect(narrowest[1]).toBe(CR.strokes[2][1]);
+    expect(new Set(styles.map(st => st[1]))).toEqual(new Set(CR.strokes.map(stroke => stroke[1])));
     // Under reduced motion, over four minutes at 1/60 s: never no arc, and never two slots
     // changing in the same frame (each holds its arc for a whole `calmMs`, offset from the others).
     const calm = new Crackle(scene, true) as unknown as { cycle(i: number, t: number): number | null };
@@ -866,7 +898,7 @@ describe('race scene in WebGL', () => {
     expect(errors).toEqual([]);
   }, 25000);
 
-  it('counts the streak at the verdict: the badge, gold boxes at Lightning, the breaks', async () => {
+  it('counts the streak at the verdict: the gauge, the storm and its lightning, the breaks', async () => {
     if (!(await booted())) { pending('no WebGL in this browser'); return; }
     const { scene, inside, race, card } = await startRace();
     const answer = async (right: boolean): Promise<void> => {
@@ -875,75 +907,69 @@ describe('race scene in WebGL', () => {
       await settle();
     };
     const frame = step;
+    const gauge = (): [number, string] => [(inside.hud.gauge as unknown as { lit: Phaser.GameObjects.Image[] }).lit.filter(b => b.visible).length, inside.hud.gauge.text];
     const landed = (): Promise<void> => until(() => inside.splash.run === null || inside.splash.run.hit, 'the throw landing');
     await until(() => inside.phase === 'racing', 'GO');
 
-    // Three right answers, each bottle landing before the next: the badge from two. Nothing is
+    // Three right answers, each bottle landing before the next, a bolt lit for each. Nothing is
     // armed at three: the second and third bottles each land while a boost runs, so each is a
     // Double Boost, as it would be at any count.
+    await frame();
+    expect(gauge()).toEqual([0, 'Start a streak']);
     await answer(true);
     await landed();
-    expect(inside.badge.shown).toBeFalse();
+    expect(gauge()).toEqual([1, '1 more: Spark']);
     expect(boosted(race)).toBe('boost');
     await answer(true);
     await frame();
-    expect(inside.badge.shown).toBeTrue();
+    expect(gauge()).toEqual([2, '1 more: Charged']);
     await landed();
+    expect(inside.fx.shouting).toBe('Spark!');
     await answer(true);
     expect(inside.streak.count).toBe(3);
     await landed();
     expect(boosted(race)).toBe('double');
+    expect(inside.fx.shouting).toBe('Charged!');
 
     // A wrong answer at three: the sting at once (Splash's squirt comes later, on race time), the
-    // badge shatters into shards, and the best is kept.
+    // gauge starts again, the answer given is on the card, whole, and the best is kept.
     inside.setSound(true);
     const oscillators = spyOn(inside.hum!.ctx, 'createOscillator').and.callThrough();
-    spyOn(inside.badge, 'shatter').and.callThrough();
-    // counted after the press, which swaps Splash's objects for a new run's
-    inside.openQuestion(card);
-    inside.answer(WRONG);
-    const before = scene.children.length;
-    await settle();
+    await answer(false);
     expect(oscillators).toHaveBeenCalled();
-    expect(inside.badge.shatter).toHaveBeenCalledTimes(1);
-    expect(inside.badge.shown).toBeFalse();
-    expect(scene.children.length).toBeGreaterThanOrEqual(before + C.ui.streak.shards);
+    await frame();
+    expect(gauge()).toEqual([0, 'Streak starts again']);
+    expect(wordsOf(inside.fx.wrongCard?.box)).toEqual(['Not this one', card.options[WRONG], 'You will see the right answer at the finish.']);
     expect(inside.streak).toEqual({ count: 0, best: 3 });
 
-    // At two it ends silently: no sting, no shatter, and the badge is gone.
+    // At two it ends silently: no sting. The next question takes the wrong answer's card away.
     await answer(true);
+    expect(inside.fx.wrongCard).toBeNull();
     await answer(true);
     await landed();
-    await frame();
-    expect(inside.badge.shown).toBeTrue();
     oscillators.calls.reset();
     await answer(false);
     expect(oscillators).not.toHaveBeenCalled();
-    expect(inside.badge.shatter).toHaveBeenCalledTimes(1);
     await frame();
-    expect(inside.badge.shown).toBeFalse();
+    expect(gauge()).toEqual([0, 'Streak starts again']);
 
-    // Five in a row: one short of Lightning the board's ring pulses; at five the lit boxes
-    // ahead turn gold and arcs crackle over the kart, in their own Graphics, and a break ends
-    // both.
+    // Five in a row: the balloons ahead grow, a storm comes up and arcs crackle over the kart,
+    // in their own Graphics, and a break ends all three.
     const crackle = (scene as unknown as { crackle: { shown: boolean; g: Phaser.GameObjects.Graphics } }).crackle;
     for (let i = 0; i < 4; i++) await answer(true);
     await frame();
     expect(crackle.shown).toBeFalse();
     inside.openQuestion(card);
-    expect(inside.panel.open?.ring).toBeTruthy();
     inside.answer(RIGHT);
     await settle();
     expect(inside.streak).toEqual({ count: 5, best: 5 });
     await frame();
-    const lit = (): Phaser.GameObjects.Rectangle[] => inside.boxes.filter(b => b.visible && b.alpha === 1);
-    expect(lit().length).toBeGreaterThan(0);
-    expect(lit().every(b => b.fillColor === C.ui.streak.box)).toBeTrue();
+    expect(gauge()).toEqual([5, 'Lightning streak ×5']);
     expect(crackle.shown).toBeTrue();
     // The scene's arcs are the ones race time gives: a crackle of its own, shown at this race
     // time for the same kart width, draws the same shapes.
     {
-      const s = (scene as unknown as { behind: { s: number } }).behind.s;
+      const { s } = (inside.kart as unknown as { pose: { s: number } }).pose;
       const same = new Crackle(scene, false);
       same.show(0, 0, s, race.elapsedMs, 0);
       expect(shape(crackle.g)).toBe(shape((same as unknown as { g: Phaser.GameObjects.Graphics }).g));
@@ -957,18 +983,26 @@ describe('race scene in WebGL', () => {
       drawings.add(JSON.stringify(crackle.g.commandBuffer));
     }
     expect(drawings.size).toBeGreaterThan(3);
-    race.racers[0].effects = [];
+    // with the kart still, a balloon ahead keeps its place, so its size tells the storm from the calm
+    const ahead = race.boxes.findIndex((_, i) => inside.balloons.shown(i).visible && inside.balloons.shown(i).alpha === 1);
+    expect(ahead).toBeGreaterThanOrEqual(0);
+    const grown = inside.balloons.shown(ahead).size;
+    await play(C.ui.weatherMs);
+    expect(inside.weather.now.bolts).toBe(C.ui.weather.storm.bolts);
+    race.racers[0].effects = [{ type: 'trap', mul: 0, left: 60 }];
     await answer(false);
     await frame();
-    expect(lit().every(b => b.fillColor === C.ui.road.box)).toBeTrue();
     expect(crackle.shown).toBeFalse();
+    expect(inside.balloons.shown(ahead).size * C.ui.road.balloon.storm).toBeCloseTo(grown, 0);
+    await play(C.ui.weatherMs + 100);
+    expect(inside.weather.now.bolts).toBe(C.ui.weather.clear.bolts);
     expect(inside.streak.best).toBe(5);
     inside.setSound(false);
     expect(errors).toEqual([]);
   }, 25000);
 
-  /** The finish as it really happens: the engine crosses the line inside `update`, Result draws the board with a row, the Garage draws its racer and the picker its cards, both kinds. */
-  it('finishes from the engine, then draws the board with rows, the garage, both pickers and Lucky Draw', async () => {
+  /** The finish as it really happens: the engine crosses the line inside `update`, Result draws the board with a row, the Garage draws its racer and its cards, both kinds. */
+  it('finishes from the engine, then draws the board with rows, both tabs of the garage and Lucky Draw', async () => {
     if (!(await booted())) { pending('no WebGL in this browser'); return; }
     const { scene, inside, race } = await startRace();
     const bridge = game.registry.get(BRIDGE_KEY) as Bridge;
@@ -984,18 +1018,17 @@ describe('race scene in WebGL', () => {
     // The boost waits for Splash's bottle, on race time, which stands still in the countdown.
     expect(boosted(race)).toBeNull();
 
-    // Three options: two cards in a row and the third centred under them; key 4 does nothing.
-    type Open = { cards: Phaser.GameObjects.Container[]; boardTop: number; boardBottom: number; cardsTop: number; top: number };
-    const panel = (scene as unknown as { panel: { open: Open | null; show(q: RaceQuestion, nowMs: number, next?: string): void; close(): unknown } }).panel;
-    /** The block stands on the bottom pad: the board's shadow the kit's gap above the first card row, the rows in order with that gap, nothing over another, all under the HUD row. */
+    // Three options: two in a row and the third under the first; key 4 does nothing.
+    type Open = { cards: Phaser.GameObjects.Container[]; boardTop: number; boardBottom: number; cardsTop: number; wide: boolean };
+    const panel = (scene as unknown as { panel: { open: Open | null; show(q: RaceQuestion, nowMs: number): void; close(): unknown } }).panel;
+    /** The question over the answers, the rows in order with one gap between them, nothing over another, all on the stage. */
     const expectBlock = (open: Open): void => {
-      expect(open.boardBottom + C.ui.cards.gap).toBeCloseTo(open.cardsTop, 6);
+      expect(open.boardBottom).toBeLessThan(open.cardsTop);
       const tops = [...new Set(open.cards.map(c => c.y - c.height / 2))].sort((a, b) => a - b);
       const bottoms = [...new Set(open.cards.map(c => c.y + c.height / 2))].sort((a, b) => a - b);
       expect(tops[0]).toBe(open.cardsTop);
-      for (let r = 1; r < tops.length; r++) expect(tops[r]).toBe(bottoms[r - 1] + C.ui.cards.gap);
-      expect(bottoms[bottoms.length - 1] + C.ui.cards.shadow).toBe(C.ui.stage.h - C.ui.pad);
-      expect(open.top).toBeLessThanOrEqual(open.boardTop);
+      for (let r = 1; r < tops.length; r++) expect(tops[r]).toBeGreaterThan(bottoms[r - 1]);
+      expect(bottoms[bottoms.length - 1]).toBeLessThanOrEqual(open.wide ? C.ui.cards.wideBottom : C.ui.cards.sideBottom);
     };
     const counts = (): number[] => [inside.correctCount, inside.wrongCount];
     const four = scene.input.keyboard!.addKey('FOUR');
@@ -1015,7 +1048,7 @@ describe('race scene in WebGL', () => {
     expect(c1.y).toBe(c0.y);
     expect(c0.x).toBeLessThan(C.ui.stage.w / 2);
     expect(c1.x).toBeGreaterThan(C.ui.stage.w / 2);
-    expect(c2.x).toBe(C.ui.stage.w / 2);
+    expect(c2.x).toBe(c0.x);
     expect(c2.y).toBeGreaterThan(c0.y);
     expectBlock(panel.open!);
     const before = counts();
@@ -1026,20 +1059,18 @@ describe('race scene in WebGL', () => {
     expect(counts()).toEqual(before);
     panel.close();
 
-    // The tallest block: three lines of question, two rows of two-line options and the next-tier
-    // tag on the board, still whole on the stage and under the HUD row.
-    const long = 'a very long phrase that keeps going '.repeat(12);
-    panel.show({ ...question(96), content: long, options: [long, long, long, long] }, race.elapsedMs, 'lightning');
+    // Four answers of 200 letters under a question at its limit take the whole stage, and the
+    // time card folds into the row over them; short ones give the kart its room back.
+    const long = 'a very long phrase that keeps going '.repeat(40);
+    const { card: timeCard, slim } = inside.hud as unknown as { card: Phaser.GameObjects.Container; slim: Phaser.GameObjects.Container };
+    panel.show({ ...question(96), content: long.slice(0, 1000), options: Array.from({ length: 4 }, () => long.slice(0, 200)) }, race.elapsedMs);
     expectBlock(panel.open!);
-    // the tag stands on the board's top edge, not inside it over the question
-    const tag = scene.children.list.flatMap(o => (o instanceof Phaser.GameObjects.Container ? o.list : [o]))
-      .find((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text && o.text.startsWith('1 more:'))!;
-    expect(tag.y + tag.height / 2).toBeLessThanOrEqual(panel.open!.boardTop + C.ui.cards.outline);
-    // and the whole block stays under a shout's grown box, which keeps its place over the road
-    inside.fx.shout('DOUBLE BOOST', C.ui.colors.good);
-    const word = scene.children.list.find((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text && o.text === 'DOUBLE BOOST')!;
-    expect(panel.open!.top).toBeGreaterThan(word.y + (word.height * SHOUT_GROWN) / 2);
+    await step();
+    expect([panel.open!.wide, timeCard.visible, slim.visible]).toEqual([true, false, true]);
+    expect(slim.getBounds().bottom).toBeLessThan(panel.open!.boardTop);
     panel.close();
+    await step();
+    expect([timeCard.visible, slim.visible]).toEqual([true, false]);
 
     // Four one-line options: key 4 picks the fourth card.
     const fourOptions = { ...question(98), options: ['a', 'b', 'c', 'd'], right: 3 };
@@ -1099,11 +1130,11 @@ describe('race scene in WebGL', () => {
     await until(() => game.scene.isActive(SCENE.result), 'Result after the line');
     // Two right in a row, then the timeout broke it: Result gets that best and shows it.
     expect(inside.streak.best).toBe(2);
-    const result = game.scene.getScene(SCENE.result) as unknown as Phaser.Scene & { outcome: { bestStreak: number; wrongCount: number }; sheet: Phaser.GameObjects.Container };
+    const result = game.scene.getScene(SCENE.result) as unknown as Phaser.Scene & { outcome: { bestStreak: number; wrongCount: number }; children: Phaser.GameObjects.DisplayList };
     expect(result.outcome.bestStreak).toBe(2);
     expect(race.elapsedMs).toBeCloseTo(finishFrameMs, 3);
     expect(result.outcome.wrongCount).toBe(wrongAtLine);
-    expect(result.sheet.list.some(o => o instanceof Phaser.GameObjects.Text && o.text === '×2')).toBeTrue();
+    expect(result.children.list.flatMap(wordsOf)).toContain('×2');
     // The finish intent, once: the race's id and the engine's time, an integer.
     expect(finished.map(f => f.raceId)).toEqual(['rce_spec']);
     expect(Number.isInteger(finished[0].finishMs)).withContext(String(finished[0].finishMs)).toBeTrue();
@@ -1116,29 +1147,64 @@ describe('race scene in WebGL', () => {
     show(SCENE.garage);
     await until(() => game.scene.isActive(SCENE.garage), 'Garage');
     await play(300);
-    for (const kind of ['character', 'kart']) {
-      show(SCENE.pick, { kind });
-      await until(() => game.scene.isActive(SCENE.pick), 'Pick');
-      await play(300);
-    }
+    tapOn(buttonOf(game.scene.getScene(SCENE.garage), 'Karts'));
+    await play(300);
     // Lucky Draw, drawn for real: idle, then a ten-draw revealed card by card, in both tabs
     const calls = bridge.calls as ReturnType<typeof fakeCalls>;
     show(SCENE.luckyDraw);
     await until(() => game.scene.isActive(SCENE.luckyDraw), 'Lucky Draw');
     await play(300);
     const lucky = game.scene.getScene(SCENE.luckyDraw);
-    const button = (caption: string): Phaser.GameObjects.Container => lucky.children.list.find((o): o is Phaser.GameObjects.Container =>
-      o instanceof Phaser.GameObjects.Container && o.list.some(c => c instanceof Phaser.GameObjects.Text && c.text === caption))!;
-    const tapCaption = (caption: string): void => { button(caption).emit('pointerdown'); button(caption).emit('pointerup'); };
     bridge.set({ balance: 2000 });
     for (const [kind, ids] of [['character', ['ace', 'ember', 'frost', 'luna', 'coral', 'bones', 'mika', 'dash', 'moss', 'blaze'].map(n => `chr_${n}`)], ['kart', ['sunny', 'mint', 'grape', 'comet', 'inferno', 'night', 'boneshaker', 'hotrod', 'tubby', 'bumble'].map(n => `krt_${n}`)]] as const) {
-      if (kind === 'kart') tapCaption('KART');
-      tapCaption('DRAW 10 · 900 GOLD');
+      if (kind === 'kart') tapOn(buttonOf(lucky, 'Karts'));
+      tapOn(buttonOf(lucky, 'Draw 10'));
       calls.drawCalls[calls.drawCalls.length - 1].resolve(ids.map((itemId, i) => ({ itemId, tier: i === 5 ? 'legendary' : i % 3 === 0 ? 'rare' : 'common', isNew: i % 2 === 0, refund: i % 2 === 0 ? 0 : 10 })));
       await play(2200);
     }
     expect(inside.landed).not.toHaveBeenCalled(); // well past POP_MS: the race was over
     expect(trapped()).toBeFalse();
+    expect(errors).toEqual([]);
+  }, 25000);
+
+  it('asks before leaving while the race runs on: Keep racing takes the card away, Leave goes back to the scopes', async () => {
+    if (!(await booted())) { pending('no WebGL in this browser'); return; }
+    const { scene, inside, race } = await startRace();
+    await until(() => inside.phase === 'racing', 'GO');
+    const card = (): Phaser.GameObjects.Container | null => (scene as unknown as { leaving: Phaser.GameObjects.Container | null }).leaving;
+    tapOn(buttonOf(scene, 'Leave'));
+    expect(wordsOf(card())).toContain('Leave this race?');
+    expect(game.scene.isActive(SCENE.race)).toBeTrue();
+    const from = race.elapsedMs;
+    await play(500);
+    expect(race.elapsedMs).toBeGreaterThan(from); // no pause: a question's countdown must not be stoppable
+    tapOn(buttonOf(card()!.scene, 'Keep racing'));
+    expect(card()).toBeNull();
+
+    tapOn(buttonOf(scene, 'Leave'));
+    tapOn(card()!.list.find((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container && o.name === 'Leave')!);
+    await until(() => game.scene.isActive(SCENE.ready), 'Choose a race');
+    expect(errors).toEqual([]);
+  }, 25000);
+
+  it('shouts nothing over a question: one open takes the word off, and a bottle that lands after it adds none', async () => {
+    if (!(await booted())) { pending('no WebGL in this browser'); return; }
+    const { inside, race, card } = await startRace();
+    await until(() => inside.phase === 'racing', 'GO');
+    inside.openQuestion(card);
+    inside.answer(RIGHT);
+    await settle();
+    await until(() => boosted(race) !== null, 'the bottle landing');
+    expect(inside.fx.shouting).toBe('Boost!');
+    inside.openQuestion(card);
+    expect(inside.fx.shouting).toBeNull();
+
+    inside.answer(RIGHT);
+    await settle();
+    inside.openQuestion(card); // the next balloon, hit while the bottle flies
+    await until(() => boosted(race) === 'double', 'the bottle landing');
+    expect(inside.panel.question).toBe(card);
+    expect(inside.fx.shouting).toBeNull();
     expect(errors).toEqual([]);
   }, 25000);
 
@@ -1175,8 +1241,8 @@ describe('race scene in WebGL', () => {
 
 /**
  * The debuff frame by frame at 1/60 s, in a game of its own on a clock of that step: the bubble
- * flies to the racer's head, bursts there in the landing frame, and the stun's ring of stars and
- * drops turns round the head on every frame of the trap, then fades. Pending without WebGL.
+ * flies to the racer, bursts there in the landing frame, and a bubble round the kart holds it,
+ * swaying, on every frame of the trap, then fades. Pending without WebGL.
  */
 describe('race scene in WebGL, the debuff at 60 frames a second', () => {
   const fine = new SpecClock(1000 / 60);
@@ -1199,16 +1265,15 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
     await fine.destroy(game);
   });
 
-  type Landing = { g: Phaser.GameObjects.Graphics; gun: boolean; atMs: number } | null;
+  type Landing = { g: Phaser.GameObjects.Graphics; bubble: boolean; atMs: number } | null;
   type View = {
     phase: string; race: Race; questions: RaceQuestion[]; splash: { run: SplashRun; landing: Landing };
-    stunBack: Phaser.GameObjects.Graphics; stunFront: Phaser.GameObjects.Graphics; kartObj: Phaser.GameObjects.Container; kartG: Phaser.GameObjects.Graphics;
-    behind: { s: number; lean: number } | null; look: { character: Character };
+    kart: { bubble: Phaser.GameObjects.Graphics; body: Phaser.GameObjects.Container; middle(): { x: number; y: number } };
     openQuestion(q: RaceQuestion): void; answer(i: number | null): void;
   };
-  type Frame = { trapped: boolean; flying: boolean; burst: Landing; burstFirst: number | undefined; front: boolean; back: boolean; at: { x: number; y: number } | null; head: { x: number; y: number } | null };
+  type Frame = { trapped: boolean; flying: boolean; burst: Landing; burstFirst: number | undefined; held: boolean; at: { x: number; y: number } | null; middle: { x: number; y: number } };
 
-  /** A race on the 1/60 s clock, racing, and a sampler of every frame's debuff: the flying shot, the landing (its object, first command and place), the stun's halves and the head point. */
+  /** A race on the 1/60 s clock, racing, and a sampler of every frame's debuff: the flying shot, the landing (its object, first command and place), the bubble that holds the kart and the racer's middle. */
   async function racing(): Promise<{ scene: RaceScene; v: View; frames: Frame[]; stop(): void } | null> {
     await fine.take(game);
     await fine.until(() => game.scene.getScenes(true).length > 0, 'a running scene');
@@ -1226,9 +1291,9 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
       const landing = v.splash.landing && v.splash.landing.g.visible ? v.splash.landing : null;
       frames.push({
         trapped: has(v.race, 'trap'), flying: !!run && !run.hit && run.shot.visible, burst: landing, burstFirst: landing?.g.commandBuffer[0] as number | undefined,
-        front: v.stunFront.commandBuffer.length > 0, back: v.stunBack.commandBuffer.length > 0,
+        held: v.kart.bubble.commandBuffer.length > 0,
         at: landing ? { x: landing.g.x, y: landing.g.y } : null,
-        head: v.behind ? racerHead(v.kartObj.x, v.kartObj.y, v.behind.s, v.behind.lean, v.kartG.rotation, v.look.character) : null,
+        middle: v.kart.middle(),
       });
     };
     scene.events.on(Phaser.Scenes.Events.POST_UPDATE, sample);
@@ -1238,7 +1303,7 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
   /** How many frames one landing shows, from the frame it starts: every frame of `popMs`. */
   const BURST_FRAMES = Math.floor(C.ui.splash.popMs / fine.stepMs);
 
-  it('hits the head, bursts in the landing frame, keeps the stars turning on every frame of the trap and fades them after', async () => {
+  it('hits the racer, bursts in the landing frame, holds the kart in a bubble on every frame of the trap and fades it after', async () => {
     const r = await racing();
     if (!r) { pending('no WebGL in this browser'); return; }
     const { v, frames } = r;
@@ -1249,35 +1314,36 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
     await settle();
     await fine.until(() => has(race, 'trap'), 'the burst');
     await fine.until(() => !has(race, 'trap'), 'the trap ending');
-    await fine.play(C.ui.splash.stun.fadeMs + 100);
+    await fine.play(C.ui.splash.hold.fadeMs + 100);
     r.stop();
 
     const first = frames.findIndex(f => f.trapped);
     const last = frames.map(f => f.trapped).lastIndexOf(true);
     expect(first).toBeGreaterThan(0);
-    // the bubble flies until the landing frame, bursts in it on the head as a ball of water (the
-    // burst starts with its ball's fill, a plain pop with its rim's line), and the stars are there from it
+    // the bubble flies until the landing frame, bursts in it on the racer as a ball of water (the
+    // burst starts with its ball's fill, a plain pop with its rim's line)
     expect(frames[first - 1].flying).toBeTrue();
     expect(frames[first].burst).not.toBeNull();
     expect(frames[first].burstFirst).toBe(7);
-    expect(frames[first].at!.x).toBeCloseTo(frames[first].head!.x, 6);
-    expect(frames[first].at!.y).toBeCloseTo(frames[first].head!.y, 6);
-    // both halves of the ring on every frame of the trap, still there through the fade, gone after it
-    expect(frames.slice(first, last + 1).every(f => f.front && f.back)).toBeTrue();
-    const fadeFrames = Math.floor(C.ui.splash.stun.fadeMs / fine.stepMs);
-    expect(frames.slice(last + 1, last + fadeFrames).every(f => f.front || f.back)).toBeTrue();
-    expect(frames[frames.length - 1].front || frames[frames.length - 1].back).toBeFalse();
+    expect(frames[first].at!.x).toBeCloseTo(frames[first].middle.x, 6);
+    expect(frames[first].at!.y).toBeCloseTo(frames[first].middle.y, 6);
+    // round the kart from the next frame to the trap's last, still there through the fade, gone after it
+    expect(frames[first - 1].held).toBeFalse();
+    expect(frames.slice(first + 1, last + 1).every(f => f.held)).toBeTrue();
+    const fadeFrames = Math.floor(C.ui.splash.hold.fadeMs / fine.stepMs);
+    expect(frames.slice(last + 1, last + fadeFrames).every(f => f.held)).toBeTrue();
+    expect(frames[frames.length - 1].held).toBeFalse();
     expect(frames.slice(last + 1).some(f => f.burst)).toBeFalse(); // no pop when the trap ends
 
-    // The stars turn on race time with the kart held still.
+    // The racer sways in it on race time with the kart held still.
     race.racers[0].effects.push({ type: 'trap', mul: 0, left: 5 });
     await fine.play(300);
-    const turned = new Set<string>();
+    const sways = new Set<string>();
     for (let f = 0; f < 20; f++) {
       await fine.step();
-      turned.add(shape(v.stunFront) + shape(v.stunBack)); // by shape: turning, not the slide of the settling camera
+      sways.add(v.kart.body.rotation.toFixed(5));
     }
-    expect(turned.size).toBeGreaterThan(10);
+    expect(sways.size).toBeGreaterThan(10);
   }, 40000);
 
   it('plays a landing out in full when the next press comes while it flies or bursts', async () => {
@@ -1290,8 +1356,8 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
     /** The frames one landing showed on, from its first. */
     const shown = (landing: Landing): number[] => frames.map((f, i) => (f.burst === landing && landing ? i : -1)).filter(i => i >= 0);
 
-    // In flight: 80 ms after the bubble leaves the gun, the next answer lands it at once, and
-    // its burst plays on every frame of its time at the head, the trap starting with it.
+    // In flight: 80 ms after the bubble leaves her, the next answer lands it at once, and
+    // its burst plays on every frame of its time at the racer, the trap starting with it.
     v.openQuestion(card);
     v.answer(wrong);
     await settle();
@@ -1303,13 +1369,13 @@ describe('race scene in WebGL, the debuff at 60 frames a second', () => {
     v.answer(RIGHT);
     await settle();
     const forced = v.splash.landing;
-    expect(forced?.gun).toBeTrue();
+    expect(forced?.bubble).toBeTrue();
     expect(has(race, 'trap')).toBeTrue();
     await fine.play(C.ui.splash.popMs + 100);
     const inFlight = shown(forced);
     expect(inFlight.length).toBeGreaterThanOrEqual(BURST_FRAMES);
     expect(inFlight).toEqual(inFlight.map((_, k) => inFlight[0] + k)); // on every frame, none missed
-    expect(frames[inFlight[0]].at!.x).toBeCloseTo(frames[inFlight[0]].head!.x, 6);
+    expect(frames[inFlight[0]].at!.x).toBeCloseTo(frames[inFlight[0]].middle.x, 6);
     await fine.until(() => v.splash.run === null && v.splash.landing === null && !has(race, 'trap'), 'all of it over', 8000);
 
     // Bursting: a press 50 ms into a burst leaves the burst to finish.

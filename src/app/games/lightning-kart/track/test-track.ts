@@ -15,15 +15,15 @@ export const TEST_TRACK: TrackDef = {
   checkpointFractions: [0.3, 0.55, 0.8],
   // A few of each kind, so the WebGL spec draws every prop texture.
   props: [
-    { d: 30, offset: -22, kind: 'palm' },
-    { d: 70, offset: 23, kind: 'palm' },
-    { d: 110, offset: -22.5, kind: 'palm' },
+    { d: 30, offset: -22, kind: 'puff' },
+    { d: 70, offset: 23, kind: 'puff' },
+    { d: 110, offset: -22.5, kind: 'puff' },
     { d: 165, offset: -21.5, kind: 'sign' }, // the outside of the first bend
-    { d: 600, offset: 22, kind: 'palm' },
-    { d: 640, offset: -23, kind: 'palm' },
-    { d: 680, offset: 22.5, kind: 'palm' },
-    { d: 720, offset: -22, kind: 'palm' },
-    { d: 755, offset: -24.5, kind: 'billboard' }, // before the third bend
+    { d: 600, offset: 22, kind: 'puff' },
+    { d: 640, offset: -23, kind: 'puff' },
+    { d: 680, offset: 22.5, kind: 'puff' },
+    { d: 720, offset: -22, kind: 'puff' },
+    { d: 755, offset: -24.5, kind: 'cloud' }, // before the third bend
     { d: 820, offset: -21.5, kind: 'sign' }, // the third bend's outside
   ],
 };

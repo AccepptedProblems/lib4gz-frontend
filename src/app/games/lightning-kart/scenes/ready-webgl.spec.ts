@@ -16,33 +16,42 @@ import { FRESH_DRAWS, fakeCalls, keyChecker, STARTERS } from '../testing/fake-ca
 const clock = new SpecClock();
 const { step, until, play } = clock;
 const KEY = 'track-test';
-const START = { x: C.ui.stage.w / 2, y: C.ui.stage.h - C.ui.pad - C.ui.button.h / 2 };
-const BACK = { x: C.ui.stage.w - C.ui.pad - 48, y: C.ui.pad + 18 };
+const PAINTING = 'Painting the track…';
+const KART = 'Rolling out your kart…';
+const ENGINE = 'Starting the engine…';
 const DEALING = 'Dealing your questions…';
 
 /** The Ready scene's private loading state, as the spec reads it. */
 interface Inside {
   loading: { progress: number; line: Phaser.GameObjects.Text; bar: Phaser.GameObjects.Graphics; box: Phaser.GameObjects.Container } | null;
   note: Phaser.GameObjects.Text | null;
-  buttons: { input: { enabled: boolean } | null; depth: number }[];
+  start: Phaser.GameObjects.Container;
+  back: Phaser.GameObjects.Container;
+  cards: Phaser.GameObjects.Container[];
   roadSteps(): LoadStep[];
   loadFailed(error: unknown): void;
 }
 
-/** Each frame the Ready scene drew while loading: the bar's fill, its yellow part's drawn width and the line under it. */
+/** Whether Back, the scope's card and Start take a tap. */
+const live = ({ back, cards, start }: Inside): boolean[] => [back, cards[0], start].map(b => !!b.input?.enabled);
+
+/** Each frame the Ready scene drew while loading: the bar's fill, its gold part's drawn width and the line under it. */
 interface Drawn { progress: number; fill: number; line: string }
 
-/** The width of what `bar` fills in yellow, read from its draw commands: the slanted fill spans its width plus the skew. */
-function yellowWidth(bar: Phaser.GameObjects.Graphics): number {
-  const cmd = { FILL_STYLE: 7, LINE_TO: 4, MOVE_TO: 5 }; // phaser/src/gameobjects/graphics/Commands.js, not in its types
+/** The width of what `bar` fills in gold, read from its draw commands. */
+function goldWidth(bar: Phaser.GameObjects.Graphics): number {
+  const cmd = { ARC: 0, LINE_TO: 4, MOVE_TO: 5, FILL_STYLE: 7 }; // phaser/src/gameobjects/graphics/Commands.js, not in its types
+  const args: Record<number, number> = { [cmd.ARC]: 7, [cmd.LINE_TO]: 2, [cmd.MOVE_TO]: 2, [cmd.FILL_STYLE]: 2 };
   const buf = bar.commandBuffer as number[];
   const xs: number[] = [];
   let colour = -1;
   for (let i = 0; i < buf.length;) {
     const c = buf[i++];
-    if (c === cmd.FILL_STYLE) { colour = buf[i]; i += 2; } else if (c === cmd.MOVE_TO || c === cmd.LINE_TO) { if (colour === C.ui.colors.yellow) xs.push(buf[i]); i += 2; }
+    if (c === cmd.FILL_STYLE) colour = buf[i];
+    else if ((c === cmd.MOVE_TO || c === cmd.LINE_TO) && colour === C.ui.colors.gold) xs.push(buf[i]);
+    i += args[c] ?? 0;
   }
-  return Math.max(...xs) - Math.min(...xs) - C.ui.button.skew;
+  return xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
 }
 
 /**
@@ -122,7 +131,7 @@ describe('ready scene loading in WebGL', () => {
     const drawn: Drawn[] = [];
     const inside = scene as unknown as Inside;
     scene.events.on(Phaser.Scenes.Events.RENDER, () => {
-      if (inside.loading) drawn.push({ progress: inside.loading.progress, fill: yellowWidth(inside.loading.bar), line: inside.loading.line.text });
+      if (inside.loading) drawn.push({ progress: inside.loading.progress, fill: goldWidth(inside.loading.bar), line: inside.loading.line.text });
     });
     return drawn;
   }
@@ -134,9 +143,9 @@ describe('ready scene loading in WebGL', () => {
     expect(fills[fills.length - 1]).toBe(1);
     const rises = fills.slice(1).map((f, i) => f - fills[i]).filter(d => d !== 0);
     expect(rises.every(d => d > 0)).toBeTrue();
-    expect(rises.length).toBeGreaterThan(4);
+    expect(rises.length).toBeGreaterThan(5);
     expect(rises.every(d => Math.abs(d - rises[0]) < 1e-9)).toBeTrue();
-    expect(drawn.every(d => Math.abs(d.fill - d.progress * C.ui.ready.loading.bar.w) < 1e-6)).toBeTrue(); // the bar as drawn, not only the number
+    expect(drawn.every(d => Math.abs(d.fill - (d.progress && Math.max(C.ui.ready.loading.bar.h, d.progress * C.ui.ready.loading.bar.w))) < 1e-6)).toBeTrue(); // the bar as drawn, not only the number
   }
 
   /** The canvases of the road's size taken from Phaser's canvas pool from now on. */
@@ -159,9 +168,9 @@ describe('ready scene loading in WebGL', () => {
     const start = spyOn(scene.scene, 'start').and.callThrough();
     const tweens = scene.tweens.getTweens().length;
 
-    await tap(START);
+    await tap(inside.start);
     expect(inside.loading).not.toBeNull();
-    expect(inside.buttons.every(b => !b.input?.enabled)).toBeTrue(); // START, Back and Scope all off
+    expect(live(inside)).toEqual([false, false, false]);
     expect(game.canvas.style.cursor).not.toBe('pointer'); // no hand left over the dead START
     expect(drawn.length).toBeGreaterThan(0); // the panel was drawn ...
     expect(drawn.every(d => d.progress === 0)).toBeTrue(); // ... before any slice ran
@@ -169,8 +178,8 @@ describe('ready scene loading in WebGL', () => {
     expect(canvases()).toEqual([]); // not even the canvas yet
     expect(scene.tweens.getTweens().length).toBe(tweens + 1); // the bolt's pulse
 
-    await tap(START); // a second press does nothing
-    await tap(BACK); // nor does Back
+    await tap(inside.start); // a second press does nothing
+    await tap(inside.back); // nor does Back
     scene.startRace(); // nor a second call past the buttons
     await until(() => game.scene.isActive(SCENE.race), 'Race');
     expect(start.calls.allArgs()).toEqual([[SCENE.race, jasmine.anything()]]);
@@ -178,8 +187,8 @@ describe('ready scene loading in WebGL', () => {
 
     expectFilled(drawn);
     const lines = drawn.map(d => d.line).filter((l, i, all) => i === 0 || l !== all[i - 1]);
-    expect(lines).toEqual(['Painting the track…', DEALING, 'Starting the engine…']);
-    const engine = drawn.find(d => d.line === 'Starting the engine…')!.progress;
+    expect(lines).toEqual([PAINTING, KART, DEALING, ENGINE]);
+    const engine = drawn.find(d => d.line === ENGINE)!.progress;
     expect(engine).toBeGreaterThan(0.5);
     expect(engine).toBeLessThan(1);
     const road = game.textures.get(KEY) as Phaser.Textures.CanvasTexture;
@@ -193,7 +202,7 @@ describe('ready scene loading in WebGL', () => {
     expect(errors).toEqual([]);
   }, 30000);
 
-  it('paints nothing for a second race in the same game: the panel shows the deal alone, on the same road', async () => {
+  it('paints nothing for a second race in the same game: the kart and the deal alone, on the same road', async () => {
     if (!(await booted())) { pending('no WebGL in this browser'); return; }
     let { scene } = await ready();
     scene.startRace();
@@ -207,14 +216,14 @@ describe('ready scene loading in WebGL', () => {
     scene.startRace();
     expect((scene as unknown as Inside).loading).not.toBeNull();
     await until(() => game.scene.isActive(SCENE.race), 'Race');
-    expect([...new Set(drawn.map(d => d.line))]).toEqual([DEALING, 'Starting the engine…']);
+    expect([...new Set(drawn.map(d => d.line))]).toEqual([KART, DEALING, ENGINE]);
     expect(calls.deals.length).toBe(2); // one per race
     expect(added.calls.allArgs().filter(a => a[0] === KEY)).toEqual([]);
     expect(game.textures.get(KEY)).toBe(road);
     expect(errors).toEqual([]);
   }, 30000);
 
-  it('deals after the road, with Back and Scope live over the panel then only, and a failed road deals nothing', async () => {
+  it('deals after the road, with Back alone live over the panel then only, and a failed road deals nothing', async () => {
     if (!(await booted())) { pending('no WebGL in this browser'); return; }
     calls.autoDeal = false;
     let { scene, inside } = await ready();
@@ -229,24 +238,23 @@ describe('ready scene loading in WebGL', () => {
     expect(calls.deals).toEqual([]); // a failed road spends no race
     fail = false;
 
-    const live = (): boolean[] => inside.buttons.map(b => !!b.input?.enabled);
     scene.startRace();
     const painting: boolean[][] = [];
     while (!game.textures.exists(KEY)) {
-      painting.push(live());
+      painting.push(live(inside));
       await step();
     }
     expect(painting.length).toBeGreaterThan(4);
-    expect(painting.every(p => p.every(on => !on))).withContext('Back, Scope and START dead while the road paints').toBeTrue();
+    expect(painting.every(p => p.every(on => !on))).withContext('Back, the scopes and Start dead while the road paints').toBeTrue();
     await until(() => calls.deals.length === 1, 'the deal');
     expect(inside.loading!.line.text).toBe(DEALING);
     expect(calls.deals[0].questionCount).toBe(C.world.rowsPerLap * C.laps);
     await play(300);
-    expect(live()).toEqual([true, true, false]); // Back, Scope; START stays off
-    expect(inside.buttons[0].depth).toBeGreaterThan(inside.loading!.box.depth); // over the veil
+    expect(live(inside)).toEqual([true, false, false]); // Back alone
+    expect(inside.back.depth).toBeGreaterThan(inside.loading!.box.depth); // over the veil
     calls.deals[0].resolve({ raceId: 'rce_1', questions: [] });
     await step();
-    expect(live()).toEqual([false, false, false]);
+    expect(live(inside)).toEqual([false, false, false]);
     await until(() => game.scene.isActive(SCENE.race), 'Race');
 
     // Back during the deal: the load stops, the call is cancelled, Home opens, the road stays.
@@ -256,7 +264,7 @@ describe('ready scene loading in WebGL', () => {
     scene.startRace();
     await until(() => calls.deals.length === 2, 'the second deal');
     await step();
-    await tap(BACK);
+    await tap(inside.back);
     await until(() => game.scene.isActive(SCENE.home), 'Home');
     expect(calls.deals[1].signal.aborted).toBeTrue();
     expect(game.textures.exists(KEY)).toBeTrue();
@@ -398,7 +406,7 @@ describe('ready scene loading in WebGL', () => {
     fail(new Error('the server is away'));
     await until(() => inside.note !== null, 'the note');
     expect(inside.loading).toBeNull();
-    expect(inside.buttons.every(b => b.input?.enabled)).toBeTrue();
+    expect(live(inside)).toEqual([true, true, true]);
     expect(game.scene.isActive(SCENE.ready)).toBeTrue();
     expect(errors).toEqual([]);
   }, 30000);
@@ -413,15 +421,15 @@ describe('ready scene loading in WebGL', () => {
     spyOn(HTMLCanvasElement.prototype, 'getContext').and.callFake(function (this: HTMLCanvasElement, ...args: unknown[]) {
       return refuse && this.width === width && this.height === height ? null : (getContext as (...a: unknown[]) => unknown).apply(this, args);
     } as never);
-    await tap(START);
+    await tap(inside.start);
     await until(() => inside.note !== null, 'the note');
     expect(inside.loading).toBeNull();
-    expect(inside.buttons.every(b => b.input?.enabled)).toBeTrue();
+    expect(live(inside)).toEqual([true, true, true]);
     expect(canvases().map(c => c.width)).toEqual([1]); // the refused canvas went back
     expect(game.textures.exists(KEY)).toBeFalse();
 
     refuse = false;
-    await tap(START);
+    await tap(inside.start);
     await until(() => game.scene.isActive(SCENE.race), 'Race');
     expect(game.textures.exists(KEY)).toBeTrue();
     expect(errors).toEqual([]);
@@ -441,13 +449,13 @@ describe('ready scene loading in WebGL', () => {
     await until(() => inside.note !== null, 'the note');
     expect(inside.loading).toBeNull();
     expect(inside.note!.text).toContain('try again');
-    expect(inside.buttons.every(b => b.input?.enabled)).toBeTrue();
+    expect(live(inside)).toEqual([true, true, true]);
     expect(game.textures.exists(KEY)).toBeFalse();
     expect(canvases().map(c => c.width)).toEqual([1]); // its canvas back in the pool
     expect(game.scene.isActive(SCENE.ready)).toBeTrue();
 
     fail = false;
-    await tap(START);
+    await tap(inside.start);
     expect(inside.note).toBeNull(); // the note goes with the new try
     await until(() => game.scene.isActive(SCENE.race), 'Race');
     expect(game.textures.exists(KEY)).toBeTrue();
@@ -465,7 +473,7 @@ describe('ready scene loading in WebGL', () => {
     expect(scene.tweens.getTweens().length).toBe(tweens); // no pulse
     await until(() => game.scene.isActive(SCENE.race), 'Race');
     expectFilled(drawn);
-    expect(new Set(drawn.map(d => d.line)).size).toBe(3);
+    expect(new Set(drawn.map(d => d.line)).size).toBe(4);
     expect(errors).toEqual([]);
   }, 30000);
 });

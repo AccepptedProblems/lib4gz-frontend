@@ -16,7 +16,7 @@ type Pt = { x: number; y: number };
  * `CR.strokes`: a wide faint blue glow, a narrower brighter one and a thin white core. Under
  * reduced motion the first slot always shows an arc and every slot holds its arc for a whole
  * `CR.calmMs`, the slots changing one at a time.
- * Its own Graphics over the kart, like the badge, outside the racer's draw budgets: at most
+ * Its own Graphics over the kart, outside the racer's draw budgets: at most
  * `arcs * (segments + forkSegments)` segments per stroke.
  */
 export class Crackle {

@@ -2,7 +2,7 @@ import { C } from '../engine/constants';
 import { createTrack, layout, Piece, Track, worldAt } from './geometry';
 
 /** A roadside prop's look. Each kind is one texture drawn once by code (render/props.ts). */
-export type PropKind = 'palm' | 'billboard' | 'sign';
+export type PropKind = 'puff' | 'cloud' | 'sign';
 
 /**
  * A roadside prop: scenery only, the engine never sees it. `offset` is signed across the road

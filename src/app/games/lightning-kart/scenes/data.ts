@@ -1,7 +1,7 @@
 import { DealtRace, RaceQuestion, RaceScope } from '../bridge';
 import { AnswerChecker } from './answer-checker';
 
-/** What Scope hands to Ready: the chosen scope, how many questions its bank holds, and who decides its answers. */
+/** The chosen race: its scope, how many questions its bank holds, and who decides its answers. */
 export interface ScopeChoice {
   scope: RaceScope;
   name: string;
@@ -27,6 +27,8 @@ export interface RaceOutcome {
   missed: RaceQuestion[];
   /** The longest run of right answers in the race. The Result shows it; the server never gets it. */
   bestStreak: number;
+  /** The player's best time and rank on the board as the race started, the rank null outside the best ones; null with no time yet, or when the board was not there. */
+  before: { bestMs: number; rank: number | null } | null;
 }
 
 /**

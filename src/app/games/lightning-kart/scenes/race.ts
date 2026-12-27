@@ -1,26 +1,23 @@
 import Phaser from 'phaser';
-import { bridgeOf, RaceQuestion } from '../bridge';
+import { bridgeOf, GameData, RaceQuestion } from '../bridge';
 import {
   createEngineSound, EngineSound, playCatch, playChime, playFanfare, playLapTone, playPop, playSquirt, playStreakLost, playToss, playWhoosh,
   setEngineSpeed, stopEngineSound,
 } from '../engine/audio';
-import { C, cssHex } from '../engine/constants';
+import { C } from '../engine/constants';
 import { applyBoost, applyTrap, BoostKind, boostKind, createRace, hudState, isDouble, LOCAL_RACER, Race, RaceEvent, step } from '../engine/race';
-import { answerStreak, createStreak, nextTier, Streak, StreakChange, tierOf } from '../engine/streak';
-import { Character, characterOf, Kart as KartLook, kartOf } from '../look/catalogue';
-import { drawKartTop, drawRacer } from '../look/draw';
-import { HEAD_SLIDE, racerTop } from '../look/head';
-import { drawStun, racerHead } from '../look/splash';
+import { answerStreak, createStreak, Streak, StreakChange, Tier, tierOf } from '../engine/streak';
+import { characterOf, kartOf } from '../look/catalogue';
+import { Balloons } from '../render/balloons';
 import { hasWebGL, Mode7Camera, Mode7View, NO_WEBGL } from '../render/mode7';
 import { Props } from '../render/props';
 import { RoadOverlay } from '../render/road-overlay';
 import { Skyline } from '../render/skyline';
 import { createTrackTexture, TrackTexture } from '../render/track-texture';
-import { wrapAngle } from '../track/geometry';
+import { nearest, wrapAngle } from '../track/geometry';
 import { LAP } from '../track/lap';
 import { TEST_TRACK } from '../track/test-track';
 import { AnswerChecker, Verdict } from './answer-checker';
-import { Badge } from './badge';
 import { Crackle } from './crackle';
 import { perfectRace, RaceOutcome, RaceStart, ScopeChoice } from './data';
 import { DEPTH } from './depth';
@@ -29,30 +26,40 @@ import { Hud } from './hud';
 import { SCENE } from './keys';
 import { reducedMotion } from './motion';
 import { QuestionPanel } from './question-panel';
+import { RaceKart } from './race-kart';
 import { RaceKeys, setupRaceInput } from './race-input';
 import { Splash } from './splash';
-import { Button, cornerButton, setupStage, wrapText } from './widgets';
+import { RaceWeather } from './weather';
+import { button, label, panel, roundButton, setupStage, wrapText } from './widgets';
 
 const UI = C.ui;
-const ROAD = UI.road;
 const FX = UI.fx;
 const STREAK = UI.streak;
 const W = UI.stage.w;
 const H = UI.stage.h;
+
+/** The caller's place on the board before the race: their best time, and their rank when they are among the best. */
+function standing(data: GameData): RaceOutcome['before'] {
+  const mine = data.leaderboard?.mine;
+  if (!mine) return null;
+  const at = data.leaderboard!.rows.findIndex((row) => row.userId === mine.userId);
+  return { bestMs: mine.finishMs, rank: at < 0 ? null : at + 1 };
+}
 
 /** The answer awaiting its verdict: for that showing of its question, first sent at race time `atMs`. */
 interface Asked { question: RaceQuestion; choice: number | null; elapsedMs: number | undefined; showing: object; atMs: number; resent: boolean }
 
 /**
  * The race: the engine stepped every frame, the track seen through the mode 7 view from
- * behind the kart, boxes and the kart placed by projection, the countdown, the HUD
- * (`hud.ts`), the question overlay (`question-panel.ts`), Splash after every answer
- * (`splash.ts`), the streak's badge (`badge.ts`), flame, sounds and Lightning look, and every
- * row of the design file's Feedback table (`fx.ts`). The keys and the held halves of the
- * stage are wired in `race-input.ts`; Escape twice quits. The questions are the server's
- * deal, in its order, one per box row until they run out. An answer goes to the race's
- * `AnswerChecker` and its outcome waits for the verdict, asked again and then given up on race
- * time (`C.answer`). Without WebGL only one line of text shows.
+ * behind the kart (`race-kart.ts`), the balloons placed by projection, the countdown, the HUD
+ * (`hud.ts`), the question (`question-panel.ts`), Splash after every answer (`splash.ts`), the
+ * streak's gauge, flame, sounds, weather (`weather.ts`) and lightning, and the shouts, speed
+ * streaks and wrong answer's card (`fx.ts`). The keys and the held halves of the stage are
+ * wired in `race-input.ts`; Escape twice leaves, and so does the leave button, after asking,
+ * while the race runs on. The questions are the server's deal, in its order, one per row of
+ * balloons until they run out. An answer goes to the race's `AnswerChecker` and its outcome
+ * waits for the verdict, asked again and then given up on race time (`C.answer`). Without WebGL
+ * only one line of text shows.
  */
 export class RaceScene extends Phaser.Scene {
   private choice!: ScopeChoice;
@@ -68,22 +75,17 @@ export class RaceScene extends Phaser.Scene {
   private roadOverlay: RoadOverlay | null = null;
   private texture!: TrackTexture;
   private cam!: Mode7Camera;
-  private look!: { character: Character; kart: KartLook };
-  private kartObj!: Phaser.GameObjects.Container;
-  private kartG!: Phaser.GameObjects.Graphics;
-  private stunBack!: Phaser.GameObjects.Graphics; // the far half of the stun's ring, under the racer
-  private stunFront!: Phaser.GameObjects.Graphics; // its near half, over the racer
+  private balloons: Balloons | null = null;
+  private weather: RaceWeather | null = null;
+  private kart!: RaceKart;
+  private freeAtMs: number | null = null; // race time the last trap ended, for the bubble's fade
   private trapped = false; // whether the last racing frame had a trap, so its end is seen
-  private stunEndMs: number | null = null; // race time the last trap ended, for the ring's fade
-  private behind: { s: number; lean: number } | null = null; // the behind view's width in px and the driver's lean, while the kart is drawn from behind
-  private boxes: Phaser.GameObjects.Rectangle[] = [];
-  private badge!: Badge;
   private crackle!: Crackle;
   private hud!: Hud;
   private fx!: RaceFx;
   private panel!: QuestionPanel;
   private splash!: Splash;
-  private soundButton!: Button;
+  private leaving: Phaser.GameObjects.Container | null = null;
 
   private keys!: RaceKeys;
   private pointerSteer = 0;
@@ -95,6 +97,8 @@ export class RaceScene extends Phaser.Scene {
   private wrongCount = 0;
   private missed: RaceQuestion[] = [];
   private streak: Streak = createStreak();
+  private broken = false; // the last answer ended a streak
+  private before: RaceOutcome['before'] = null;
   private checker!: AnswerChecker;
   private asked: Asked | null = null;
 
@@ -113,6 +117,7 @@ export class RaceScene extends Phaser.Scene {
     this.wrongCount = 0;
     this.missed = [];
     this.streak = createStreak();
+    this.broken = false;
     this.checker = choice.checker;
     this.asked = null;
     this.phase = 'countdown';
@@ -120,7 +125,8 @@ export class RaceScene extends Phaser.Scene {
     this.pointerSteer = 0;
     this.lastEscapeMs = -Infinity;
     this.trapped = false;
-    this.stunEndMs = null;
+    this.freeAtMs = null;
+    this.leaving = null;
   }
 
   create(): void {
@@ -128,14 +134,14 @@ export class RaceScene extends Phaser.Scene {
     const data = bridgeOf(this).data;
     const trackDef = data.track === 'test' ? TEST_TRACK : LAP;
     this.race = createRace({ track: trackDef, laps: C.laps, racers: [{ id: LOCAL_RACER, appearance: data.look }] });
-    this.look = { character: characterOf(data.look.characterId), kart: kartOf(data.look.kartId) };
+    this.before = standing(data);
     this.playable = hasWebGL(this);
     this.calm = reducedMotion();
     this.panel = new QuestionPanel(this, (i) => this.answer(i));
     this.splash = new Splash(this, this.calm);
 
-    cornerButton(this, 'Quit', () => this.quit()).setDepth(DEPTH.hud);
     if (!this.playable) {
+      roundButton(this, UI.stage.w - 57, 48, 'Leave', 'close', () => this.quit());
       wrapText(this, W / 2, H / 2, NO_WEBGL, W - 4 * UI.pad, { color: UI.colors.danger });
       return;
     }
@@ -149,22 +155,17 @@ export class RaceScene extends Phaser.Scene {
     this.skyline.setYaw(this.cam.yaw);
     this.props = new Props(this, this.race.built, DEPTH.world);
     this.roadOverlay = new RoadOverlay(this, this.race.built, DEPTH.ground + 0.5);
-    this.boxes = this.race.boxes.map(() => this.add.rectangle(0, 0, 10, 10, ROAD.box).setStrokeStyle(2, ROAD.boxEdge).setOrigin(0.5, 1).setDepth(DEPTH.world).setVisible(false));
-    this.kartG = this.add.graphics();
-    this.stunBack = this.add.graphics();
-    this.stunFront = this.add.graphics();
-    this.kartObj = this.add.container(0, 0, [this.stunBack, this.kartG, this.stunFront]).setDepth(DEPTH.world + 1);
-    this.badge = new Badge(this);
+    this.balloons = new Balloons(this, this.race.boxes, DEPTH.world, this.calm);
+    this.weather = new RaceWeather({ view: this.view, skyline: this.skyline, props: this.props, overlay: this.roadOverlay });
+    this.kart = new RaceKart(this, characterOf(data.look.characterId), kartOf(data.look.kartId), this.calm);
     this.crackle = new Crackle(this, this.calm);
     this.fx = new RaceFx(this, this.calm);
-    // HUD in the corners; Sound top right beside Quit, the time and best under them.
-    this.hud = new Hud(this, data.leaderboard?.mine?.finishMs);
-    this.soundButton = cornerButton(this, 'Sound on', () => this.toggleSound(), 1).setDepth(DEPTH.hud);
+    this.hud = new Hud(this, data.leaderboard?.mine?.finishMs, this.calm, { sound: () => this.toggleSound(), leave: () => this.askLeave() });
 
     this.setupInput();
     this.fx.countdown(() => { this.phase = 'racing'; });
     this.placeWorld();
-    this.hud.draw(hudState(this.race, LOCAL_RACER));
+    this.hud.draw(hudState(this.race, LOCAL_RACER), 0);
     // On shutdown the display list is already gone, so only the audio is stopped here, never a label.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.stopAudio());
   }
@@ -175,14 +176,15 @@ export class RaceScene extends Phaser.Scene {
     let events: RaceEvent[] = [];
     if (this.phase === 'racing') {
       events = step(this.race, dt, { steer: this.pointerSteer || this.keys.steer() });
-      this.tickFeedback();
+      this.tickFeedback(delta);
     }
     this.followKart(dt);
     this.placeWorld();
-    this.splash.tick(this.race.elapsedMs, this.kartPoint()); // after placeWorld: the bubble or the bottle flies to where the kart is drawn now
-    this.drawStun(); // after the tick: a bubble bursting in this frame stuns in this frame
+    this.splash.tick(this.race.elapsedMs, this.kart.middle()); // after placeWorld: the bubble or the bottle flies to where the kart is drawn now
     const hud = hudState(this.race, LOCAL_RACER);
-    this.hud.draw(hud);
+    this.hud.draw(hud, this.lapProgress());
+    this.hud.setSlim(this.panel.wide);
+    this.hud.gauge.show(this.streak.count, this.broken);
     if (this.hum) {
       const tier = tierOf(this.streak.count);
       const semitones = tier ? STREAK.tiers[tier].hum : 0;
@@ -217,7 +219,7 @@ export class RaceScene extends Phaser.Scene {
         // no field for it, so `finished` below leaves it out.
         const outcome: RaceOutcome = {
           choice: this.choice, raceId: this.raceId, finishMs: event.finishMs, correctCount: this.correctCount, wrongCount: this.wrongCount, missed: this.missed,
-          bestStreak: this.streak.best,
+          bestStreak: this.streak.best, before: this.before,
         };
         if (this.hum) playFanfare(this.hum.ctx, perfectRace(outcome));
         // Once per finish; the host sends it once no answer call is out, then refreshes the board.
@@ -230,6 +232,28 @@ export class RaceScene extends Phaser.Scene {
 
   quit(): void {
     this.scene.start(SCENE.ready, this.choice);
+  }
+
+  /** Asks before leaving, on a small card over the running race: the question's countdown must not be stoppable. */
+  private askLeave(): void {
+    if (this.leaving) return;
+    const [w, h, x, y] = [384, 168, W / 2, H / 2];
+    const close = (): void => {
+      this.leaving?.destroy();
+      this.leaving = null;
+    };
+    const veil = this.add.rectangle(x, y, W, H, UI.colors.ink, 0.35).setInteractive();
+    const keep = button(this, x, y + 34, 'Keep racing', close, { primary: true });
+    const go = button(this, x, y + 34, 'Leave', () => this.quit());
+    const left = x - (keep.w + 12 + go.w) / 2;
+    keep.setX(left + keep.w / 2);
+    go.setX(left + keep.w + 12 + go.w / 2);
+    this.leaving = this.add.container(0, 0, [
+      veil, panel(this, x - w / 2, y - h / 2, w, h),
+      label(this, x, y - 50, 'Leave this race?', { size: 21, display: true, weight: UI.font.heavy }),
+      label(this, x, y - 18, 'The race goes on. If you leave, it does not count.', { size: 14, color: UI.colors.muted }),
+      keep, go,
+    ]).setDepth(DEPTH.shout + 10);
   }
 
   // ── Input ──
@@ -263,7 +287,7 @@ export class RaceScene extends Phaser.Scene {
     } else if (!on) {
       this.stopAudio();
     }
-    this.soundButton?.setLabel(this.hum ? 'Sound off' : 'Sound on');
+    this.hud?.setSound(!!this.hum);
   }
 
   /** Stops the hum; safe after the scene's objects are gone. */
@@ -291,124 +315,64 @@ export class RaceScene extends Phaser.Scene {
     if (!view) return;
     const now = this.race.elapsedMs;
     const tier = tierOf(this.streak.count);
-    this.race.boxes.forEach((box, i) => {
-      const p = view.project(box);
-      const obj = this.boxes[i];
-      if (!p) { obj.setVisible(false); return; }
-      const dark = box.hitAtMs !== null && now - box.hitAtMs < C.world.boxCooldownS * 1000;
-      const gold = tier === 'lightning' && !dark; // every box projected is ahead of the eye
-      const s = 2.4 * p.scale * (gold ? STREAK.boxScale : 1);
-      obj.setVisible(true).setPosition(p.x, p.y).setDisplaySize(s, s).setAlpha(dark ? 0.35 : 1).setDepth(DEPTH.world + p.y / H)
-        .setFillStyle(gold ? STREAK.box : ROAD.box).setStrokeStyle(gold ? STREAK.boxRim : 2, gold ? STREAK.boxEdge : ROAD.boxEdge);
-    });
+    this.balloons?.update(view, now, tier === 'lightning');
     this.props?.update(view, this.cam);
     this.roadOverlay?.update(this.cam);
 
-    // The kart, at its projected ground point plus the lurch. The camera follows
-    // the heading with a lag, so `rel` is how far the kart turns ahead of it on screen.
     const me = this.race.racers[0];
     const p = view.project(me);
-    const g = this.kartG.clear();
-    this.kartObj.setVisible(!!p);
-    if (!p || !tier) this.badge.hide();
     if (!p || tier !== 'lightning') this.crackle.hide();
-    if (!p) return;
-    const jolt = this.fx.jolt;
-    this.kartObj.setPosition(p.x, p.y - jolt.lurch).setDepth(DEPTH.world + 1 + p.y / H);
-    // The boost's flame while one runs; else, from Spark up, a small idle flame in the tier's colours.
-    const boosted = me.effects.some((e) => e.type === 'boost');
-    const idle = tier ? STREAK.tiers[tier] : null;
-    const flame = boosted ? { lengths: isDouble(me) ? FX.doubleFlame : 1, colours: FX.flame, flicker: Math.random() }
-      : idle ? { lengths: STREAK.idleFlame, colours: idle.flame, flicker: Math.random() } : null;
+    if (!p) {
+      this.kart.hide();
+      return;
+    }
+    // The camera follows the heading with a lag, so in a right turn `rel` is how far the kart turns ahead of it on screen and it leans that way.
     const rel = wrapAngle(me.heading - this.cam.yaw);
-    const topView = (UI.kart.topViewDeg * Math.PI) / 180;
-    // The behind view's width at this depth; the badge takes it in both views, so it keeps its size when the view flips.
+    const boosted = me.effects.some((e) => e.type === 'boost');
+    const trapped = me.effects.some((e) => e.type === 'trap');
     const s = C.kart.width * p.scale * UI.kart.behindScale;
-    let badgeAt: { x: number; y: number };
-    if (Math.abs(rel) < topView) {
-      // Behind view, drawn in stage pixels with its own shadow: the driver leans into the
-      // bend and the whole kart tilts with it. A right turn raises the heading and the camera
-      // lags, so `rel` is positive there and the kart turns clockwise, its top toward the inside.
-      this.kartObj.setScale(1);
-      this.kartG.setRotation(rel * UI.kart.leanTilt);
-      this.behind = { s, lean: rel / topView };
-      drawRacer(g, 0, 0, s, rel / topView, this.look.character, this.look.kart, flame);
-      // Over the headgear's top, which slides with the head and swings with the tilt.
-      const hx = HEAD_SLIDE * s * Math.max(-1, Math.min(1, rel / topView));
-      const hy = -(racerTop(this.look.character) + STREAK.badgeGap) * s;
-      const tilt = this.kartG.rotation;
-      badgeAt = { x: this.kartObj.x + hx * Math.cos(tilt) - hy * Math.sin(tilt), y: this.kartObj.y + hx * Math.sin(tilt) + hy * Math.cos(tilt) };
-    } else {
-      this.behind = null;
-      // Spun round: the top-down look, nose along +x turned to the heading, squashed by the
-      // pitch so it lies on the ground, scaled by depth, the scene's shadow ellipse under it.
-      const squash = Math.max(Math.sin(this.cam.pitch), UI.kart.minSquash);
-      this.kartObj.setScale(p.scale, p.scale * squash);
-      this.kartG.setRotation(rel - Math.PI / 2);
-      const L = C.kart.length;
-      g.fillStyle(0x000000, UI.kart.shadowAlpha).fillEllipse(0, 0, L * 1.1, L * 0.8);
-      drawKartTop(g, L, this.look.character, this.look.kart, flame);
-      // Over the kart lying on the ground: past half its length squashed, whichever way it points.
-      badgeAt = { x: this.kartObj.x, y: this.kartObj.y - 0.5 * L * p.scale * squash - STREAK.badgeGap * s };
-    }
-    if (tier) this.badge.show(badgeAt.x, badgeAt.y, s, this.streak.count, tier, this.kartObj.depth + 0.001);
+    this.kart.show({
+      x: p.x, y: p.y - this.fx.jolt.lurch, s, tilt: rel * UI.kart.leanTilt, nowMs: now,
+      flame: boosted ? (isDouble(me) ? FX.flame.double : FX.flame.boost) : tier ? STREAK.tiers[tier].flame : 0,
+      held: trapped ? 1 : this.freeAtMs === null ? 0 : Math.max(0, 1 - (now - this.freeAtMs) / UI.splash.hold.fadeMs),
+    });
     if (tier === 'lightning') {
-      // round the racer's middle, halfway between its headgear's top and its shadow's bottom, from behind; the kart's centre from above
-      const lift = this.behind ? ((racerTop(this.look.character) - 0.08) / 2) * s : 0;
-      this.crackle.show(this.kartObj.x + lift * Math.sin(this.kartG.rotation), this.kartObj.y - lift * Math.cos(this.kartG.rotation), s, now, this.kartObj.depth + 0.002);
+      const middle = this.kart.middle();
+      this.crackle.show(middle.x, middle.y, s, now, this.kart.depth + 0.002);
     }
   }
 
-  /**
-   * The stunned racer's ring of stars and drops round its head for as long as the trap holds
-   * the kart, read from the engine every frame, turning on race time (standing still under
-   * reduced motion), then fading over `C.ui.splash.stun.fadeMs` from the frame the trap ended.
-   * Its far half is drawn under the racer, its near half over it. From behind only: on rails
-   * the heading never leads the camera far enough for the top view.
-   */
-  private drawStun(): void {
-    const back = this.stunBack.clear().setRotation(this.kartG.rotation);
-    const front = this.stunFront.clear().setRotation(this.kartG.rotation);
-    if (!this.behind) return;
-    const ST = UI.splash.stun;
-    const now = this.race.elapsedMs;
-    const trapped = this.race.racers[0].effects.some((e) => e.type === 'trap');
-    const alpha = trapped ? 1 : this.stunEndMs === null ? 0 : 1 - (now - this.stunEndMs) / ST.fadeMs;
-    if (alpha <= 0) return;
-    const head = racerHead(0, 0, this.behind.s, this.behind.lean, 0, this.look.character);
-    const phase = this.calm ? 0 : (now / 1000) * ST.turnHz * 2 * Math.PI;
-    drawStun(back, head.x, head.y, this.behind.s, phase, alpha, 'back');
-    drawStun(front, head.x, head.y, this.behind.s, phase, alpha, 'front');
-  }
-
-  /** Where Splash's bubble or bottle lands: the racer's head as drawn from behind (`racerHead`), the kart's centre from above. */
-  private kartPoint(): { x: number; y: number } {
-    if (!this.behind) return { x: this.kartObj.x, y: this.kartObj.y };
-    return racerHead(this.kartObj.x, this.kartObj.y, this.behind.s, this.behind.lean, this.kartG.rotation, this.look.character);
+  /** How far through its lap the kart is, 0 to 1. */
+  private lapProgress(): number {
+    const me = this.race.racers[0];
+    return nearest(this.race.built.track, me).d / this.race.built.track.length;
   }
 
   // ── Feedback ──
 
-  /** Per frame while racing: the trap's end (the stun's ring starts to fade), the boost's vignette and the Lightning tier's edge. */
-  private tickFeedback(): void {
+  /** Per frame while racing: the trap's end (its bubble starts to fade), the boost's streaks and the weather. */
+  private tickFeedback(dtMs: number): void {
     const me = this.race.racers[0];
     const trapped = me.effects.some((e) => e.type === 'trap');
-    if (this.trapped && !trapped) this.stunEndMs = this.race.elapsedMs;
+    if (this.trapped && !trapped) this.freeAtMs = this.race.elapsedMs;
     this.trapped = trapped;
     this.fx.setBoosting(me.effects.some((e) => e.type === 'boost'));
-    this.fx.setLightning(tierOf(this.streak.count) === 'lightning', this.race.elapsedMs);
+    this.fx.tick(this.race.elapsedMs);
+    this.weather?.tick(tierOf(this.streak.count), dtMs);
   }
 
   private lapFlip(lap: number): void {
     if (!this.playable) return;
-    this.fx.shout(`LAP ${lap}`, UI.colors.text);
-    this.hud.lapFlip(this.calm);
+    if (!this.panel.question) this.fx.shout(lap === C.laps ? 'Last lap' : `Lap ${lap}`, '', UI.colors.onDark);
+    this.hud.lapFlip();
   }
 
   // ── Questions ──
 
   private openQuestion(question: RaceQuestion): void {
-    this.panel.show(question, this.race.elapsedMs, nextTier(this.streak.count));
+    this.fx?.clearWrong();
+    this.fx?.clearShout();
+    this.panel.show(question, this.race.elapsedMs);
   }
 
   /**
@@ -457,21 +421,23 @@ export class RaceScene extends Phaser.Scene {
 
   /**
    * The checker's verdict closes the question. A void one does nothing else. Otherwise it
-   * counts, and the streak counts now, not at the landing: its chime, shout and badge are the
+   * counts, and the streak counts now, not at the landing: its chime and gauge are the
    * player's feedback on the answer just judged. Then Splash, who came at the press, throws:
    * a right answer's boost starts when her bottle lands, a wrong one traps the kart when her
-   * bubble bursts on the racer's head and stuns it, both on race time (`splash.ts`, `C.splash`); a void sends her
+   * bubble closes round it, both on race time (`splash.ts`, `C.splash`); a void sends her
    * away. Whether a boost runs is read here, after the press landed any throw still in flight,
    * and decides a Double Boost. Without WebGL nothing is drawn and nothing more happens.
    */
   private verdict(question: RaceQuestion, verdict: Verdict): void {
     this.panel.close();
+    const asked = this.asked;
     this.asked = null;
     if (verdict === 'void') {
       if (this.playable) this.splash.leave(this.race.elapsedMs);
       return;
     }
     const right = verdict === 'right';
+    const choice = asked?.choice ?? null;
     if (right) this.correctCount++;
     else {
       this.wrongCount++;
@@ -479,43 +445,30 @@ export class RaceScene extends Phaser.Scene {
     }
     const change = answerStreak(this.streak, right);
     if (!this.playable) return;
-    if (right) this.fx.flashScreen(FX.flashGood);
+    if (!right) this.fx.wrong(choice === null ? null : question.options[choice], this.race.elapsedMs);
     this.streakChanged(change);
+    const tierUp = change.type === 'up' ? change.tierUp : null;
     const kind = boostKind(this.race, LOCAL_RACER);
     this.splash.decide(this.race.elapsedMs, right ? 'bottle' : 'bubble', {
       fire: () => { if (this.hum) (right ? playToss : playSquirt)(this.hum.ctx); },
-      hit: () => this.landed(right, kind),
+      hit: () => this.landed(right, kind, tierUp),
     });
   }
 
-  /**
-   * Reacts to one answer's change to the streak, which `engine/streak.ts` decides. Up: the chime
-   * one note higher per answer in the run; a new tier shouts its name if its look says so. A
-   * break resets the chime; from `C.streak.loudBreakAt` on it stings, shouts STREAK LOST (sound
-   * is off by default, so the word carries it) and the badge shatters, below that the badge and
-   * the idle flame just go. The badge, the idle flame, the hum, the gold boxes and the blue edge
-   * follow the tier every frame.
-   */
+  /** The sounds of one answer's change to the streak: a chime one note higher per answer in the run, and a sting when a run of `C.streak.loudBreakAt` or more breaks. */
   private streakChanged(change: StreakChange): void {
-    if (change.type === 'up') {
-      if (this.hum) playChime(this.hum.ctx, change.count - 1);
-      if (!change.tierUp) return;
-      const look = STREAK.tiers[change.tierUp];
-      if (look.shout) this.fx.shout(change.tierUp.toUpperCase(), cssHex(look.colour));
-      return;
-    }
-    if (!change.loud) return;
-    if (this.hum) playStreakLost(this.hum.ctx);
-    this.fx.shout('STREAK LOST', UI.colors.danger);
-    this.badge.shatter();
+    this.broken = change.type === 'break' && change.length > 0;
+    if (!this.hum) return;
+    if (change.type === 'up') playChime(this.hum.ctx, change.count - 1);
+    else if (change.loud) playStreakLost(this.hum.ctx);
   }
 
   /**
    * Splash's throw landed on the kart. The bottle starts the boost of `kind`, decided at the
-   * verdict; the bubble bursts on the racer's head, which traps the kart and stuns the racer. Once the racer has finished the
-   * race is over and nothing happens.
+   * verdict, and the shout names the tier the answer reached, or the boost; the bubble closes
+   * round the kart and holds it. Once the racer has finished the race is over and nothing happens.
    */
-  private landed(right: boolean, kind: BoostKind): void {
+  private landed(right: boolean, kind: BoostKind, tierUp: Tier | null): void {
     if (this.race.racers[0].finishMs !== null) return;
     if (right) {
       const double = applyBoost(this.race, LOCAL_RACER, kind) === 'double';
@@ -523,11 +476,13 @@ export class RaceScene extends Phaser.Scene {
         playCatch(this.hum.ctx);
         playWhoosh(this.hum.ctx, double);
       }
-      this.fx.burstSpeedLines(double ? 2 : 1);
-      this.fx.shout(double ? 'DOUBLE BOOST' : 'BOOST', UI.colors.good);
+      const boost = double ? 'Double boost' : 'Boost';
+      const run = this.streak.count > 1 ? `${this.streak.count} right in a row. ` : '';
+      if (this.panel.question) this.fx.clearShout(); // the next question is open already and has the shout's place
+      else if (tierUp) this.fx.shout(`${STREAK.tiers[tierUp].name}!`, `${run}${boost} is on.`);
+      else this.fx.shout(`${boost}!`, run.trim());
       this.fx.lurch();
     } else {
-      // The bubble bursts on the head (Splash draws the burst) and the racer is stunned (drawStun).
       applyTrap(this.race, LOCAL_RACER);
       if (this.hum) playPop(this.hum.ctx);
     }

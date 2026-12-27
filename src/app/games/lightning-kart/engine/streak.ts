@@ -29,10 +29,9 @@ export function tierOf(count: number): Tier | null {
   return tier;
 }
 
-/** The tier one more right answer reaches from `count`, or null when it reaches none. */
-export function nextTier(count: number): Tier | null {
-  const next = tierOf(count + 1);
-  return next !== tierOf(count) ? next : null;
+/** The next tier over `count` right answers in a row and the count that reaches it, or null at the last. */
+export function nextTierAt(count: number): { name: Tier; at: number } | null {
+  return C.streak.tiers.find((t) => t.at > count) ?? null;
 }
 
 /** Counts one answer into `streak`: `right` false is a wrong answer or a timeout. */

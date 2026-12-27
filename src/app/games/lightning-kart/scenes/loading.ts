@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { C } from '../engine/constants';
-import { boltPoints } from '../look/bolt';
-import { label, panel, slant, title } from './widgets';
+import { boltImage } from '../look/scenery';
+import { label, panel } from './widgets';
 
 const UI = C.ui;
 const L = UI.ready.loading;
@@ -24,7 +24,7 @@ export interface LoadStep {
 }
 
 /**
- * The GET READY panel over the stage, a bar and the line of the step under way, and the
+ * The Get ready panel over the stage, a bar and the line of the step under way, and the
  * slices of `steps` run in order, one per frame from the scene's `update` (`tick`), the first
  * call skipped so the panel is drawn before any work, and the stage shows the bar move
  * between them; after a slice's promise settles, one call is skipped again for the same reason. The bar is the slices done over all of them. The bolt's pulse is its one
@@ -47,12 +47,11 @@ export class Loading {
     const top = (H - L.h) / 2;
     const veil = scene.add.rectangle(W / 2, H / 2, W, H, UI.colors.bg, L.veilAlpha);
     const board = panel(scene, (W - L.w) / 2, top, L.w, L.h);
-    const heading = title(scene, W / 2 + L.boltR, top + 50, 'GET READY');
-    const bolt = scene.add.graphics({ x: W / 2 - heading.getBounds().width / 2 - L.boltR, y: top + 50 })
-      .fillStyle(UI.colors.yellow, 1).fillPoints(boltPoints(0, 0, L.boltR), true);
-    this.pulse = calm ? null : scene.tweens.add({ targets: bolt, scale: L.pulse, duration: L.pulseMs, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const heading = label(scene, W / 2 + L.boltH * 0.42, top + 54, 'Get ready', { size: 27, display: true, weight: UI.font.heavy });
+    const bolt = boltImage(scene, heading.x - heading.width / 2 - L.boltH * 0.52, top + 54, L.boltH);
+    this.pulse = calm ? null : scene.tweens.add({ targets: bolt, scale: bolt.scale * L.pulse, duration: L.pulseMs, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.bar = scene.add.graphics();
-    this.line = label(scene, W / 2, top + L.h - 30, '', { color: UI.colors.muted });
+    this.line = label(scene, W / 2, top + L.h - 42, '', { color: UI.colors.muted });
     this.box = scene.add.container(0, 0, [veil, board, heading, bolt, this.bar, this.line]).setDepth(1); // over a leaderboard redrawn under it
     this.draw();
   }
@@ -116,11 +115,11 @@ export class Loading {
   }
 
   private draw(): void {
-    const x = (W - L.bar.w) / 2;
-    const y = (H - L.h) / 2 + 100;
-    this.bar.clear()
-      .fillStyle(UI.colors.bg, 1).fillPoints(slant(x, y, L.bar.w, L.bar.h), true)
-      .fillStyle(UI.colors.yellow, 1).fillPoints(slant(x, y, L.bar.w, L.bar.h, L.bar.w * this.progress), true);
+    const { w, h } = L.bar;
+    const x = (W - w) / 2;
+    const y = (H - L.h) / 2 + 96;
+    this.bar.clear().fillStyle(UI.colors.track, 1).fillRoundedRect(x, y, w, h, h / 2);
+    if (this.progress > 0) this.bar.fillStyle(UI.colors.gold, 1).fillRoundedRect(x, y, Math.max(h, w * this.progress), h, h / 2);
     this.line.setText(this.slices[Math.min(this.done, this.slices.length - 1)].line);
   }
 }

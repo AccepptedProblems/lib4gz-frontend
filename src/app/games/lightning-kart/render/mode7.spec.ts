@@ -82,7 +82,7 @@ describe('mode 7 view', () => {
 
     const track = buildTrack(LAP).track;
     const onRoad = pointAt(track, 24); // the start straight, centre of the road
-    const onGround = { x: onRoad.x, y: onRoad.y + C.world.roadWidth / 2 + 6 };
+    const onGround = { x: onRoad.x, y: onRoad.y + C.world.roadWidth / 2 + (C.ui.road.wallW + C.ui.road.clear) / 2 + 1 };
     const behind = { x: cam.x - 10, y: 0 };
     expect(projectToScreen(behind, cam)).toBeNull();
     const road = projectToScreen(onRoad, cam)!;
@@ -101,13 +101,12 @@ describe('mode 7 view', () => {
     const groundPx = await pixelAt(ground.x, ground.y);
     const rgb = (c: number): Rgb => ({ r: (c >> 16) & 255, g: (c >> 8) & 255, b: c & 255 });
     const dist = (a: Rgb, b: Rgb): number => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
-    const asphalt = rgb(C.ui.road.road[0]);
-    const dusk = rgb(C.ui.road.ground[0]);
+    const asphalt = rgb(C.ui.road.road);
+    const cloud = rgb(C.ui.road.ground);
     // Each pixel is nearer its own palette colour than the other's, and the road pixel is the
-    // asphalt within filtering noise (the fog at this depth is zero). The two colours are only
-    // about 35 apart, so a one-sided tolerance alone would not tell road from ground.
-    expect(dist(roadPx, asphalt)).withContext(`road ${JSON.stringify(roadPx)}`).toBeLessThan(dist(roadPx, dusk));
+    // asphalt within filtering noise (the fog at this depth is zero).
+    expect(dist(roadPx, asphalt)).withContext(`road ${JSON.stringify(roadPx)}`).toBeLessThan(dist(roadPx, cloud));
     expect(dist(roadPx, asphalt)).withContext(`road ${JSON.stringify(roadPx)}`).toBeLessThan(20);
-    expect(dist(groundPx, dusk)).withContext(`ground ${JSON.stringify(groundPx)}`).toBeLessThan(dist(groundPx, asphalt));
+    expect(dist(groundPx, cloud)).withContext(`ground ${JSON.stringify(groundPx)}`).toBeLessThan(dist(groundPx, asphalt));
   });
 });

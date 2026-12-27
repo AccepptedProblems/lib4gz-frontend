@@ -1,124 +1,95 @@
 import Phaser from 'phaser';
 import { bridgeOf } from '../bridge';
 import { C, cssHex } from '../engine/constants';
-import { Character, characterOf, Kart, kartOf } from '../look/catalogue';
-import { drawRacer } from '../look/draw';
-import { racerTop } from '../look/head';
-import { drawBottle, drawBurst, drawStun, racerHead, stunTop } from '../look/splash';
+import { mulberry32 } from '../engine/seed';
+import { characterOf, kartOf } from '../look/catalogue';
+import { balloon, bank, bolt, cumulus, LINE, painted, splashCloud } from '../look/scenery';
+import { drawings, picture, REAR, rearWidth } from '../look/sprite';
 import { SCENE } from './keys';
-import { backdrop, cornerButton, fit, label, panel, setupStage, title, wrapText } from './widgets';
+import { backdrop, button, heading, label, panel, setupStage, stageScale, wrapText } from './widgets';
 
 const UI = C.ui;
-const H = UI.howToPlay;
-const CARDS = UI.cards;
-const FIRST_ROW_TOP = 92; // under the title's accent bar
-const ROW_W = UI.stage.w - 2 * UI.pad;
-const NUMBER_X = UI.pad + 28;
-const PICTURE_X = UI.pad + 112;
-const TEXT_X = UI.pad + 184;
-const TEXT_W = UI.pad + ROW_W - 20 - TEXT_X;
+const CARD = { y: 102, w: 210.75, h: 318, dx: 225.75, picture: 172.5 };
+const PIC = { w: CARD.w - 2 * UI.line, h: CARD.picture };
+const [SPARK, CHARGED, LIGHTNING] = C.streak.tiers.map((t) => t.at);
 
-type Graphics = Phaser.GameObjects.Graphics;
-/** A step's picture centred on `x`, `y`, at most `REACH` above and below it, in the player's own look. */
-type Picture = (g: Graphics, x: number, y: number, character: Character, kart: Kart) => void;
+type Paint = (ctx: CanvasRenderingContext2D) => void;
 
-/** How far a picture reaches above and below its row's centre: the row's half height less the inset. */
-const REACH = H.rowH / 2 - H.inset;
+const sky = (ctx: CanvasRenderingContext2D, fill: string): void => {
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, 0, 280, 240);
+};
 
-/** The racer's width that fills a picture's height, from the top of its headgear to `below` kart widths under its bottom centre. */
-const fill = (character: Character, below: number): number => (2 * REACH) / (racerTop(character) + below);
-
-/** The rules in the order a race meets them; `look/draw.spec.ts` draws their pictures. */
-export const STEPS: { text: string; picture: Picture }[] = [
+/** The rules in the order a race meets them, each picture in 280 by 236 units. */
+export const STEPS: { title: string; text: string; paint: Paint }[] = [
   {
-    text: 'Hold left or right to slide across the road. The kart steers itself.',
-    picture: (g, x, y, character, kart) => {
-      const s = fill(character, 0.08); // down to the shadow blob
-      const bottom = y + REACH - 0.08 * s;
-      drawRacer(g, x, bottom, s, 0, character, kart);
-      const reach = 0.66 * s + 6; // clear of the rear tyres
-      const a = H.arrow;
-      const ay = bottom - 0.4 * s;
-      g.fillStyle(UI.colors.yellow, 1)
-        .fillTriangle(x - reach - a, ay, x - reach, ay - a * 0.8, x - reach, ay + a * 0.8)
-        .fillTriangle(x + reach + a, ay, x + reach, ay - a * 0.8, x + reach, ay + a * 0.8);
-    },
-  },
-  {
-    text: 'Drive through a box to get a question.',
-    picture: (g, x, y) => {
-      const b = H.box;
-      g.fillStyle(UI.road.box, 1).lineStyle(H.line, UI.road.boxEdge, 1);
-      for (const dx of [-1.4 * b, 0, 1.4 * b]) {
-        g.fillRect(x + dx - b / 2, y - b / 2, b, b).strokeRect(x + dx - b / 2, y - b / 2, b, b);
+    title: 'Slide',
+    text: 'Hold left or right. The kart follows the road by itself.',
+    paint: (ctx) => {
+      sky(ctx, '#C1E7FC');
+      bank(ctx, mulberry32(2), 280, 190, 30, '#FFFFFF', 240);
+      ctx.fillStyle = ctx.strokeStyle = cssHex(UI.colors.ink);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 6;
+      for (const [x, dir] of [[36, -1], [244, 1]]) {
+        ctx.beginPath();
+        ctx.moveTo(x + 14 * dir, 134);
+        ctx.lineTo(x - 14 * dir, 111);
+        ctx.lineTo(x - 14 * dir, 157);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
     },
   },
   {
-    text: 'Tap the right answer before the bar runs out.',
-    picture: (g, x, y) => {
-      // the board with its bar half drained, and the four cards two by two under it, all centred on y
-      const { w, h, board } = H.card;
-      const gap = 2 * H.line;
-      const top = y - (board + 2 * (gap + h)) / 2;
-      const r = h / 4;
-      const barH = 2 * H.line;
-      const inset = (board - barH) / 2; // the bar sits as far from the board's sides as from its top
-      const left = x - w - H.line;
-      const across = w / 2 + H.line; // a card's centre from x
-      g.fillStyle(CARDS.board, 1).fillRoundedRect(left, top, 2 * (w + H.line), board, r);
-      g.fillStyle(CARDS.ink, 1).fillRoundedRect(left + inset, top + inset, 2 * (w + H.line - inset), barH, barH / 2);
-      g.fillStyle(UI.colors.cyan, 1).fillRoundedRect(left + inset, top + inset, w + H.line - inset, barH, barH / 2);
-      CARDS.fill.forEach((colour, i) => {
-        const cx = x + (i % 2 === 0 ? -across : across);
-        const cy = top + board + gap + h / 2 + (i < 2 ? 0 : h + gap);
-        g.fillStyle(colour, 1).fillRoundedRect(cx - w / 2, cy - h / 2, w, h, r);
-        g.lineStyle(H.line, CARDS.ink, 1).strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, r);
+    title: 'Hit a balloon',
+    text: `Each one carries a question. You have ${C.questionCountdownS} seconds.`,
+    paint: (ctx) => {
+      sky(ctx, '#C1E7FC');
+      bank(ctx, mulberry32(4), 280, 206, 26, '#FFFFFF', 240);
+      balloon(ctx, 70, 92, 38);
+      balloon(ctx, 210, 92, 38);
+      balloon(ctx, 140, 76, 46);
+    },
+  },
+  {
+    title: 'Answer right',
+    text: 'Splash throws you water and you boost. A wrong answer stops you.',
+    paint: (ctx) => {
+      sky(ctx, '#C1E7FC');
+      [[24, 42, 58], [148, 42, 44], [24, 104, 68], [148, 104, 36]].forEach(([x, y, w], i) => {
+        const box = (dy: number, fill: string): void => {
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          ctx.roundRect(x, y + dy, 112, 43, 15);
+          ctx.fill();
+        };
+        box(5, i ? '#A9D3EE' : '#F29A12');
+        box(0, i ? '#FFFFFF' : '#FFD028');
+        ctx.fillStyle = cssHex(UI.colors.ink);
+        ctx.beginPath();
+        ctx.roundRect(x + 17, y + 17, w, 10, 5);
+        ctx.fill();
       });
+      splashCloud(ctx, 88, 143, 0.72, 'happy');
     },
   },
   {
-    text: 'Right answer: Splash throws you water. BOOST! Right again while boosting: DOUBLE BOOST!',
-    picture: (g, x, y, character, kart) => {
-      drawBottle(g, x - 34, y, H.bottleH);
-      const s = fill(character, 0.15); // down to the flame's tips
-      drawRacer(g, x + 22, y + REACH - 0.15 * s, s, 0, character, kart, { lengths: 1, colours: UI.fx.flame, flicker: 0.5 });
-    },
-  },
-  {
-    text: 'Wrong or too slow: a bubble stuns you, stops your kart and ends your boost.',
-    picture: (g, x, y, character, kart) => {
-      // the race's stunned racer, its stars and drops larger than in the race so they read at
-      // this size, the bubble bursting on its head; the whole from the ring's top to the shadow's
-      // bottom filling the picture's height
-      const top = Math.max(racerTop(character), stunTop(character, H.stunSize));
-      const s = (2 * REACH) / (top + 0.08);
-      const bottom = y + REACH - 0.08 * s;
-      const head = racerHead(x, bottom, s, 0, 0, character);
-      drawStun(g, head.x, head.y, s, H.stunPhase, 1, 'back', H.stunSize);
-      drawRacer(g, x, bottom, s, 0, character, kart);
-      drawStun(g, head.x, head.y, s, H.stunPhase, 1, 'front', H.stunSize);
-      drawBurst(g, head.x, head.y, H.burst[0] * s, H.burst[1]);
-    },
-  },
-  {
-    text: 'Race three laps. Your best time goes on the board.',
-    picture: (g, x, y) => {
-      // a chequered flag at the top of its pole, in the start line's colours
-      const c = H.check;
-      const left = x - 2.5 * c;
-      const top = y - REACH;
-      g.fillStyle(UI.road.startLine[0], 1).fillRect(left - c / 2, top, c / 3, 2 * REACH);
-      for (let row = 0; row < 3; row++) {
-        for (let col = 0; col < 5; col++) {
-          g.fillStyle(UI.road.startLine[(row + col) % 2], 1).fillRect(left + col * c, top + row * c, c, c);
-        }
-      }
+    title: 'Keep the streak',
+    text: `At ${SPARK}, ${CHARGED} and ${LIGHTNING} in a row the storm grows and so does your flame.`,
+    paint: (ctx) => {
+      sky(ctx, '#262C6E');
+      cumulus(ctx, mulberry32(8), 140, 126, 250, 56, '#6C78C9', 26, 3);
+      bank(ctx, mulberry32(6), 280, 204, 26, '#3F4C9E', 240);
+      bolt(ctx, 70, 96, 72);
+      bolt(ctx, 216, 96, 72);
+      bolt(ctx, 144, 70, 118);
     },
   },
 ];
 
-/** The rules, one board per step with a small picture, and Back to Home. Pointer only, no motion. */
+/** The rules on four cards, each with its picture, then Race. */
 export class HowToPlayScene extends Phaser.Scene {
   constructor() {
     super(SCENE.howToPlay);
@@ -128,19 +99,26 @@ export class HowToPlayScene extends Phaser.Scene {
     setupStage(this);
     backdrop(this);
     const look = bridgeOf(this).data.look;
-    const character = characterOf(look.characterId);
-    const kart = kartOf(look.kartId);
-    title(this, UI.pad, UI.pad + 20, 'HOW TO PLAY', { originX: 0 });
-    cornerButton(this, 'Back', () => this.scene.start(SCENE.home));
-
-    const rowY = (i: number): number => FIRST_ROW_TOP + i * (H.rowH + H.gap) + H.rowH / 2;
+    heading(this, 'How to play', () => this.scene.start(SCENE.home));
     STEPS.forEach((step, i) => {
-      panel(this, UI.pad, rowY(i) - H.rowH / 2, ROW_W, H.rowH);
-      label(this, NUMBER_X, rowY(i), String(i + 1), { size: UI.font.hudBig, bold: true, color: cssHex(UI.colors.yellow) });
-      fit(wrapText(this, TEXT_X, rowY(i), step.text, TEXT_W, { originX: 0 }), [UI.font.body, UI.font.small], 2);
+      const x = UI.pad + i * CARD.dx;
+      panel(this, x, CARD.y, CARD.w, CARD.h);
+      const key = painted(this, `step-${i}`, PIC.w, PIC.h, 280, (ctx) => {
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 280, 280, 29);
+        ctx.clip();
+        step.paint(ctx);
+        ctx.strokeStyle = LINE;
+      });
+      this.add.image(x + UI.line, CARD.y + UI.line, key).setOrigin(0).setScale(1 / stageScale(this));
+      if (i === 0) {
+        picture(this, x + CARD.w / 2, CARD.y + 160, rearWidth(100), drawings.rear(characterOf(look.characterId), kartOf(look.kartId)))
+          .setOrigin(-REAR.box[0] / REAR.box[2], -REAR.box[1] / REAR.box[3]);
+      }
+      label(this, x + 20, CARD.y + 200, step.title, { originX: 0, size: 16.5, display: true, weight: UI.font.heavy });
+      wrapText(this, x + 20, CARD.y + 215, step.text, CARD.w - 38, { originX: 0, originY: 0, size: 14.5 }).setLineSpacing(1.5);
     });
-    // one Graphics for every picture, made after the boards so it draws over them
-    const pictures = this.add.graphics();
-    STEPS.forEach((step, i) => step.picture(pictures, PICTURE_X, rowY(i), character, kart));
+    label(this, UI.pad, 491, 'Three laps. Your best time goes on the board.', { originX: 0, size: 17, weight: '700' });
+    button(this, UI.stage.w - UI.pad, 492, 'Race', () => this.scene.start(SCENE.ready), { primary: true, h: 51, size: 18.5, originX: 1, icon: 'arrow' });
   }
 }

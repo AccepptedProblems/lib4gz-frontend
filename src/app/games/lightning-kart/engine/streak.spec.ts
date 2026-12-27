@@ -1,5 +1,5 @@
 import { C } from './constants';
-import { answerStreak, createStreak, nextTier, StreakChange, tierOf } from './streak';
+import { answerStreak, createStreak, nextTierAt, StreakChange, tierOf } from './streak';
 
 /** `n` answers into a fresh streak, each `right`, and the change the last one made. */
 function run(...answers: boolean[]): { streak: ReturnType<typeof createStreak>; last: StreakChange } {
@@ -25,8 +25,10 @@ describe('streak', () => {
     expect(C.streak.tiers.map(t => t.at)).toEqual([2, 3, 5]);
   });
 
-  it('names the tier one more right answer reaches, and nothing otherwise', () => {
-    expect([0, 1, 2, 3, 4, 5, 6].map(nextTier)).toEqual([null, 'spark', 'charged', null, 'lightning', null, null]);
+  it('names the next tier up and where it starts, and none past the last', () => {
+    expect([0, 1, 2, 3, 4, 5, 9].map(nextTierAt)).toEqual([
+      { name: 'spark', at: 2 }, { name: 'spark', at: 2 }, { name: 'charged', at: 3 }, { name: 'lightning', at: 5 }, { name: 'lightning', at: 5 }, null, null,
+    ]);
   });
 
   it('breaks silently on a wrong answer at 2 and below, loudly at 3 and above, a timeout alike', () => {

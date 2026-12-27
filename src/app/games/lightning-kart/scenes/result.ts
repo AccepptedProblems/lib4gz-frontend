@@ -1,50 +1,49 @@
 import Phaser from 'phaser';
 import { RaceResultResponse } from '../../../shared/models';
-import { bridgeOf, GameData, RaceSave } from '../bridge';
+import { bridgeOf, GameData, RaceQuestion, RaceSave } from '../bridge';
 import { C, cssHex } from '../engine/constants';
-import { tierOf } from '../engine/streak';
-import { Badge } from './badge';
+import { characterOf, kartOf } from '../look/catalogue';
+import { coin, icon } from '../look/scenery';
+import { sidePicture } from '../look/sprite';
 import { perfectRace, RaceOutcome } from './data';
 import { SCENE } from './keys';
 import { reducedMotion } from './motion';
-import { backdrop, button, fit, formatTime, label, leaderboard, panel, setupStage, slant, title, wrapText } from './widgets';
+import { onLeave } from './stage';
+import { backdrop, boardNote, boardRows, button, fit, formatTime, label, leaderboard, panel, seconds, setupStage, wrapText } from './widgets';
 
 const UI = C.ui;
-const MISSED_SHOWN = UI.question.missedShown;
-const BOARD_PAD = 16;
-const BOARD_TOP = 104; // under the title; the boards end above the buttons' row
-const BOARD_W = 420; // each board's content width; the panel adds BOARD_PAD each side
-const LEFT_X = UI.pad;
-const RIGHT_X = 500;
-const HEADING_Y = BOARD_TOP + BOARD_PAD; // a board's heading centre
-const HEADING_GAP = 28; // from the heading centre to the first row's centre
-const BOARD_ROWS = 11; // the top ten and the own row below them
-const ROWS_TOP = HEADING_Y + HEADING_GAP;
-const BOARD_H = BOARD_PAD + HEADING_GAP + (BOARD_ROWS - 0.5) * UI.result.rowH + BOARD_PAD;
-const ROW_GAP = 12; // between two missed questions
-const MORE_H = 24; // the "and N more" line
-const UNSEEN_H = 44; // the two-line note on answers the server counted and the list lacks
-const PERFECT = UI.result.perfect;
+const R = UI.result;
+const PERFECT = R.perfect;
+const LEFT = 42;
+const VIEW = { x: R.list.x + 19.5, y: 82, w: R.list.w - 39 }; // the scrolling part of the list card
+const ITEM = { padX: 16.5, padY: 5, gap: 9.5, tick: 24, fill: 0xe9f5ff };
 /** The name of every fireworks object, so a spec can tell none was made. */
 export const FIREWORK = 'firework';
 
+function place(rank: number): string {
+  const tens = rank % 100;
+  const end = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][rank % 10] ?? 'th');
+  return `${rank}${end}`;
+}
+
 /**
- * Finish time, the server's right and wrong counts once the save replies, the best streak and
- * the missed questions on the left board, each with its right option where the save's answer
- * key holds one (a perfect race shows the PERFECT banner there instead, with fireworks), the
- * refreshed leaderboard with the player's row on the right one, Race again and Home. Kept
- * plain: phase 3 rebuilds it for a full room. The Race scene fired `finished`; a failed save
- * shows here with the game's own counts and Retry, which fires it again.
+ * The time and what it changed, the server's right answers once the save replies, the best
+ * streak and the gold at the left over the racer; at the right the questions to learn, each whole
+ * with its right answer where the save's answer key holds one, on a card that scrolls (a perfect
+ * race shows "Perfect!" there instead, with fireworks), then the player's row on the board with
+ * its neighbours, Home and Race again. The Race scene fired `finished`; a failed save shows on
+ * the board's card with Retry, which fires it again.
  */
 export class ResultScene extends Phaser.Scene {
   private outcome!: RaceOutcome;
   private sheet!: Phaser.GameObjects.Container;
-  private counts!: Phaser.GameObjects.Text;
-  private gold!: Phaser.GameObjects.Text; // what the race paid, or the daily limit line; empty until a save has a result
-  private left!: Phaser.GameObjects.Container; // the left board and its missed list, redrawn when the key comes
-  private missedTop = 0;
+  /** What follows the bridge on the left and the board's card, made afresh on every change. */
   private live: Phaser.GameObjects.GameObject[] = [];
-  /** PERFECT by the game's tally, and its fireworks; both go if the server's counts say otherwise. */
+  /** The list of questions to learn: its card on the sheet, and the scrolling part over it. */
+  private learn!: { card: Phaser.GameObjects.Container; view: Phaser.GameObjects.Container; window: Phaser.GameObjects.Graphics; shown: string };
+  /** Stage px the list is scrolled, and how far it goes. */
+  private scroll = { at: 0, max: 0 };
+  /** "Perfect!" by the game's tally, and its fireworks; both go if the server's counts say otherwise. */
   private banner: Phaser.GameObjects.Container | null = null;
   private bursts: { tween: Phaser.Tweens.Tween; g: Phaser.GameObjects.Graphics }[] = [];
   /** The last save of this race seen on the bridge; another race's leaves it be. */
@@ -60,53 +59,51 @@ export class ResultScene extends Phaser.Scene {
 
   create(): void {
     setupStage(this);
-    backdrop(this);
+    backdrop(this, 'result');
     const bridge = bridgeOf(this);
     const o = this.outcome;
     const calm = reducedMotion();
-    const perfect = perfectRace(o);
-    const streak = this.bestStreakLine(LEFT_X, HEADING_Y);
-    // Where the board is free under the streak line, if there is one.
-    const freeTop = streak.length ? HEADING_Y + UI.result.streakRowH / 2 : BOARD_TOP;
-    // A perfect race has nothing missed, and PERFECT says so: the banner takes the free board.
-    this.missedTop = streak.length ? HEADING_Y + UI.result.streakRowH : HEADING_Y;
-    const bannerY = freeTop + PERFECT.bannerAt * (BOARD_TOP + BOARD_H - freeTop);
-    const banner = this.banner = perfect ? this.perfectBanner(LEFT_X + BOARD_W / 2, bannerY) : null;
     this.bursts = [];
     this.save = null;
-    this.counts = label(this, UI.stage.w - UI.pad, UI.pad + 20, '', { color: UI.colors.muted, originX: 1 });
-    this.gold = label(this, UI.stage.w - UI.pad, UI.result.goldY, '', { color: UI.colors.good, originX: 1, size: UI.font.small });
-    this.left = this.add.container(0, 0);
+    this.live = [];
+    this.scroll = { at: 0, max: 0 };
+    const banner = this.banner = perfectRace(o) ? this.perfectBanner() : null;
+    const window = this.make.graphics({}, false);
+    this.learn = { card: this.add.container(0, 0), view: this.add.container(0, 0).setDepth(1).setMask(window.createGeometryMask()), window, shown: '' };
+
+    const { look } = bridge.data;
+    const best = !!o.before && o.finishMs < o.before.bestMs;
+    const again = button(this, UI.stage.w - UI.pad, 498, 'Race again', () => this.raceAgain(), { primary: true, h: 51, size: 18.5, originX: 1 });
     const sheet = this.sheet = this.add.container(0, 0, [
-      title(this, UI.pad, UI.pad + 20, `FINISHED  ${formatTime(o.finishMs)}`, { originX: 0 }),
-      this.counts,
-      this.gold,
-      this.left,
-      ...streak,
+      label(this, LEFT, 46.5, best ? 'New best time' : 'Finished', { originX: 0, size: 18.5, display: true }),
+      label(this, LEFT - 4, 105, formatTime(o.finishMs), { originX: 0, size: 84, display: true, weight: '900' }).setLetterSpacing(-4),
+      sidePicture(this, R.x, R.y, R.kartW, characterOf(look.characterId), kartOf(look.kartId)),
+      this.learn.card,
       ...(banner ? [banner] : []),
-      panel(this, RIGHT_X - BOARD_PAD, BOARD_TOP, BOARD_W + 2 * BOARD_PAD, BOARD_H),
-      label(this, RIGHT_X, HEADING_Y, 'Best times', { color: UI.colors.muted, originX: 0, size: UI.font.small }),
-      button(this, UI.stage.w / 2 - UI.button.w / 2 - UI.pad / 2, UI.stage.h - UI.pad - UI.button.h / 2, 'RACE AGAIN', () => this.raceAgain()),
-      button(this, UI.stage.w / 2 + UI.button.w / 2 + UI.pad / 2, UI.stage.h - UI.pad - UI.button.h / 2, 'HOME', () => this.goHome()),
+      again,
+      button(this, UI.stage.w - UI.pad - again.w - 13.5, 498, 'Home', () => this.goHome(), { h: 51, size: 14.5, originX: 1 }),
     ]);
-    // The result slides in from below, then the banner pops and the fireworks go off. Reduced
-    // motion keeps the banner still and has no fireworks.
+    // The result slides in from below, then the word pops and the fireworks go off. Reduced
+    // motion keeps the word still and has no fireworks.
     if (!calm) {
       sheet.setY(UI.stage.h);
-      this.tweens.add({ targets: sheet, y: 0, duration: UI.fx.resultSlideMs, ease: 'Cubic.easeOut' });
+      this.learn.view.setY(UI.stage.h);
+      window.setY(UI.stage.h);
+      this.tweens.add({ targets: [sheet, this.learn.view, window], y: 0, duration: R.slideMs, ease: 'Cubic.easeOut' });
       if (banner) {
         banner.setScale(PERFECT.popFrom).setAlpha(0);
-        this.tweens.add({ targets: banner, scale: 1, alpha: 1, delay: UI.fx.resultSlideMs, duration: PERFECT.popMs, ease: 'Back.easeOut' });
-        this.fireworks(banner, freeTop, UI.fx.resultSlideMs + PERFECT.popMs / 2);
+        this.tweens.add({ targets: banner, scale: 1, alpha: 1, delay: R.slideMs, duration: PERFECT.popMs, ease: 'Back.easeOut' });
+        this.fireworks(banner, R.slideMs + PERFECT.popMs / 2);
       }
     }
+    this.setupScroll();
 
-    const unsubscribe = bridge.onDataChanged(data => this.render(data));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    onLeave(this, bridge.onDataChanged((data) => this.render(data)));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.destroy());
     this.render(bridge.data);
   }
 
-  /** Through Ready's loading, which deals a new race: one race per attempt. */
+  /** Through the loading panel, which deals a new race: one race per attempt. */
   raceAgain(): void {
     this.scene.start(SCENE.ready, { ...this.outcome.choice, again: true });
   }
@@ -121,61 +118,30 @@ export class ResultScene extends Phaser.Scene {
     bridgeOf(this).intent('finished', { scope: o.choice.scope, raceId: o.raceId, finishMs: o.finishMs });
   }
 
-  /**
-   * "Best streak" and the race's badge for it, centred on `y`, or nothing below the first
-   * tier: a badge needs a tier, and "×0" or "×1" is no streak.
-   */
-  private bestStreakLine(x: number, y: number): Phaser.GameObjects.GameObject[] {
-    const best = this.outcome.bestStreak;
-    const tier = tierOf(best);
-    if (!tier) return [];
-    const caption = label(this, x, y, 'Best streak', { color: UI.colors.muted, originX: 0, size: UI.font.small });
-    const badge = new Badge(this);
-    badge.show(0, 0, UI.result.streakKartW, best, tier, 0); // measures it
-    badge.show(x + caption.width + 12 + badge.width / 2, y + badge.height / 2, UI.result.streakKartW, best, tier, 0);
-    return [caption, ...badge.objects];
-  }
-
-  /** PERFECT on a slanted sunset band with a hard shadow, centred on `x, y`. */
-  private perfectBanner(x: number, y: number): Phaser.GameObjects.Container {
-    const { w, h, bands, stripe, shadow } = PERFECT;
-    const g = this.add.graphics().fillStyle(UI.colors.bg, 1).fillPoints(slant(-w / 2 + shadow, -h / 2 + shadow, w, h), true);
-    // The kit's slant cut into bands top to bottom, magenta to orange like the sky. Bands meet
-    // edge to edge: an overlap shows as stripes while the banner fades in.
-    const skew = UI.button.skew;
-    const left = (by: number): number => -w / 2 + skew / 2 - (skew * (by + h / 2)) / h;
-    const from = Phaser.Display.Color.ValueToColor(PERFECT.from);
-    const to = Phaser.Display.Color.ValueToColor(PERFECT.to);
-    for (let i = 0; i < bands; i++) {
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(from, to, bands - 1, i);
-      const y0 = -h / 2 + (i * h) / bands;
-      const y1 = y0 + h / bands;
-      g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1)
-        .fillPoints([{ x: left(y0), y: y0 }, { x: left(y0) + w, y: y0 }, { x: left(y1) + w, y: y1 }, { x: left(y1), y: y1 }], true);
-    }
-    g.fillStyle(UI.colors.yellow, 1).fillPoints(slant(-w / 2, -h / 2, w, h, stripe), true);
-    const word = label(this, stripe / 2, 0, 'PERFECT', { size: PERFECT.size, bold: true }).setStroke(cssHex(UI.colors.bg), PERFECT.stroke);
-    return this.add.container(x, y, [g, word]);
+  /** The word and its line in the middle of the list card. */
+  private perfectBanner(): Phaser.GameObjects.Container {
+    const { x, y, w, bottom } = R.list;
+    const word = label(this, 0, -8, 'Perfect!', { size: PERFECT.size, display: true, weight: '900', color: UI.colors.shout }).setStroke(cssHex(UI.colors.line), PERFECT.stroke).setPadding(6);
+    return this.add.container(x + w / 2, (y + bottom) / 2 + 30, [word, label(this, 0, 36, 'You got every question right.', { size: 16.5, weight: '700' })]);
   }
 
   /**
-   * `bursts` bursts of sparks over the left board, above `banner` and under it in the sheet so
-   * the word stays readable, and never reaching above `top`, where the streak line ends. The
+   * `bursts` bursts of sparks over the list card, under the word so it stays readable, never
+   * reaching out of the card. The
    * first goes off `startMs` from now, once the sheet is in place. Each burst is one Graphics
    * redrawn by its own tween and destroyed when it ends, so nothing keeps running on a Result
    * left open.
    */
-  private fireworks(banner: Phaser.GameObjects.Container, top: number, startMs: number): void {
-    const cream = Phaser.Display.Color.HexStringToColor(UI.colors.text).color;
+  private fireworks(banner: Phaser.GameObjects.Container, startMs: number): void {
+    const { x: left, y: top, w, bottom } = R.list;
     for (let b = 0; b < PERFECT.bursts; b++) {
       // Spread across the board and alternating sides, so no two bursts in a row sit together.
-      const x = LEFT_X + (BOARD_W * (((b * 3) % PERFECT.bursts) + 0.5)) / PERFECT.bursts;
-      const [low, high] = PERFECT.rise;
-      const y = Math.max(top + PERFECT.burstR, banner.y - low - Math.random() * (high - low)); // a spark flies at most burstR up
+      const x = left + PERFECT.burstR + ((w - 2 * PERFECT.burstR) * (((b * 3) % PERFECT.bursts) + 0.5)) / PERFECT.bursts;
+      const y = Phaser.Math.Linear(top + PERFECT.burstR + 6, bottom - PERFECT.burstR - PERFECT.fall, Math.random());
       const sparks = Array.from({ length: PERFECT.sparks }, (_, i) => {
         const a = ((i + Math.random() * 0.5) / PERFECT.sparks) * 2 * Math.PI;
         const r = PERFECT.burstR * (0.6 + 0.4 * Math.random());
-        return { dx: r * Math.cos(a), dy: r * Math.sin(a), colour: i % 2 ? cream : PERFECT.colours[b % PERFECT.colours.length] };
+        return { dx: r * Math.cos(a), dy: r * Math.sin(a), colour: i % 2 ? UI.colors.yellowDeep : PERFECT.colours[b % PERFECT.colours.length] };
       });
       const g = this.add.graphics().setName(FIREWORK);
       this.sheet.addAt(g, this.sheet.getIndex(banner));
@@ -211,91 +177,169 @@ export class ResultScene extends Phaser.Scene {
     this.banner = null;
   }
 
-  /**
-   * The heading at `top` and the first `missedShown` missed questions under it, each with its
-   * right option when `key` (the save's answer key) has an entry for it; the server fills only
-   * the first questions it judged wrong, null elsewhere. Then, when the server counted `unseen`
-   * more wrong answers than the list holds, a line that says why; `bottom` is where the list ends.
-   */
-  private missedList(x: number, top: number, key: (number | null)[] | null, unseen: number): { objects: Phaser.GameObjects.GameObject[]; bottom: number } {
-    const objects: Phaser.GameObjects.GameObject[] = [];
-    const missed = this.outcome.missed;
-    if (missed.length === 0 && unseen === 0) {
-      objects.push(label(this, x, top, 'Nothing missed. Clean run.', { color: UI.colors.good, originX: 0, size: UI.font.small }));
-      return { objects, bottom: top + HEADING_GAP };
-    }
-    objects.push(label(this, x, top, 'Missed', { color: UI.colors.muted, originX: 0, size: UI.font.small }));
-    let y = top + HEADING_GAP - UI.result.rowH / 2;
-    // At most `missedShown` questions, and the board, "and N more" included, ends 8 px over the
-    // buttons: a long question costs a slot. Cut to the panel's line counts, even the first,
-    // which always shows, stays clear.
-    const limit = UI.stage.h - UI.pad - UI.button.h - 8 - BOARD_PAD - MORE_H - ROW_GAP - (unseen ? UNSEEN_H : 0);
-    let shown = 0;
-    for (const q of missed.slice(0, MISSED_SHOWN)) {
-      const text = fit(wrapText(this, x, y, q.content, BOARD_W, { originX: 0, originY: 0, size: UI.font.small }), [UI.font.small], UI.cards.questionLines);
-      const entry = key?.[q.seq]; // null or missing: no right option for this question
-      const right = entry === null || entry === undefined ? undefined : q.options[entry];
-      const answer = right === undefined ? null
-        : fit(wrapText(this, x, y + text.height + 2, `→ ${right}`, BOARD_W, { originX: 0, originY: 0, size: UI.font.small, color: UI.colors.good }), [UI.font.small], UI.cards.optionLines);
-      const h = text.height + (answer?.height ?? 0);
-      if (shown > 0 && y + h > limit) {
-        text.destroy();
-        answer?.destroy();
-        break;
-      }
-      objects.push(text, ...(answer ? [answer] : []));
-      y += h + ROW_GAP;
-      shown++;
-    }
-    if (missed.length > shown) {
-      objects.push(label(this, x, y + 8, `and ${missed.length - shown} more`, { color: UI.colors.muted, originX: 0, size: UI.font.small }));
-      y += MORE_H;
-    }
-    if (unseen) {
-      const why = `${unseen === 1 ? 'One answer' : `${unseen} answers`} reached the server after your screen moved on. The server's count is the one that is saved.`;
-      const line = fit(wrapText(this, x, y + 4, why, BOARD_W, { originX: 0, originY: 0, size: UI.font.small, color: UI.colors.muted }), [UI.font.small], 2);
-      objects.push(line);
-      y += 4 + line.height;
-    }
-    return { objects, bottom: y };
+  // ── The list ──
+
+  /** The wheel over the card and a drag on it move the list; a hold elsewhere does nothing. */
+  private setupScroll(): void {
+    const { x, y, w, bottom } = R.list;
+    const over = (pointer: Phaser.Input.Pointer): boolean => {
+      const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      return p.x >= x && p.x <= x + w && p.y >= y && p.y <= bottom;
+    };
+    let from: { y: number; at: number } | null = null;
+    const zoom = (): number => this.cameras.main.zoom;
+    this.input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => { if (over(pointer)) this.scrollTo(this.scroll.at + dy * 0.6); });
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => { from = over(pointer) ? { y: pointer.y, at: this.scroll.at } : null; });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => { if (from && pointer.isDown) this.scrollTo(from.at - (pointer.y - from.y) / zoom()); });
+    this.input.on('pointerup', () => { from = null; });
+    this.input.keyboard?.on('keydown-DOWN', () => this.scrollTo(this.scroll.at + 60));
+    this.input.keyboard?.on('keydown-UP', () => this.scrollTo(this.scroll.at - 60));
+  }
+
+  scrollTo(at: number): void {
+    this.scroll.at = Phaser.Math.Clamp(at, 0, this.scroll.max);
+    const content = this.learn.view.list[0] as Phaser.GameObjects.Container | undefined;
+    content?.setY(VIEW.y - this.scroll.at);
   }
 
   /**
-   * The save of this race and the board redraw on every data change: the counts (saving, the
-   * server's, or the game's own after a failed save or a retry that found it saved), the left
-   * board with the answer key once it is in, and the board or the failed save with Retry.
+   * The list's card: its heading and the first `list.shown` questions judged wrong, whole, with
+   * the right option of each that `key` (the save's answer key) has an entry for; the server
+   * fills only the first questions it judged wrong, null elsewhere. Then how many more there
+   * were, and, when the server counted `unseen` more wrong answers than the game did, why.
    */
+  private showList(key: (number | null)[] | null, unseen: number): void {
+    const { x, y, w, bottom, shown: most } = R.list;
+    const { missed } = this.outcome;
+    const id = JSON.stringify([key, unseen, !!this.banner]);
+    if (id === this.learn.shown) return;
+    this.learn.shown = id;
+    const { card, view, window } = this.learn;
+    card.removeAll(true);
+    view.removeAll(true);
+    card.add(panel(this, x, y, w, bottom - y, { r: 25 }));
+    if (this.banner) return;
+
+    const content = this.add.container(VIEW.x, VIEW.y);
+    let at = 0;
+    for (const question of missed.slice(0, most)) at += this.item(content, question, key, at) + ITEM.gap;
+    const line = (text: string): void => {
+      const made = wrapText(this, 4, at, text, VIEW.w - 8, { originX: 0, originY: 0, size: 14, color: UI.colors.muted });
+      content.add(made);
+      at += made.height + ITEM.gap;
+    };
+    if (missed.length > most) line(`and ${missed.length - most} more`);
+    if (unseen) line(`${unseen === 1 ? 'One answer' : `${unseen} answers`} reached the server after your screen moved on. The server's count is the one that is saved.`);
+    if (!missed.length && !unseen) line('You answered no questions in this race. Hit a balloon to get one.');
+    view.add(content);
+
+    const viewH = bottom - UI.card.lip - UI.line - 6 - VIEW.y;
+    window.clear().fillStyle(0xffffff, 1).fillRoundedRect(VIEW.x, VIEW.y, VIEW.w, viewH, 15);
+    this.scroll.max = Math.max(0, at - ITEM.gap - viewH);
+    this.scrollTo(this.scroll.at);
+    const heading = missed.length ? `${missed.length} to learn before next time` : unseen ? 'Your answers' : 'Nothing to learn yet';
+    card.add(label(this, x + 27, y + 31, heading, { originX: 0, size: 17, display: true, weight: UI.font.heavy }));
+    if (!this.scroll.max) return;
+    const hint = label(this, x + w - 45, y + 31, 'Scroll', { originX: 1, size: 13.5, weight: '700' });
+    card.add([hint, icon(this, x + w - 34, y + 31, 'up', 15, UI.colors.text, 3).setAngle(180)]);
+  }
+
+  /** One question on its pale plate at `top` in `content`, the right answer under it. Returns its height. */
+  private item(content: Phaser.GameObjects.Container, question: RaceQuestion, key: (number | null)[] | null, top: number): number {
+    const text = wrapText(this, ITEM.padX, top + ITEM.padY, question.content, VIEW.w - 2 * ITEM.padX, { originX: 0, originY: 0, size: 15 });
+    const entry = key?.[question.seq]; // null or missing: no right option for this question
+    const right = entry === null || entry === undefined ? undefined : question.options[entry];
+    let bottom = text.y + text.height;
+    const parts: Phaser.GameObjects.GameObject[] = [text];
+    if (right !== undefined) {
+      const answer = wrapText(this, ITEM.padX + ITEM.tick, bottom - 4, right, VIEW.w - 2 * ITEM.padX - ITEM.tick, { originX: 0, originY: 0, size: 16, weight: '700', color: UI.colors.good });
+      parts.push(answer, icon(this, ITEM.padX + 8.5, bottom - 4 + 13, 'check', 18, UI.colors.good, 3.4));
+      bottom = answer.y + answer.height;
+    }
+    const h = bottom + ITEM.padY - top;
+    content.add([this.add.graphics().fillStyle(ITEM.fill, 1).fillRoundedRect(0, top, VIEW.w, h, 16.5), ...parts]);
+    return h;
+  }
+
+  // ── What follows the save ──
+
   private render(data: GameData): void {
     const o = this.outcome;
     if (data.save?.raceId === o.raceId) this.save = data.save;
-    const save = this.save;
+    const { save } = this;
     const result: RaceResultResponse | null = save?.state === 'saved' ? save.result : null;
-    const own = `${o.correctCount} right, ${o.wrongCount} wrong`;
-    this.counts.setText(result ? `${result.correctCount} right, ${result.wrongCount} wrong`
-      : save?.state === 'saved' ? `${own} · saved` : save?.state === 'failed' ? own : 'Saving your time…');
 
-    // Gold shows only once the save has a result; a save with none (already saved) says nothing.
-    if (result?.goldLimitReached) this.gold.setText('Daily gold limit reached').setColor(UI.colors.muted);
-    else this.gold.setText(result ? `+${result.gold} gold` : '').setColor(UI.colors.good);
-
-    // Once the save is in, the server's counts decide PERFECT, and say how many wrong answers the list lacks.
+    // Once the save is in, the server's counts decide the perfect race, and say how many wrong answers the list lacks.
     if (result && this.banner && !perfectRace(result)) this.dropBanner();
-    const unseen = result ? Math.max(0, result.wrongCount - o.missed.length) : 0;
-    this.left.removeAll(true);
-    const missed = this.banner ? { objects: [], bottom: BOARD_TOP } : this.missedList(LEFT_X, this.missedTop, result?.answerKey ?? null, unseen);
-    this.left.add([panel(this, LEFT_X - BOARD_PAD, BOARD_TOP, BOARD_W + 2 * BOARD_PAD, Math.max(BOARD_H, missed.bottom - BOARD_TOP + BOARD_PAD)), ...missed.objects]);
+    this.showList(result?.answerKey ?? null, result ? Math.max(0, result.wrongCount - o.missed.length) : 0);
 
-    this.live.forEach(obj => obj.destroy());
-    this.live = [];
-    if (save?.state === 'failed') {
-      // Retry only where sending the finish again can help; a refusal would fail the same way.
-      const error = fit(wrapText(this, RIGHT_X, ROWS_TOP - UI.result.rowH / 2, save.error, BOARD_W, { color: UI.colors.danger, originX: 0, originY: 0 }), UI.result.note.sizes, UI.result.note.lines);
-      this.live.push(error);
-      if (save.retry) this.live.push(button(this, RIGHT_X + 60, error.y + error.height + 32, 'RETRY', () => this.retrySave(), { w: 120, h: 40, size: UI.font.small }));
-      this.sheet.add(this.live);
-      return;
-    }
-    this.live = leaderboard(this, data, RIGHT_X, ROWS_TOP, BOARD_W, UI.result.rowH);
+    this.live.forEach((obj) => obj.destroy());
+    this.live = [...this.change(data, save?.state === 'saved'), ...this.stats(result, save), ...this.boardCard(data, save)];
     this.sheet.add(this.live);
+  }
+
+  /** The pill under the time: how much faster than the old best and the places gained, or how far behind it. Nothing without an old best. */
+  private change(data: GameData, saved: boolean): Phaser.GameObjects.GameObject[] {
+    const { before, finishMs } = this.outcome;
+    if (!before) return [];
+    const by = before.bestMs - finishMs;
+    const faster = by > 0;
+    const board = saved ? data.leaderboard : null;
+    const at = board ? board.rows.findIndex((row) => row.userId === data.user.id) : -1;
+    const now = at < 0 || board!.rows[at].finishMs !== finishMs ? null : at + 1;
+    const climbed = faster && now !== null && now !== before.rank ? (before.rank === null ? `, now ${place(now)}` : `, ${place(before.rank)} to ${place(now)}`) : '';
+    const text = faster ? `${seconds(by)} faster${climbed}` : by === 0 ? 'The same as your best' : `${seconds(by)} behind your best`;
+    const colour = faster ? UI.colors.good : UI.colors.muted;
+    const caption = label(this, LEFT + (faster ? 34.5 : 16.5), 171, text, { originX: 0, size: 15, weight: '700', color: colour });
+    const w = caption.x + caption.width + 15 - LEFT;
+    return [
+      this.add.graphics().fillStyle(UI.colors.white, 1).fillRoundedRect(LEFT, 154.5, w, 33, 16.5), caption,
+      ...(faster ? [icon(this, LEFT + 19.5, 171, 'up', 16.5, colour, 3.2)] : []),
+    ];
+  }
+
+  /** Right answers, best streak and gold in a row, and a line on the save while it is out or when it brought no counts. */
+  private stats(result: RaceResultResponse | null, save: RaceSave | null): Phaser.GameObjects.GameObject[] {
+    const o = this.outcome;
+    const right = result?.correctCount ?? o.correctCount;
+    const wrong = result?.wrongCount ?? o.wrongCount;
+    const out: Phaser.GameObjects.GameObject[] = [];
+    let x = LEFT;
+    const stat = (value: string, caption: string, mark = false): void => {
+      const number = label(this, x + (mark ? 25.5 : 0), 222, value, { originX: 0, size: 19.5, display: true, weight: UI.font.heavy });
+      const under = label(this, x, 246, caption, { originX: 0, size: 14 });
+      out.push(number, under, ...(mark ? [coin(this, x + 10.5, 222, 21)] : []));
+      x = Math.max(number.x + number.width, under.x + under.width) + 27;
+    };
+    stat(`${right} of ${right + wrong}`, 'right');
+    if (o.bestStreak > 1) stat(`×${o.bestStreak}`, 'best streak');
+    if (result) stat(`+${result.gold}`, result.goldLimitReached ? 'daily gold limit reached' : 'gold', true);
+    const line = !save || save.state === 'saving' ? 'Saving your time…' : save.state === 'saved' && !result ? 'Your time is saved.' : '';
+    if (line) out.push(label(this, LEFT, 271, line, { originX: 0, size: 13.5, color: UI.colors.muted }));
+    return out;
+  }
+
+  /** The player's row with the rows round it; a failed save, with Retry where sending it again can help, takes its place. */
+  private boardCard(data: GameData, save: RaceSave | null): Phaser.GameObjects.GameObject[] {
+    const { x, w } = R.list;
+    const { y, h, rowH } = R.board;
+    const out: Phaser.GameObjects.GameObject[] = [panel(this, x, y, w, h, { r: 25 })];
+    const middle = y + (h - UI.card.lip) / 2;
+    if (save?.state === 'failed') {
+      const retry = save.retry ? button(this, x + w - 24, middle, 'Retry', () => this.retrySave(), { originX: 1, size: 14.5 }) : null;
+      out.push(fit(wrapText(this, x + 27, middle, save.error, w - 54 - (retry ? retry.w + 15 : 0), { color: UI.colors.danger, originX: 0 }), R.note.sizes, R.note.lines), ...(retry ? [retry] : []));
+      return out;
+    }
+    const note = boardNote(data);
+    if (note) {
+      out.push(wrapText(this, x + w / 2, middle, note.text, w - 60, { color: note.color }));
+      return out;
+    }
+    const rows = boardRows(data);
+    const mine = rows.findIndex(({ row }) => row.userId === data.user.id);
+    const from = Phaser.Math.Clamp(mine - 1, 0, Math.max(0, rows.length - 3));
+    const near = rows.slice(from, from + 3);
+    out.push(...leaderboard(this, data, near, x + 15, middle - (near.length * rowH) / 2, w - 30, { rowH, short: true }));
+    return out;
   }
 }

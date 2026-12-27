@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { C } from '../engine/constants';
-import { stageScale } from '../scenes/widgets';
+import { stageScale } from '../scenes/stage';
 import { pointAt, tangentAt, wrapDistance } from '../track/geometry';
 import { BuiltTrack } from '../track/track-def';
 import { Mode7Camera } from './mode7';
-import { EDGE_BANDS, edgeNormal, startChecker } from './track-texture';
+import { EDGE_BANDS, edgeNormal, kerbBlock, laneDashes, startChecker } from './track-texture';
 
 const UI = C.ui;
 const ROAD = UI.road;
@@ -13,7 +13,7 @@ const SW = UI.stage.w;
 const SH = UI.stage.h;
 const NEAR = C.camera.near;
 
-/** `top` at `alpha` over `under`, channel by channel, the way the canvas composites the texture. */
+/** `top` at `alpha` over `under`, channel by channel, as the shader dims the texture. */
 function over(under: number, top: number, alpha: number): number {
   let out = 0;
   for (const shift of [16, 8, 0]) {
@@ -29,6 +29,11 @@ function smoothstep(a: number, b: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** How much of a feather is there `depth` deep: far off the texture's own edge is as sharp, so it goes, and its triangles with it. */
+function soft(depth: number): number {
+  return 1 - smoothstep(O.lod[0], O.lod[1], depth);
+}
+
 /** A band across the road at one distance: its centre and the unit tangent there, as the texture's `across` takes them. */
 interface Across {
   x: number;
@@ -37,25 +42,19 @@ interface Across {
   ty: number;
 }
 
-/** The flat colour of the glow stripe between its soft inner edge and the core, where the texture is even. */
-const GLOW = over(ROAD.road[0], ROAD.edgeGlow, ROAD.edgeGlowAlpha);
-/** Between the ground's two check tones, so the feather beside the wall matches either. */
-const GROUND = over(ROAD.ground[0], ROAD.ground[1], 0.5);
+const LANES = C.world.lanes;
 
 /**
- * The wall with the stripe inside it, the start line and the checkpoint marks, redrawn every
- * frame as flat shapes over the track texture near the eye, so they stay sharp where the
- * texture is magnified many times. They are projected with the mode 7 camera's own maths,
+ * The kerb with the ink line outside it, the lane dashes, the start line and the checkpoint marks,
+ * redrawn every frame as flat shapes over the track texture near the eye, so they stay sharp where
+ * the texture is magnified many times. They are projected with the mode 7 camera's own maths,
  * clipped at its near plane, and fade out into the texture's own painting with depth and
  * where their thinnest part drops toward a pixel, so far away the mipmaps keep them calm.
- * Each edge facing the road or the ground has a feather of that neighbour's colour, fading
- * out, that hides the texture's soft edge under the sharp one. No spot is drawn twice, so a
- * fading part blends one colour over the texture: the glow is two strips either side of the
- * core, each checker cell is its own, and the stripe is left out where a band crosses it.
- * The shapes come from the texture's own (`edgeNormal`, `EDGE_BANDS`, `startChecker`); the
- * camera maths are a copy of `projectToScreen` in `render/mode7.ts` and change with it. One
- * Graphics, triangles only, at the depth its scene gives; the per-frame state lives in
- * arrays made once.
+ * Each edge facing the road or the clouds has a feather of that neighbour's colour, fading
+ * out, that hides the texture's soft edge under the sharp one. The shapes come from the texture's
+ * own (`edgeNormal`, `EDGE_BANDS`, `kerbBlock`, `laneDashes`, `startChecker`); the camera maths are
+ * a copy of `projectToScreen` in `render/mode7.ts` and change with it. One Graphics, triangles
+ * only, at the depth its scene gives; the per-frame state lives in arrays made once.
  */
 export class RoadOverlay {
   readonly graphics: Phaser.GameObjects.Graphics;
@@ -65,9 +64,11 @@ export class RoadOverlay {
   private readonly snx: Float64Array;
   private readonly sny: Float64Array;
   private readonly half: Float64Array;
-  /** Sample `i` ends a band across the road; the strip from sample `i` to the next lies inside one. */
+  /** Sample `i` ends a kerb block; the strip from it to the next is of kerb colour 0 or 1. */
   private readonly stop: Uint8Array;
-  private readonly cut: Uint8Array;
+  private readonly kerb: Uint8Array;
+  /** The dashes, the same in every lane, clear of the bands across the road: from sample to sample, and whether each end is a dash's own. */
+  private readonly dashes: { from: number; to: number; starts: boolean; ends: boolean }[] = [];
   /** Per frame: each sample's depth, and its alpha on the left and right (`2 * i` and `2 * i + 1`). */
   private readonly depth: Float64Array;
   private readonly alpha: Float64Array;
@@ -104,6 +105,8 @@ export class RoadOverlay {
   private corners = 0;
   private fillColour = -1;
   private fillAlpha = -1;
+  /** How far every colour goes to `colors.storm`, as the shader takes the texture. */
+  dim = 0;
 
   constructor(scene: Phaser.Scene, built: BuiltTrack, depth: number) {
     this.graphics = scene.add.graphics().setDepth(depth);
@@ -116,19 +119,26 @@ export class RoadOverlay {
     this.cell = cell;
     const centres = [0, ...checkpoints];
     this.bandW = [cell, ...checkpoints.map(() => ROAD.markW / 2)];
-    const ends = centres.flatMap((d, b) => [wrapDistance(track, d - this.bandW[b]), wrapDistance(track, d + this.bandW[b])]);
+    const block = kerbBlock(track.length);
+    const { period, dash } = laneDashes(track.length);
+    const ends = [
+      ...centres.flatMap((d, b) => [wrapDistance(track, d - this.bandW[b]), wrapDistance(track, d + this.bandW[b])]).map((d) => ({ d, stop: false })),
+      ...Array.from({ length: Math.round(track.length / block) }, (_, i) => ({ d: i * block, stop: true })),
+      ...Array.from({ length: Math.round(track.length / period) }, (_, i) => [i * period, i * period + dash]).flat().map((d) => ({ d, stop: false })),
+    ].sort((a, b) => a.d - b.d);
     const inBand = (d: number): boolean =>
       centres.some((c, b) => Math.min(wrapDistance(track, d - c), wrapDistance(track, c - d)) < this.bandW[b]);
-    // Samples every `step` along each stretch, and one at each end of a band across the road.
+    // Samples every `step` along each stretch, and one at each end of a kerb block, a dash and a band across the road.
     const at: { i: number; t: number; stop: boolean }[] = [];
+    let next = 0;
     for (let i = 0; i < n; i++) {
       const len = track.cum[i + 1] - track.cum[i];
       const ts = new Map<number, boolean>();
       const per = Math.max(1, Math.round(len / O.step));
       for (let k = 0; k < per; k++) ts.set(k / per, false);
-      for (const e of ends) {
-        const t = Math.abs(e - track.cum[i]) < 1e-6 ? 0 : (e - track.cum[i]) / len;
-        if (t >= 0 && t < 1) ts.set(t, true);
+      for (; next < ends.length && ends[next].d < track.cum[i + 1] - 1e-6; next++) {
+        const t = ends[next].d - track.cum[i] < 1e-6 ? 0 : (ends[next].d - track.cum[i]) / len;
+        ts.set(t, ends[next].stop || !!ts.get(t));
       }
       for (const [t, stop] of [...ts].sort((a, b) => a[0] - b[0])) at.push({ i, t, stop });
     }
@@ -139,7 +149,7 @@ export class RoadOverlay {
     this.sny = new Float64Array(m);
     this.half = new Float64Array(m);
     this.stop = new Uint8Array(m);
-    this.cut = new Uint8Array(m);
+    this.kerb = new Uint8Array(m);
     this.depth = new Float64Array(m);
     this.alpha = new Float64Array(2 * m);
     // Between the texture's points a Catmull-Rom curve and a blended normal, so a bend has no
@@ -168,7 +178,15 @@ export class RoadOverlay {
       this.sny[s] = ay / len;
       this.half[s] = (p1.width + (p2.width - p1.width) * t) / 2;
       this.stop[s] = stop ? 1 : 0;
-      this.cut[s] = inBand((along(s) + along(s + 1)) / 2) ? 1 : 0;
+      const mid = (along(s) + along(s + 1)) / 2;
+      this.kerb[s] = Math.floor(mid / block) & 1;
+      const last = this.dashes[this.dashes.length - 1];
+      const joins = last?.to === s;
+      if (mid % period >= dash) return;
+      if (inBand(mid)) {
+        if (joins) last.ends = false;
+      } else if (joins) last.to = s + 1;
+      else this.dashes.push({ from: s, to: s + 1, starts: (along(s) + 1e-3) % period < 2e-3, ends: true });
     });
     const across = (d: number): Across => {
       const p = pointAt(track, d);
@@ -201,54 +219,60 @@ export class RoadOverlay {
       this.bandA[b] = this.fade(x - tx * w, y - ty * w, x + tx * w, y + ty * w, b === 0 ? 0.5 : 1);
     }
 
-    // A feather of asphalt either side of each band, up to the stripe's even glow.
-    const { glow, core, wall } = EDGE_BANDS;
-    const inner = (glow[1] + core[1]) / 2; // inside the glow's even middle, past the core's soft edge
-    const halfIn = half - inner;
+    // Both edges: the road's feather, the kerb block, the ink line and the clouds' feather.
+    const { kerb, wall } = EDGE_BANDS;
+    const f = O.feather;
+    for (let i = 0, k = 0; i < m; i = k) {
+      // every sample near the eye, every second from `lod[0]` deep, every fourth from `lod[1]`,
+      // never past a stop
+      const stride = this.depth[i] < O.lod[0] ? 1 : this.depth[i] < O.lod[1] ? 2 : 4;
+      k = Math.min(m, i + stride - (i % stride));
+      for (let q = i + 1; q < k; q++) {
+        if (this.stop[q]) {
+          k = q;
+          break;
+        }
+      }
+      const j = k % m;
+      const h = this.half[i];
+      const [si, sj] = [soft(this.depth[i]), soft(this.depth[j])];
+      for (let side = -1; side <= 1; side += 2) {
+        const ai = this.alpha[2 * i + (side + 1) / 2];
+        const aj = this.alpha[2 * j + (side + 1) / 2];
+        if (ai <= 0 && aj <= 0) continue;
+        this.strip(i, j, side * (h - f), side * h, ROAD.road, 0, ai * si, 0, aj * sj);
+        this.strip(i, j, side * h, side * (h - kerb[0]), ROAD.kerb[this.kerb[i]], ai, ai, aj, aj);
+        this.strip(i, j, side * (h - wall[1]), side * (h - wall[0]), ROAD.wall, ai, ai, aj, aj);
+        this.strip(i, j, side * (h - wall[0]), side * (h - wall[0] + f), ROAD.ground, ai * si, 0, aj * sj, 0);
+      }
+    }
+
+    // The dashes, each one straight piece with the road's feather round it: over its length even the tightest bend strays by less than a tenth of its width.
+    const w = ROAD.lane.lineW / 2;
+    for (const { from: i, to: j, starts, ends } of this.dashes) {
+      const [di, dj] = [this.depth[i], this.depth[j]];
+      if (Math.max(di, dj) < -half || Math.min(di, dj) > reach) continue;
+      const [si, sj] = [soft(di), soft(dj)];
+      for (let lane = 1; lane < LANES; lane++) {
+        const o = ((2 * lane) / LANES - 1) * this.half[i];
+        const ai = this.dashAlpha(i, o);
+        const aj = this.dashAlpha(j, o);
+        if (ai <= 0 && aj <= 0) continue;
+        this.strip(i, j, o - w - f, o - w, ROAD.road, 0, ai * si, 0, aj * sj);
+        this.strip(i, j, o - w, o + w, ROAD.lane.line, ai, ai, aj, aj);
+        this.strip(i, j, o + w, o + w + f, ROAD.road, ai * si, 0, aj * sj, 0);
+        if (starts) this.rect(this.frame(i), -f, 0, o - w - f, o + w + f, ROAD.road, 0, ai * si);
+        if (ends) this.rect(this.frame(j), 0, f, o - w - f, o + w + f, ROAD.road, aj * sj, 0);
+      }
+    }
+
+    // A feather of road either side of each band.
     for (let b = 0; b < this.bands.length; b++) {
       const a = this.bandA[b];
       const w = this.bandW[b];
       if (a <= 0) continue;
-      this.rect(this.bands[b], w, w + O.feather, -halfIn, halfIn, ROAD.road[0], a, 0);
-      this.rect(this.bands[b], -w - O.feather, -w, -halfIn, halfIn, ROAD.road[0], 0, a);
-    }
-
-    // The edges, both sides: the glow's even middle either side of the bright core (not where
-    // a band crosses), the ground's feather and the flat wall; a standing wall goes on in a
-    // second pass, over everything on the ground.
-    const standing = O.wallH > 0;
-    for (let pass = 0; pass < (standing ? 2 : 1); pass++) {
-      for (let i = 0, k = 0; i < m; i = k) {
-        // every sample near the eye, every second from `lod[0]` deep, every fourth from `lod[1]`,
-        // never past a band's end
-        const stride = this.depth[i] < O.lod[0] ? 1 : this.depth[i] < O.lod[1] ? 2 : 4;
-        k = Math.min(m, i + stride - (i % stride));
-        for (let q = i + 1; q < k; q++) {
-          if (this.stop[q]) {
-            k = q;
-            break;
-          }
-        }
-        const j = k % m;
-        for (let side = -1; side <= 1; side += 2) {
-          if (this.alpha[2 * i + (side + 1) / 2] <= 0 && this.alpha[2 * j + (side + 1) / 2] <= 0) continue;
-          const h = this.half[i];
-          const foot = h - wall[1];
-          const out = h - wall[0];
-          if (pass === 1) {
-            this.ribbon(i, j, side, foot, 0, foot, 1, ROAD.wall, 1, 1); // the face toward the road
-            this.ribbon(i, j, side, foot, 1, out, 1, O.wallTop, 1, 1);
-            continue;
-          }
-          if (!this.cut[i]) {
-            this.ribbon(i, j, side, h - inner, 0, h - core[1], 0, GLOW, 1, 1);
-            this.ribbon(i, j, side, h - core[1], 0, h - core[0], 0, ROAD.edge, 1, 1);
-            this.ribbon(i, j, side, h - core[0], 0, h - glow[0], 0, GLOW, 1, 1);
-          }
-          this.ribbon(i, j, side, out, 0, out + O.feather, 0, GROUND, 1, 0);
-          if (!standing) this.ribbon(i, j, side, foot, 0, out, 0, ROAD.wall, 1, 1);
-        }
-      }
+      this.rect(this.bands[b], w, w + f, -half, half, ROAD.road, a, 0);
+      this.rect(this.bands[b], -w - f, -w, -half, half, ROAD.road, 0, a);
     }
 
     // From edge to edge of the road: the start line's checker, cell by cell, and the checkpoint marks.
@@ -298,14 +322,24 @@ export class RoadOverlay {
     return (x - this.camX) * this.fx + (y - this.camY) * this.fy - this.camH * this.fz;
   }
 
-  /** The wall's alpha at sample `i` on `side`, from its depth and how thin its stripe's core looks there. */
+  /** Sample `i` as the middle of a band across the road. */
+  private frame(i: number): Across {
+    return { x: this.sx[i], y: this.sy[i], tx: this.sny[i], ty: -this.snx[i] };
+  }
+
+  private dashAlpha(i: number, o: number): number {
+    const w = ROAD.lane.lineW / 2;
+    return this.fade(this.sx[i] + this.snx[i] * (o - w), this.sy[i] + this.sny[i] * (o - w), this.sx[i] + this.snx[i] * (o + w), this.sy[i] + this.sny[i] * (o + w), 1);
+  }
+
+  /** The kerb's alpha at sample `i` on `side`, from its depth and how thin its ink line looks there. */
   private wallAlpha(i: number, side: number): number {
     const h = this.half[i];
     const nx = this.snx[i] * side;
     const ny = this.sny[i] * side;
     const x = this.sx[i];
     const y = this.sy[i];
-    return this.fade(x + nx * h, y + ny * h, x + nx * (h + ROAD.wallW), y + ny * (h + ROAD.wallW), ROAD.edgeW / ROAD.wallW);
+    return this.fade(x + nx * h, y + ny * h, x + nx * (h + ROAD.wallW), y + ny * (h + ROAD.wallW), (ROAD.wallW - ROAD.kerbW) / ROAD.wallW);
   }
 
   /**
@@ -326,21 +360,13 @@ export class RoadOverlay {
     return smoothstep(O.thinPx[0], O.thinPx[1], px) * (1 - smoothstep(O.fade[0], O.fade[1], (da + db) / 2));
   }
 
-  /**
-   * A strip along the lap from sample `j` to `k` on `side`, between offsets `o1` and `o2`
-   * from the centreline, each raised by `up` times the wall's height (scaled by the alpha
-   * there, so a standing wall lies down as it fades), alpha times `f1` and `f2` at each offset.
-   */
-  private ribbon(j: number, k: number, side: number, o1: number, up1: number, o2: number, up2: number, colour: number, f1: number, f2: number): void {
-    const aj = this.alpha[2 * j + (side + 1) / 2];
-    const ak = this.alpha[2 * k + (side + 1) / 2];
-    const hj = O.wallH * aj;
-    const hk = O.wallH * ak;
+  /** A strip along the lap from sample `j` to `k` between offsets `o1` and `o2` from the centreline (positive right), the alpha at each corner. */
+  private strip(j: number, k: number, o1: number, o2: number, colour: number, aj1: number, aj2: number, ak1: number, ak2: number): void {
     this.corners = 0;
-    this.corner(this.sx[j] + this.snx[j] * side * o1, this.sy[j] + this.sny[j] * side * o1, up1 * hj, aj * f1);
-    this.corner(this.sx[j] + this.snx[j] * side * o2, this.sy[j] + this.sny[j] * side * o2, up2 * hj, aj * f2);
-    this.corner(this.sx[k] + this.snx[k] * side * o2, this.sy[k] + this.sny[k] * side * o2, up2 * hk, ak * f2);
-    this.corner(this.sx[k] + this.snx[k] * side * o1, this.sy[k] + this.sny[k] * side * o1, up1 * hk, ak * f1);
+    this.corner(this.sx[j] + this.snx[j] * o1, this.sy[j] + this.sny[j] * o1, aj1);
+    this.corner(this.sx[j] + this.snx[j] * o2, this.sy[j] + this.sny[j] * o2, aj2);
+    this.corner(this.sx[k] + this.snx[k] * o2, this.sy[k] + this.sny[k] * o2, ak2);
+    this.corner(this.sx[k] + this.snx[k] * o1, this.sy[k] + this.sny[k] * o1, ak1);
     this.fill(colour);
   }
 
@@ -350,18 +376,18 @@ export class RoadOverlay {
     const nx = -ty;
     const ny = tx;
     this.corners = 0;
-    this.corner(x + tx * u1 + nx * v1, y + ty * u1 + ny * v1, 0, a1);
-    this.corner(x + tx * u2 + nx * v1, y + ty * u2 + ny * v1, 0, a2);
-    this.corner(x + tx * u2 + nx * v2, y + ty * u2 + ny * v2, 0, a2);
-    this.corner(x + tx * u1 + nx * v2, y + ty * u1 + ny * v2, 0, a1);
+    this.corner(x + tx * u1 + nx * v1, y + ty * u1 + ny * v1, a1);
+    this.corner(x + tx * u2 + nx * v1, y + ty * u2 + ny * v1, a2);
+    this.corner(x + tx * u2 + nx * v2, y + ty * u2 + ny * v2, a2);
+    this.corner(x + tx * u1 + nx * v2, y + ty * u1 + ny * v2, a1);
     this.fill(colour);
   }
 
-  private corner(x: number, y: number, z: number, a: number): void {
+  private corner(x: number, y: number, a: number): void {
     const i = this.corners++;
     const qx = x - this.camX;
     const qy = y - this.camY;
-    const qz = z - this.camH;
+    const qz = -this.camH;
     this.inD[i] = qx * this.fx + qy * this.fy + qz * this.fz;
     this.inX[i] = qx * this.rx + qy * this.ry;
     this.inY[i] = qx * this.ux + qy * this.uy + qz * this.uz;
@@ -369,7 +395,8 @@ export class RoadOverlay {
   }
 
   /** Clips the corners at the near plane, leaves out a polygon wholly off one side, and fills it as a fan. */
-  private fill(colour: number): void {
+  private fill(flat: number): void {
+    const colour = this.dim ? over(flat, UI.colors.storm, this.dim) : flat;
     const n = this.corners;
     let m = 0;
     let left = true;
