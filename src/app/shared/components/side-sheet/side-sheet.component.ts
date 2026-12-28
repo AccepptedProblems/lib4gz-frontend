@@ -35,7 +35,7 @@ export type SideSheetPosition = 'start' | 'end';
             (click)="close.emit()"
             aria-label="Close panel"
           >
-            <span class="material-icons">close</span>
+            <span class="material-icons" aria-hidden="true">close</span>
           </button>
         </header>
 

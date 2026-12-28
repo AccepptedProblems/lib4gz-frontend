@@ -6,7 +6,7 @@
   </div>
 } @else if (isContentLocked() && !isEnrolled()) {
   <div class="enroll-cta">
-    <span class="material-icons enroll-icon">lock</span>
+    <span class="material-icons enroll-icon" aria-hidden="true">lock</span>
     <h2 class="text-title-large text-primary">Enroll to access course content</h2>
     <p class="text-body-large text-secondary">
       Join this course to view lessons, summaries, and exercises.
@@ -22,7 +22,7 @@
   </div>
 } @else if (isContentLocked() && isEnrolled()) {
   <div class="enroll-cta">
-    <span class="material-icons enroll-icon">hourglass_empty</span>
+    <span class="material-icons enroll-icon" aria-hidden="true">hourglass_empty</span>
     <h2 class="text-title-large text-primary">Access Restricted</h2>
     <p class="text-body-large text-secondary">
       Your enrollment is {{ enrollmentBadgeLabel().toLowerCase() }}.
@@ -31,12 +31,12 @@
   </div>
 } @else {
   <div class="home-container">
-    <span class="material-icons placeholder-icon">menu_book</span>
+    <span class="material-icons placeholder-icon" aria-hidden="true">menu_book</span>
     <p class="text-body-large text-secondary">
       Select a lesson from the sidebar to view its content.
     </p>
     <lib-button variant="primary" size="md" (buttonClick)="goToGames()">
-      <span class="material-icons btn-icon">sports_esports</span>
+      <span class="material-icons btn-icon" aria-hidden="true">sports_esports</span>
       Games
     </lib-button>
   </div>

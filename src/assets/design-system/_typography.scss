@@ -5,7 +5,6 @@
    * SPACING TOKENS
    * 4px base unit scale
    * ============================================ */
-  --spacing-none: 0;
   --spacing-xxs: 2px;
   --spacing-xs: 4px;
   --spacing-sm: 8px;
@@ -14,19 +13,15 @@
   --spacing-xl: 32px;
   --spacing-2xl: 48px;
   --spacing-3xl: 64px;
-  --spacing-4xl: 96px;
-  --spacing-5xl: 128px;
 
   /* ============================================
    * BORDER RADIUS TOKENS
    * ============================================ */
-  --radius-none: 0;
   --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
-  --radius-2xl: 24px;
   --radius-full: 9999px;
 
   /* ============================================
@@ -37,22 +32,19 @@
   --shadow-sm: 0 1px 2px rgba(0, 40, 35, 0.06);
   --shadow-md: 0 2px 8px rgba(0, 40, 35, 0.08);
   --shadow-lg: 0 8px 24px rgba(0, 40, 35, 0.12);
+  --shadow-up: 0 -2px 8px rgba(0, 40, 35, 0.08);
 
   /* ============================================
    * MOTION / ANIMATION TOKENS
    * ============================================ */
   /* Durations */
-  --duration-instant: 0ms;
   --duration-fast: 100ms;
   --duration-normal: 200ms;
   --duration-slow: 300ms;
   --duration-slower: 400ms;
-  --duration-slowest: 500ms;
 
   /* Easing Functions */
-  --easing-linear: linear;
   --easing-ease: ease;
-  --easing-ease-in: cubic-bezier(0.4, 0, 1, 1);
   --easing-ease-out: cubic-bezier(0, 0, 0.2, 1);
   --easing-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --easing-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -60,18 +52,12 @@
   /* ============================================
    * Z-INDEX SCALE
    * ============================================ */
-  --z-index-below: -1;
-  --z-index-base: 0;
   --z-index-dropdown: 100;
   --z-index-sticky: 200;
-  --z-index-fixed: 300;
   --z-index-drawer: 400;
   --z-index-modal-backdrop: 500;
   --z-index-modal: 600;
-  --z-index-popover: 700;
-  --z-index-tooltip: 800;
   --z-index-toast: 900;
-  --z-index-max: 9999;
 
   /* ============================================
    * FONT SIZE TOKENS
@@ -84,12 +70,9 @@
   --font-size-xl: 28px;
   --font-size-xxl: 32px;
   --font-size-xxxl: 40px;
-  --font-size-xxxxl: 48px;
 
   /* Font Weights */
-  --font-weight-light: 300;
   --font-weight-regular: 400;
-  --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
@@ -467,38 +450,4 @@ p {
     --headline-medium-size: 24px;
     --headline-medium-height: 28px;
   }
-}
-
-.page-title {
-  margin: 28px 0 20px 0;
-  font-size: 2.8rem;
-  font-weight: 400;
-}
-
-.page-description {
-  margin: 0 0 16px 0;
-  font-size: 1.3rem;
-  text-align: center;
-  color: var(--text-secondary-color);
-  font-weight: 400;
-}
-
-@media (max-width: bp.$mobile-large-breakpoint) {
-  .page-title {
-    font-size: 2rem;
-  }
-
-  .page-description {
-    font-size: 1rem;
-  }
-}
-
-.screen-title {
-  font-weight: 600;
-  font-size: 2.8rem;
-}
-
-.group-title {
-  font-weight: var(--font-weight-bold);
-  font-size: var(--font-size-m);
 }

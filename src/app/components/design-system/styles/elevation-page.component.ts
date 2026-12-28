@@ -37,19 +37,14 @@ export class ElevationPageComponent {
     { name: '--shadow-sm', use: 'A surface that barely leaves the page' },
     { name: '--shadow-md', use: 'Cards and toasts' },
     { name: '--shadow-lg', use: 'Dialogs and side sheets' },
+    { name: '--shadow-up', use: 'A bar at the foot of the screen, over what scrolls behind it' },
   ].map(shadow => ({ ...shadow, value: tokenValue(shadow.name) }));
   readonly layers = [
-    { name: '--z-index-below', use: 'No screen uses it yet' },
-    { name: '--z-index-base', use: 'No screen uses it yet' },
     { name: '--z-index-dropdown', use: 'Menus under a control' },
     { name: '--z-index-sticky', use: 'The top bar, the quiz editor\'s bar' },
-    { name: '--z-index-fixed', use: 'No screen uses it yet' },
     { name: '--z-index-drawer', use: 'Side sheets' },
     { name: '--z-index-modal-backdrop', use: 'The dark layer behind a dialog' },
     { name: '--z-index-modal', use: 'Dialogs, the photo viewer, the full-page spinner' },
-    { name: '--z-index-popover', use: 'No screen uses it yet' },
-    { name: '--z-index-tooltip', use: 'No screen uses it yet' },
-    { name: '--z-index-toast', use: 'The celebration when a lesson is complete. Toasts themselves set 9999 by hand' },
-    { name: '--z-index-max', use: 'No screen uses it yet' },
+    { name: '--z-index-toast', use: 'Toasts, and the celebration when a lesson is complete' },
   ];
 }

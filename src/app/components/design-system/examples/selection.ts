@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { ChipComponent, ChipVariant } from '../../../shared/components';
+import { CheckboxComponent, ChipComponent, ChipVariant, SelectComponent } from '../../../shared/components';
 import { ExampleComponent } from '../frame/example.component';
 
 @Component({
@@ -35,32 +35,41 @@ export class ChipExamples {
 }
 
 @Component({
-  imports: [ExampleComponent],
+  imports: [CheckboxComponent, ExampleComponent],
   template: `
     <app-ds-example heading="On, off and disabled">
-      <div class="checkbox-container">
-        <label class="checkbox text-body-large"><input type="checkbox" checked data-measure="Checkbox" />Students can attach photos</label>
-        <label class="checkbox text-body-large"><input type="checkbox" />Students can see the answers</label>
-        <label class="checkbox text-body-large"><input type="checkbox" disabled />Not available</label>
+      <div class="checks">
+        <label class="text-body-large"><input type="checkbox" lib-checkbox checked data-measure="Checkbox" />Students can attach photos</label>
+        <label class="text-body-large"><input type="checkbox" lib-checkbox />Students can see the answers</label>
+        <label class="text-body-large"><input type="checkbox" lib-checkbox disabled />Not available</label>
       </div>
     </app-ds-example>
+  `,
+  styles: `
+    .checks { display: flex; flex-direction: column; gap: 12px }
+    label { display: flex; align-items: center; gap: 12px }
   `,
 })
 export class CheckboxExamples {}
 
 @Component({
-  imports: [ExampleComponent],
+  imports: [ExampleComponent, SelectComponent],
   template: `
     <app-ds-example heading="A choice from a list" note="A native select, so a phone shows its own picker." [column]="true">
-      <div class="select-box-container" data-measure="Select box">
-        <select class="select-box small-input" aria-label="Module">
-          <option>Unit 1: Stories</option>
-          <option>Unit 2: Poems</option>
-          <option>Unit 3: Letters</option>
-        </select>
-        <span class="material-symbols-outlined select-box-icon" aria-hidden="true">keyboard_arrow_down</span>
-      </div>
+      <select lib-select aria-label="Module" data-measure="Normal">
+        <option>Unit 1: Stories</option>
+        <option>Unit 2: Poems</option>
+        <option>Unit 3: Letters</option>
+      </select>
+    </app-ds-example>
+    <app-ds-example heading="Small and disabled" [column]="true">
+      <select lib-select size="small" aria-label="Module" data-measure="Small">
+        <option>Unit 1: Stories</option>
+      </select>
+      <select lib-select size="small" aria-label="Module" disabled>
+        <option>Unit 1: Stories</option>
+      </select>
     </app-ds-example>
   `,
 })
-export class SelectBoxExamples {}
+export class SelectExamples {}

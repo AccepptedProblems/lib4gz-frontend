@@ -12,7 +12,7 @@
   @case ('icons') {
     <div class="row row--icons">
       <span class="material-icons">edit</span><span class="material-icons">add</span><span class="material-icons">check_circle</span>
-      <span class="material-symbols-outlined">notifications</span>
+      <span class="material-icons">notifications_none</span>
     </div>
   }
   @case ('layout') { <div class="window"><span class="window__rail"></span><span class="window__page"></span></div> }
@@ -21,20 +21,21 @@
   @case ('input') { <lib-input class="fill" label="Full name" [formControl]="name" /> }
   @case ('textarea') { <lib-textarea class="fill" label="Comment" value="Read the first page again." [minRows]="2" /> }
   @case ('otp-input') { <lib-otp-input class="small" [formControl]="code" /> }
-  @case ('small-input') { <input class="small-input fill" type="text" value="The old fisherman" tabindex="-1" /> }
+  @case ('icon-button') {
+    <div class="row">
+      <button lib-icon-button icon="edit" label="Edit"></button><button lib-icon-button icon="delete" label="Delete" variant="danger"></button>
+      <button lib-icon-button icon="close" label="Close"></button>
+    </div>
+  }
+  @case ('small-input') { <input lib-small-input class="fill" type="text" value="The old fisherman" tabindex="-1" /> }
   @case ('chip') { <div class="row"><lib-chip label="All" value="all" [selected]="true" /><lib-chip label="Pending" value="pending" [count]="3" /></div> }
   @case ('checkbox') {
-    <div class="checkbox-container">
-      <label class="checkbox text-body-large"><input type="checkbox" checked />Allow photos</label>
-      <label class="checkbox text-body-large"><input type="checkbox" />Allow links</label>
+    <div class="checks">
+      <label class="text-body-large"><input type="checkbox" lib-checkbox checked />Allow photos</label>
+      <label class="text-body-large"><input type="checkbox" lib-checkbox />Allow links</label>
     </div>
   }
-  @case ('select-box') {
-    <div class="select-box-container fill">
-      <select class="select-box"><option>Unit 1: Stories</option></select>
-      <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>
-    </div>
-  }
+  @case ('select') { <select lib-select class="fill"><option>Unit 1: Stories</option></select> }
   @case ('badge') { <div class="row"><lib-badge variant="success">Approved</lib-badge><lib-badge variant="warning">Needs revision</lib-badge><lib-badge>Draft</lib-badge></div> }
   @case ('empty-state') { <lib-empty-state class="small" icon="quiz" message="This lesson has no questions." /> }
   @case ('progress-bar') { <lib-progress-bar class="fill" [value]="60" [showLabel]="true" /> }

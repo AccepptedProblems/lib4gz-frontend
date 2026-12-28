@@ -41,9 +41,9 @@
   height: 44px;
   padding: 0;
   border-radius: var(--radius-full);
-  background: none;
   font-size: 28px;
   line-height: 1;
+  transition: transform var(--duration-normal) var(--easing-ease-in-out);
 
   &:hover:not(:disabled), &:focus-visible { transform: translateY(-4px) scale(1.2) }
   &--mine { background: var(--primary-color-100) }
@@ -54,7 +54,6 @@
   width: 28px;
   padding: 0;
   border-radius: var(--radius-md);
-  background: none;
   color: var(--text-secondary-color);
 
   &:not(:focus-visible) {
@@ -62,7 +61,6 @@
     overflow: hidden;
     width: 1px;
     height: 1px;
-    min-height: 0;
     clip-path: inset(50%);
   }
 }
@@ -74,7 +72,7 @@
   line-height: 24px;
 }
 
-.face + .face { margin-left: -4px }
+.face + .face { margin-left: calc(-1 * var(--spacing-xs)) }
 
 @keyframes pick-in {
   from { opacity: 0; transform: translateY(6px) }

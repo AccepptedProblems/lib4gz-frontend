@@ -1,8 +1,8 @@
-import { Component, input, computed } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 export type SpinnerType = 'screen' | 'inline' | 'overlay';
-export type SpinnerColor = 'primary' | 'accent' | 'inherit';
+export type SpinnerColor = 'primary' | 'inherit';
 
 @Component({
   selector: 'lib-spinner',
@@ -17,9 +17,4 @@ export class SpinnerComponent {
   strokeWidth = input<number>(4);
   color = input<SpinnerColor>('primary');
   label = input<string>('Loading');
-
-  matColor = computed(() => {
-    const c = this.color();
-    return c === 'inherit' ? undefined : c;
-  });
 }

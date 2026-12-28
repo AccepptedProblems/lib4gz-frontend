@@ -26,15 +26,6 @@
 .filter-input {
   max-width: 320px;
   width: 100%;
-  padding: var(--spacing-sm) var(--spacing-md);
-  border: 1px solid var(--neutral-color-3);
-  border-radius: var(--radius-sm);
-  font-family: inherit;
-  outline: none;
-}
-
-.filter-input:focus {
-  border-color: var(--primary-color);
 }
 
 // ── Status Chips ────────────────────────────────────────────────
@@ -76,26 +67,6 @@
 
 .row-actions { display: flex; gap: var(--spacing-xs) }
 
-// ── Icon Buttons ─────────────────────────────────────────────────
-.icon-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary-color);
-  transition: all var(--duration-normal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.icon-btn .material-icons { font-size: 18px }
-.icon-btn:hover { background: var(--surface-hover); color: var(--text-primary-color) }
-.icon-btn--danger:hover { color: var(--error-color); background: var(--error-bg, var(--surface-hover)) }
-
 // ── Pagination ───────────────────────────────────────────────────
 .pagination {
   display: flex;
@@ -116,30 +87,15 @@
   border: 1px solid var(--neutral-color-3);
   border-radius: var(--radius-sm);
   background: var(--neutral-color-0);
-  cursor: pointer;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--control-height-lg);
+  min-height: var(--control-height-lg);
   color: var(--text-secondary-color);
 }
 
-.pagination-btn:disabled { opacity: .4; cursor: not-allowed }
-.pagination-btn:not(:disabled):hover { background: var(--surface-hover); transform: none }
-
-// ── Empty States ─────────────────────────────────────────────────
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-md);
-  padding: var(--spacing-2xl) var(--spacing-lg);
-  text-align: center;
-}
-
-.empty-icon { font-size: 48px; color: var(--neutral-color-4) }
+.pagination-btn:not(:disabled):hover { background: var(--surface-hover) }
 
 // ── Misc ─────────────────────────────────────────────────────────
-.warning-text { color: var(--warning-color); margin-top: var(--spacing-xs) }
+.warning-text { color: var(--warning-text-color); margin-top: var(--spacing-xs) }
 
 // A phone's narrow column would break an address every few letters; give it room and let the table scroll.
 @media (max-width: bp.$mobile-large-breakpoint) {

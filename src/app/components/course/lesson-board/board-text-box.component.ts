@@ -147,13 +147,11 @@ interface Toolbar {
       bottom: 8px;
       width: 36px;
       height: 36px;
-      min-height: 0;
       padding: 0;
       border-radius: var(--radius-full);
-      background: none;
       color: var(--text-secondary-color);
 
-      &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+      &:hover:not(:disabled) { background: var(--surface-hover) }
 
       &[aria-disabled='true'],
       &[aria-disabled='true']:hover { background: none; opacity: var(--opacity-disabled); cursor: not-allowed }
@@ -182,13 +180,11 @@ interface Toolbar {
     .tool {
       width: var(--tool);
       height: var(--tool);
-      min-height: 0;
       padding: 0;
       border-radius: var(--radius-sm);
-      background: none;
       color: var(--text-primary-color);
 
-      &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+      &:hover:not(:disabled) { background: var(--surface-hover) }
 
       &[aria-pressed='true'],
       &[aria-pressed='true']:hover:not(:disabled) { background: var(--primary-color-100); color: var(--primary-color-800) }

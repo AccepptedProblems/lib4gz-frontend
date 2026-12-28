@@ -48,10 +48,9 @@
   padding: 0;
   flex-shrink: 0;
   border-radius: var(--radius-full);
-  background: none;
   color: var(--text-secondary-color);
 
-  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+  &:hover:not(:disabled) { background: var(--surface-hover) }
 }
 
 .menu {
@@ -68,10 +67,8 @@
   width: 100%;
   min-height: 44px;
   border-radius: var(--radius-md);
-  background: none;
   color: var(--text-primary-color);
 
-  &:hover:not(:disabled) { transform: none }
   &:hover, &:focus-visible { background: var(--surface-hover) }
   &--delete { color: var(--error-color) }
 
@@ -98,10 +95,9 @@
 .post__more {
   min-height: 28px;
   padding: 0;
-  background: none;
   color: var(--text-secondary-color);
 
-  &:hover:not(:disabled) { text-decoration: underline; transform: none }
+  &:hover:not(:disabled) { text-decoration: underline }
 }
 
 .post__body--panel {
@@ -140,12 +136,9 @@
 .post__picture {
   width: 100%;
   height: 100%;
-  min-height: 0;
   padding: 0;
   overflow: hidden;
   background: var(--neutral-color-2);
-
-  &:hover:not(:disabled) { background: var(--neutral-color-2); transform: none }
 
   img { display: block; width: 100%; height: 100%; object-fit: cover }
 }
@@ -160,7 +153,7 @@
 .post__comments {
   @include feed.act;
 
-  .material-symbols-outlined { font-size: 22px }
+  .material-icons { font-size: 22px }
 }
 
 @media (max-width: bp.$mobile-breakpoint) {

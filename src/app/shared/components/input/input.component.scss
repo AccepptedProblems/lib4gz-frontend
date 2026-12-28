@@ -23,9 +23,7 @@
 
       &:focus-visible {
         border-color: var(--input-border-color-focus);
-        box-shadow:
-          0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
-          0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+        box-shadow: var(--focus-ring);
       }
 
       &:disabled {
@@ -54,12 +52,12 @@
     }
   }
 
-  // ── Normal size (45px height) ──
+  // ── Normal size (44px height) ──
   &.normal .input-field {
     input {
-      height: 45px;
+      height: var(--control-height-lg);
       padding: 0 10px;
-      border-radius: 8px;
+      border-radius: var(--control-radius);
     }
 
     label {
@@ -77,12 +75,12 @@
     padding: 0 4px;
   }
 
-  // ── Small size (34px height) ──
+  // ── Small size (36px height) ──
   &.small .input-field {
     input {
-      height: 34px;
+      height: var(--control-height-md);
       padding: 0 10px;
-      border-radius: 10px;
+      border-radius: var(--control-radius);
     }
 
     label {
@@ -125,7 +123,6 @@
     display: block;
     color: var(--error-color);
     margin-top: 4px;
-    margin-left: var(--spacing-2);
   }
 
   // ── Disabled state ──

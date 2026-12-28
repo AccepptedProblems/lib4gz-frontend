@@ -1,33 +1,42 @@
-:host { display: block }
+:host { display: block; min-width: 0 }
 
 .tabs {
   display: flex;
-  border-bottom: 1px solid var(--neutral-color-2, #f2f2f2);
-  gap: 0;
+  border-bottom: 1px solid var(--border-color-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .tab {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
   padding: 12px 20px;
-  background: none;
-  border: none;
   border-bottom: 3px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   cursor: pointer;
-  color: var(--text-secondary-color, #646464);
-  transition: all var(--duration-fast, 150ms) ease;
+  color: var(--text-secondary-color);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--easing-ease), color var(--duration-fast) var(--easing-ease);
   white-space: nowrap;
 
   &:hover {
     background: var(--surface-hover);
-    color: var(--text-primary-color, #1a1a1a);
+    color: var(--text-primary-color);
+  }
+
+  // Drawn inside: the row scrolls, so a ring outside the tab would be cut off.
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
+    box-shadow: none;
   }
 
   &--active {
     font-weight: var(--title-medium-weight);
     color: var(--primary-color-700);
-    border-bottom-color: var(--primary-color, #00897b);
+    border-bottom-color: var(--primary-color);
   }
 }
 
@@ -35,6 +44,6 @@
   font-size: 18px;
 }
 
-.tab__label {
-  font-family: inherit;
+.tab__count {
+  color: var(--text-secondary-color);
 }

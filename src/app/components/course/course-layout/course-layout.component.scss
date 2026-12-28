@@ -17,7 +17,7 @@
 .course-layout--no-navbar { height: 100vh; height: 100dvh }
 
 .sidebar { width: 280px; flex-shrink: 0; overflow-y: auto; padding-right: var(--spacing-lg) }
-.sidebar__close { display: none; background: none; border: none; cursor: pointer; padding: var(--spacing-xs); color: var(--text-secondary-color); border-radius: var(--radius-sm); position: absolute; top: var(--spacing-sm); right: var(--spacing-sm) }
+.sidebar__close { display: none; min-height: var(--control-height-md); padding: var(--spacing-xs); color: var(--text-secondary-color); border-radius: var(--radius-sm); position: absolute; top: var(--spacing-sm); right: var(--spacing-sm) }
 .sidebar__close:hover { background: var(--neutral-color-2) }
 .sidebar__heading { padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md) }
 .sidebar__course-name { margin: 0 0 var(--spacing-sm) }
@@ -32,12 +32,12 @@
 .sidebar__progress-count { color: var(--text-secondary-color) }
 
 .module-group { border-bottom: 1px solid var(--neutral-color-2) }
-.module-header { display: flex; align-items: center; gap: var(--spacing-xs); width: 100%; padding: var(--spacing-sm) var(--spacing-md); background: none; border: none; cursor: pointer; text-align: left; transition: background var(--duration-normal); color: var(--text-primary-color) }
+.module-header { display: flex; align-items: center; gap: var(--spacing-xs); width: 100%; padding: var(--spacing-sm) var(--spacing-md); cursor: pointer; transition: background-color var(--duration-normal); color: var(--text-primary-color) }
 .module-header:hover { background: var(--surface-hover) }
 .module-title { flex: 1; min-width: 0 }
 .module-count { color: var(--text-secondary-color); white-space: nowrap }
 .module-count--done { color: var(--success-text-color) }
-.module-chevron { font-size: 20px; color: var(--neutral-color-6); transition: transform var(--duration-slow) var(--easing-ease) }
+.module-chevron { font-size: 20px; color: var(--text-secondary-color); transition: transform var(--duration-slow) var(--easing-ease) }
 .module-chevron.rotated { transform: rotate(90deg) }
 
 // Accordion: grid-rows trick animates height without measuring content
@@ -46,7 +46,7 @@
 .module-lessons { overflow: hidden; min-height: 0; padding: 0 var(--spacing-sm) 0 21px }
 .module-lessons-wrap--expanded .module-lessons { padding-bottom: var(--spacing-sm) }
 
-.lesson-item { display: flex; align-items: flex-start; gap: var(--spacing-sm); width: 100%; padding: var(--spacing-sm) var(--spacing-md); background: none; border: none; border-left: 3px solid transparent; border-radius: var(--radius-sm); cursor: pointer; text-align: left; transition: all var(--duration-normal); color: var(--text-primary-color) }
+.lesson-item { display: flex; align-items: flex-start; gap: var(--spacing-sm); width: 100%; padding: var(--spacing-sm) var(--spacing-md); border-left: 3px solid transparent; border-radius: var(--radius-sm); cursor: pointer; transition: background-color var(--duration-normal), border-color var(--duration-normal); color: var(--text-primary-color) }
 .lesson-item:hover:not(:disabled) { background: var(--surface-hover) }
 .lesson-item--active { background: var(--primary-color-100); border-left-color: var(--primary-color-600) }
 .lesson-item--active .lesson-title { color: var(--primary-color-700); font-weight: var(--title-small-weight) }
@@ -65,7 +65,7 @@
   100% { transform: scale(1); opacity: 1 }
 }
 
-.lesson-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 }
+.lesson-info { display: flex; flex-direction: column; gap: var(--spacing-xxs); min-width: 0; flex: 1 }
 .lesson-meta { display: flex; align-items: center; gap: var(--spacing-sm); color: var(--text-secondary-color) }
 .lesson-meta__part { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap }
 .lesson-meta__icon { font-size: 13px; color: var(--neutral-color-5) }
@@ -103,10 +103,10 @@
 }
 
 @media (max-width: bp.$mobile-large-breakpoint) {
-  .sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: var(--z-index-drawer); background: var(--surface-page, var(--neutral-color-0)); transform: translateX(-100%); transition: transform var(--duration-slow) var(--easing-ease) }
+  .sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: var(--z-index-drawer); background: var(--surface-page); transform: translateX(-100%); transition: transform var(--duration-slow) var(--easing-ease) }
   .sidebar--open { transform: translateX(0); box-shadow: var(--shadow-lg) }
   .sidebar__close { display: flex }
-  .sidebar-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 399 }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, var(--opacity-backdrop)); z-index: calc(var(--z-index-drawer) - 1) }
   .course-layout { flex-direction: column }
   .course-layout--skeleton .sidebar { display: none }
 }

@@ -43,11 +43,9 @@
 .comment__time { color: var(--text-secondary-color) }
 
 .comment__quote {
-  display: flex;
   justify-content: flex-start;
   gap: var(--spacing-xs);
   width: 100%;
-  min-height: 0;
   padding: var(--spacing-xs) var(--spacing-sm);
   border-left: 3px solid var(--primary-color-600);
   border-radius: var(--radius-sm);
@@ -55,7 +53,7 @@
   color: var(--text-secondary-color);
   text-align: left;
 
-  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+  &:hover:not(:disabled) { background: var(--surface-hover) }
 }
 
 .comment__quote-author { flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; font-weight: 600 }
@@ -117,14 +115,12 @@
 .comment__bar-button {
   width: 32px;
   height: 32px;
-  min-height: 0;
   padding: 0;
   flex-shrink: 0;
   border-radius: var(--radius-md);
-  background: none;
   color: var(--text-secondary-color);
 
-  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+  &:hover:not(:disabled) { background: var(--surface-hover) }
 
   .material-icons { font-size: 18px }
 }
@@ -138,7 +134,7 @@
   top: 100%;
   right: 0;
   width: 160px;
-  padding: 4px;
+  padding: var(--spacing-xs);
   border-radius: var(--radius-md);
   background: var(--neutral-color-0);
   box-shadow: var(--shadow-lg);
@@ -150,9 +146,7 @@
   width: 100%;
   min-height: 44px;
   border-radius: var(--radius-md);
-  background: none;
 
-  &:hover:not(:disabled) { transform: none }
   &:hover, &:focus-visible { background: var(--surface-hover) }
 
   .material-icons { font-size: 18px }

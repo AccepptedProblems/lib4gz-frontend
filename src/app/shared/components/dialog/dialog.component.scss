@@ -1,9 +1,9 @@
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, var(--opacity-backdrop, 0.5));
-  z-index: var(--z-index-modal-backdrop, 500);
-  animation: fadeIn var(--duration-fast, 150ms) ease;
+  background: rgba(0, 0, 0, var(--opacity-backdrop));
+  z-index: var(--z-index-modal-backdrop);
+  animation: fadeIn var(--duration-fast) var(--easing-ease);
 }
 
 .dialog {
@@ -11,26 +11,26 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: var(--z-index-modal, 600);
+  z-index: var(--z-index-modal);
   background: var(--neutral-color-0);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   width: min(90vw, 440px);
-  padding: 24px;
-  animation: slideUp var(--duration-slow, 300ms) var(--easing-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));
+  padding: var(--spacing-lg);
+  animation: slideUp var(--duration-slow) var(--easing-ease-in-out);
 }
 
 .dialog__header {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: var(--spacing-md);
 }
 
 .dialog__icon {
   font-size: 24px;
-  &.warning { color: var(--warning-color-8, #e86722) }
-  &.error { color: var(--error-color-8, #c62828) }
+  &.warning { color: var(--warning-color) }
+  &.error { color: var(--error-color) }
 }
 
 .dialog__title {
@@ -38,8 +38,8 @@
 }
 
 .dialog__body {
-  margin-bottom: 24px;
-  color: var(--text-secondary-color, #646464);
+  margin-bottom: var(--spacing-lg);
+  color: var(--text-secondary-color);
 }
 
 .dialog__actions {

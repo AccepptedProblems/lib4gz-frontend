@@ -695,6 +695,22 @@ describe('ExerciseAttemptComponent handed-in and approved work', () => {
     httpMock.expectNone(isSave);
   }));
 
+  it('has a tab for each exercise, and a click on one opens its exercise', fakeAsync(() => {
+    loadApprovedAndDraft();
+    const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const panel = () => el.querySelector('[role="tabpanel"]')!;
+    expect(tabs.map(tab => tab.textContent!.trim())).toEqual(['Exercise 1', 'Exercise 2']);
+    expect(panel().getAttribute('aria-labelledby')).toBe(tabs[0].id);
+
+    tabs[1].click();
+    fixture.detectChanges();
+    expect(tabs.map(tab => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    expect(tabs[1].getAttribute('aria-controls')).toBe(panel().id);
+    expect(panel().getAttribute('aria-labelledby')).toBe(tabs[1].id);
+    expect(el.querySelector('.exercise-title')!.textContent).toContain('Exercise ex_2');
+    httpMock.expectNone(isSave);
+  }));
+
   it('updateAnswer and Fast Fill on a locked exercise change nothing and send no save', fakeAsync(() => {
     loadApprovedAndDraft();
     component.onTextChange('q1', 'changed');

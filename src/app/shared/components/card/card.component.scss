@@ -28,9 +28,7 @@
 
 :host(:focus-visible) {
   outline: none;
-  box-shadow:
-    0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
-    0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+  box-shadow: var(--focus-ring);
   transform: translateY(-2px);
 }
 

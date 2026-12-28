@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { ButtonComponent } from '../../../shared/components';
+import { ButtonComponent, IconButtonComponent } from '../../../shared/components';
 import { ExampleComponent } from '../frame/example.component';
 
 @Component({
@@ -29,3 +29,20 @@ import { ExampleComponent } from '../frame/example.component';
   `,
 })
 export class ButtonExamples {}
+
+@Component({
+  imports: [ExampleComponent, IconButtonComponent],
+  template: `
+    <app-ds-example heading="Default and danger" note="Point at each: danger turns red.">
+      <button lib-icon-button icon="edit" label="Edit module"></button>
+      <button lib-icon-button icon="delete" label="Delete module" variant="danger"></button>
+      <button lib-icon-button icon="edit" label="Edit module, not available" disabled></button>
+    </app-ds-example>
+    <app-ds-example heading="Sizes">
+      <button lib-icon-button icon="close" label="Small" size="sm" data-measure="Small"></button>
+      <button lib-icon-button icon="close" label="Medium" data-measure="Medium"></button>
+      <button lib-icon-button icon="close" label="Large" size="lg" data-measure="Large"></button>
+    </app-ds-example>
+  `,
+})
+export class IconButtonExamples {}

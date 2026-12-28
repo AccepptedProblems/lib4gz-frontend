@@ -4,7 +4,6 @@ import { SectionComponent } from '../frame/section.component';
 import { tokenValue } from '../frame/token-value';
 
 const USES: [string, string][] = [
-  ['none', 'No screen uses it yet'],
   ['xxs', 'Between parts that almost touch, such as breadcrumb steps'],
   ['xs', 'Between a heading and its text'],
   ['sm', 'Between small parts of one control'],
@@ -13,8 +12,6 @@ const USES: [string, string][] = [
   ['xl', 'At a page\'s edge on a desktop'],
   ['2xl', 'Above and below an empty state'],
   ['3xl', 'No screen uses it yet'],
-  ['4xl', 'No screen uses it yet'],
-  ['5xl', 'No screen uses it yet'],
 ];
 
 @Component({

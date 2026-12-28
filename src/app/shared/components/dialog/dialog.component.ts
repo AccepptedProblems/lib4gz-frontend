@@ -20,7 +20,7 @@ import { ButtonComponent } from '../button/button.component';
       >
         <div class="dialog__header">
           @if (icon()) {
-            <span class="material-icons dialog__icon" [class]="iconClass()">{{ icon() }}</span>
+            <span class="material-icons dialog__icon" [class]="iconClass()" aria-hidden="true">{{ icon() }}</span>
           }
           <h3 class="text-headline-small dialog__title">{{ title() }}</h3>
         </div>

@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--spacing-md);
-  background: rgba(0, 0, 0, var(--opacity-backdrop, 0.5));
+  background: rgba(0, 0, 0, var(--opacity-backdrop));
 }
 
 .post {
@@ -55,7 +55,7 @@
   top: 100%;
   right: 0;
   width: 160px;
-  padding: 4px;
+  padding: var(--spacing-xs);
   border-radius: var(--radius-md);
   background: var(--neutral-color-0);
   box-shadow: var(--shadow-lg);
@@ -67,10 +67,8 @@
   width: 100%;
   min-height: 44px;
   border-radius: var(--radius-md);
-  background: none;
   color: var(--text-primary-color);
 
-  &:hover:not(:disabled) { transform: none }
   &:hover, &:focus-visible { background: var(--surface-hover) }
 
   .material-icons { font-size: 18px }
@@ -83,14 +81,12 @@
 .post__icon-button {
   width: 36px;
   height: 36px;
-  min-height: 0;
   padding: 0;
   flex-shrink: 0;
   border-radius: var(--radius-full);
-  background: none;
   color: var(--text-secondary-color);
 
-  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+  &:hover:not(:disabled) { background: var(--surface-hover) }
 }
 
 .post__status {

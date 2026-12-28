@@ -15,6 +15,6 @@ export const STYLE_DOCS: StyleDoc[] = [
   { slug: 'shape', name: 'Shape', summary: 'How round a corner is, from square to a full circle.', page: ShapePageComponent },
   { slug: 'elevation', name: 'Elevation', summary: 'Shadows, and the order in which layers cover each other.', page: ElevationPageComponent },
   { slug: 'motion', name: 'Motion', summary: 'How long a change takes, and how it speeds up and slows down.', page: MotionPageComponent },
-  { slug: 'icons', name: 'Icons', summary: 'The two icon fonts the app loads, and the icons screens use.', page: IconsPageComponent },
+  { slug: 'icons', name: 'Icons', summary: 'The icon font the app loads, and the icons screens use.', page: IconsPageComponent },
   { slug: 'layout', name: 'Layout', summary: 'Page widths, screen sizes, and the sizes of fixed parts.', page: LayoutPageComponent },
 ];

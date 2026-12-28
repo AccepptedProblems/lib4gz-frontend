@@ -6,9 +6,9 @@
 .attempt-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--spacing-md);
 
-  lib-skeleton:nth-child(2) { margin-bottom: 8px }
+  lib-skeleton:nth-child(2) { margin-bottom: var(--spacing-sm) }
 }
 
 // Error states
@@ -17,19 +17,19 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: var(--spacing-md);
   min-height: 400px;
-  padding: 32px;
+  padding: var(--spacing-xl);
 }
 
-.error-icon { font-size: 48px; color: #e53935 }
-.placeholder-icon { font-size: 48px; color: var(--primary-color-300, #80cbc4) }
+.error-icon { font-size: 48px; color: var(--error-color) }
+.placeholder-icon { font-size: 48px; color: var(--primary-color-300) }
 
 // Page container
 .page-container {
   max-width: var(--page-width-reading);
   margin: 0 auto;
-  padding: 24px 32px 48px;
+  padding: var(--spacing-lg) var(--spacing-xl) var(--spacing-2xl);
 }
 
 // Header and tabs, stuck to the top together
@@ -37,8 +37,8 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  margin: -24px -32px 0;
-  background: var(--surface-page, #ffffff);
+  margin: calc(-1 * var(--spacing-lg)) calc(-1 * var(--spacing-xl)) 0;
+  background: var(--surface-page);
 }
 
 // Header bar
@@ -46,15 +46,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 32px;
-  border-bottom: 1px solid var(--neutral-color-2, #f2f2f2);
+  gap: var(--spacing-md);
+  padding: 12px var(--spacing-xl);
+  border-bottom: 1px solid var(--neutral-color-2);
 }
 
 .header-context {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--spacing-xs);
   min-width: 0;
 }
 
@@ -62,7 +62,7 @@
 
 .header-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--spacing-sm);
   flex-shrink: 0;
 }
 
@@ -70,65 +70,36 @@
 .exercise-tabs-bar {
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--neutral-color-3, #e4e4e4);
-  padding: 0 32px;
+  border-bottom: 1px solid var(--neutral-color-3);
+  padding: 0 var(--spacing-xl);
 }
 
 .exercise-tabs {
-  display: flex;
-  gap: 0;
-  overflow-x: auto;
   flex: 1;
-  min-width: 0;
+  // Its line lies on the bar's own, which also runs under the Fast Fill button.
+  margin-bottom: -1px;
 }
 
 .fast-fill-btn {
-  margin-left: auto;
+  min-height: var(--control-height-md);
   padding: 6px 14px;
   background: var(--neutral-color-0);
-  border: none;
   box-shadow: var(--shadow-md);
-  border-radius: var(--radius-sm, 4px);
-  color: var(--text-secondary-color, #646464);
-  cursor: pointer;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary-color);
   white-space: nowrap;
   flex-shrink: 0;
-  transition: all 150ms ease;
+  transition: background-color 150ms var(--easing-ease), color 150ms var(--easing-ease);
 
   &:hover {
     background: var(--surface-hover);
-    color: var(--text-primary-color, #333333);
-  }
-}
-
-.exercise-tab {
-  padding: 10px 20px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-secondary-color, #646464);
-  font-size: var(--body-large-size);
-  line-height: var(--body-large-height);
-  font-weight: var(--body-large-weight);
-  border-bottom: 2px solid transparent;
-  transition: all 200ms ease;
-  white-space: nowrap;
-
-  &:hover {
-    color: var(--text-primary-color, #333333);
-    background: var(--surface-hover);
-  }
-
-  &--active {
-    color: var(--primary-color-700);
-    border-bottom-color: var(--primary-color-600, #00897b);
-    font-weight: var(--title-medium-weight);
+    color: var(--text-primary-color);
   }
 }
 
 // Exercise content
 .exercise-content {
-  padding-top: 24px;
+  padding-top: var(--spacing-lg);
 }
 
 .exercise-title {
@@ -138,17 +109,17 @@
 
 // The handed-in or approved line above the questions
 .exercise-status {
-  margin: -8px 0 16px;
+  margin: calc(-1 * var(--spacing-sm)) 0 var(--spacing-md);
   padding: 10px 14px;
-  border-radius: var(--radius-sm, 4px);
-  background: var(--neutral-color-2, #f2f2f2);
-  color: var(--text-secondary-color, #646464);
+  border-radius: var(--radius-sm);
+  background: var(--neutral-color-2);
+  color: var(--text-secondary-color);
 }
 
 // Question cards
 .question-card {
   padding: 20px 0;
-  border-bottom: 1px solid var(--neutral-color-2, #f2f2f2);
+  border-bottom: 1px solid var(--neutral-color-2);
 
   &--last { border-bottom: none }
 }
@@ -163,11 +134,11 @@
 .question-number {
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--text-secondary-color, #646464);
+  color: var(--text-secondary-color);
 }
 
 .question-content {
-  color: var(--text-primary-color, #333333);
+  color: var(--text-primary-color);
   white-space: pre-wrap;
 }
 
@@ -175,7 +146,7 @@
 .mc-options {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--spacing-xs);
   margin-left: 20px;
 }
 
@@ -183,17 +154,17 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  border-radius: var(--radius-sm, 4px);
+  padding: 12px var(--spacing-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background 150ms ease;
+  transition: background 150ms var(--easing-ease);
   border-left: 3px solid transparent;
 
   &:hover { background: var(--surface-hover) }
 
   &--selected {
-    background: var(--primary-color-100, #e0f2f1);
-    border-left-color: var(--primary-color, #00897b);
+    background: var(--primary-color-100);
+    border-left-color: var(--primary-color);
   }
 
   &--locked {
@@ -202,18 +173,18 @@
     &:hover { background: transparent }
   }
 
-  &--locked.mc-option--selected:hover { background: var(--primary-color-100, #e0f2f1) }
+  &--locked.mc-option--selected:hover { background: var(--primary-color-100) }
 }
 
 .mc-radio {
-  accent-color: var(--primary-color-600, #00897b);
+  accent-color: var(--primary-color-600);
   width: 18px;
   height: 18px;
   flex-shrink: 0;
 }
 
 .mc-option-text {
-  color: var(--text-primary-color, #333333);
+  color: var(--text-primary-color);
 }
 
 // The teacher's mark and comment, lined up with the options and the textarea
@@ -231,7 +202,7 @@
 .mc-options + .answer-review { margin-left: 20px }
 
 .header-status {
-  color: var(--text-secondary-color, #646464);
+  color: var(--text-secondary-color);
 }
 
 // How many questions are answered, and whether the answers are saved
@@ -239,18 +210,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: var(--spacing-xs) 12px;
   min-width: 0;
 }
 
 .save-state {
-  color: var(--text-secondary-color, #646464);
+  color: var(--text-secondary-color);
 
   &:empty { display: none }
 }
 
 .save-state--failed {
-  color: var(--error-color-8, #c62828);
+  color: var(--error-text-color);
   font-weight: var(--title-small-weight);
 }
 
@@ -270,7 +241,7 @@
   position: relative;
   width: 112px;
   height: 112px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--neutral-color-2);
 
@@ -301,7 +272,6 @@
   position: absolute;
   top: var(--spacing-xs);
   right: var(--spacing-xs);
-  min-height: 0;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -309,7 +279,7 @@
   background: rgba(0, 0, 0, 0.6);
   color: var(--neutral-color-0);
 
-  &:hover { transform: none; background: rgba(0, 0, 0, 0.8) }
+  &:hover { background: rgba(0, 0, 0, 0.8) }
   .material-icons { font-size: 18px }
 }
 
@@ -319,11 +289,11 @@
   flex-direction: column;
   gap: var(--spacing-xs);
   border: 1px dashed var(--neutral-color-5);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   background: var(--neutral-color-0);
   color: var(--text-secondary-color);
 
-  &:hover { transform: none; color: var(--text-primary-color); border-color: var(--neutral-color-7) }
+  &:hover { color: var(--text-primary-color); border-color: var(--neutral-color-7) }
 }
 
 .photo-input { display: none }
@@ -335,53 +305,53 @@
 .photo-progress {
   width: 100%;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--neutral-color-3);
   overflow: hidden;
 
-  &__bar { height: 100%; background: var(--primary-color-600); transition: width var(--duration-normal, 200ms) linear }
+  &__bar { height: 100%; background: var(--primary-color-600); transition: width var(--duration-normal) linear }
 }
 
 // Unanswered breakdown list (submit dialog)
 .unanswered-list {
   list-style: none;
-  margin: 8px 0;
+  margin: var(--spacing-sm) 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--spacing-sm);
 }
 
 .unanswered-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--text-secondary-color, #646464);
+  gap: var(--spacing-sm);
+  color: var(--text-secondary-color);
 }
 
 .unanswered-icon {
   font-size: 20px;
-  color: var(--warning-color, #f9a825);
+  color: var(--warning-color);
   flex-shrink: 0;
 }
 
 // Fast Fill dialog
-.fast-fill-content { display: flex; flex-direction: column; gap: var(--spacing-md, 12px) }
+.fast-fill-content { display: flex; flex-direction: column; gap: var(--spacing-md) }
 .fast-fill-counter { margin: 0 }
 
 // Responsive
 @media (max-width: bp.$mobile-large-breakpoint) {
   .page-container {
-    padding: 16px 16px 32px;
+    padding: var(--spacing-md) var(--spacing-md) var(--spacing-xl);
   }
 
-  .top-bar { margin: -16px -16px 0 }
+  .top-bar { margin: calc(-1 * var(--spacing-md)) calc(-1 * var(--spacing-md)) 0 }
 
   .header-bar {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
-    padding: 12px 16px;
+    padding: 12px var(--spacing-md);
   }
 
   // flex-start above would let the one-line title set the width of the page
@@ -393,12 +363,10 @@
   }
 
   .exercise-tabs-bar {
-    padding: 0 16px;
+    padding: 0 var(--spacing-md);
   }
 
-  .exercise-tab { padding: 8px 14px }
-
-  .fast-fill-btn { padding: 4px 10px }
+  .fast-fill-btn { padding: var(--spacing-xs) 10px }
 
   .mc-option {
     min-height: 44px;
@@ -408,5 +376,5 @@
   .mc-options { margin-left: 0 }
   .mc-options + .answer-review { margin-left: 0 }
 
-  .question-card { padding: 16px 0 }
+  .question-card { padding: var(--spacing-md) 0 }
 }

@@ -4,13 +4,11 @@ import { SectionComponent } from '../frame/section.component';
 import { tokenValue } from '../frame/token-value';
 
 const USES: [string, string][] = [
-  ['none', 'No screen uses it yet'],
   ['xs', 'No screen uses it yet'],
   ['sm', 'Small buttons, text skeletons'],
   ['md', 'Medium buttons, dialogs, toasts, fields'],
   ['lg', 'Large buttons, cards'],
   ['xl', 'The brand panel beside sign-in'],
-  ['2xl', 'No screen uses it yet'],
   ['full', 'Avatars, badges, chips, progress bars'],
 ];
 

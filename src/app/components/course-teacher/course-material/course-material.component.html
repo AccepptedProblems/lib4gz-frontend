@@ -25,8 +25,9 @@
     @if (showAddModuleForm()) {
       <div class="inline-form module-add-form">
         <input
-          class="inline-input"
+          lib-small-input
           [value]="newModuleTitle()"
+          aria-label="Module title"
           (input)="newModuleTitle.set($any($event.target).value)"
           placeholder="Module title"
           (keydown.enter)="submitAddModule()"
@@ -73,13 +74,14 @@
               (keydown.arrowdown)="moveModuleByKey($event, mi, 1)"
             >drag_indicator</button>
             <button
+              type="button"
               class="module-toggle"
               (click)="toggleModule(mi)"
               [attr.aria-label]="(mwl.expanded ? 'Collapse ' : 'Expand ') + mwl.module.title"
               [attr.aria-expanded]="mwl.expanded"
               [attr.aria-controls]="'module-body-' + mwl.module.id"
             >
-              <span class="material-icons module-chevron" [class.rotated]="mwl.expanded">
+              <span class="material-icons module-chevron" [class.rotated]="mwl.expanded" aria-hidden="true">
                 chevron_right
               </span>
             </button>
@@ -87,8 +89,9 @@
             @if (editingModuleId() === mwl.module.id) {
               <div class="inline-form inline-form--row">
                 <input
-                  class="inline-input"
+                  lib-small-input
                   [value]="editModuleTitle()"
+                  aria-label="Module title"
                   (input)="editModuleTitle.set($any($event.target).value)"
                   (keydown.enter)="saveEditModule(mwl.module.id)"
                   (keydown.escape)="cancelEditModule()"
@@ -106,21 +109,20 @@
               </span>
               <div class="module-actions">
                 <button
-                  class="icon-btn"
+                  lib-icon-button
+                  icon="edit"
                   (click)="startEditModule(mwl.module.id, mwl.module.title)"
-                  [attr.aria-label]="'Edit Module: ' + mwl.module.title"
+                  [label]="'Edit Module: ' + mwl.module.title"
                   title="Edit"
-                >
-                  <span class="material-icons">edit</span>
-                </button>
+                ></button>
                 <button
-                  class="icon-btn icon-btn--danger"
+                  lib-icon-button
+                  icon="delete"
+                  variant="danger"
                   (click)="confirmDeleteModule(mwl)"
-                  [attr.aria-label]="'Delete Module: ' + mwl.module.title"
+                  [label]="'Delete Module: ' + mwl.module.title"
                   title="Delete"
-                >
-                  <span class="material-icons">delete</span>
-                </button>
+                ></button>
               </div>
             }
           </div>
@@ -151,8 +153,9 @@
                       @if (editingLessonId() === lesson.id) {
                         <div class="inline-form inline-form--row">
                           <input
-                            class="inline-input"
+                            lib-small-input
                             [value]="editLessonTitle()"
+                            aria-label="Lesson title"
                             (input)="editLessonTitle.set($any($event.target).value)"
                             (keydown.enter)="saveEditLesson(lesson.id, mwl.module.id)"
                             (keydown.escape)="cancelEditLesson()"
@@ -180,21 +183,20 @@
                         </div>
                         <div class="lesson-actions">
                           <button
-                            class="icon-btn"
+                            lib-icon-button
+                            icon="edit"
                             (click)="startEditLesson(lesson.id, lesson.title)"
-                            [attr.aria-label]="'Edit Lesson: ' + lesson.title"
+                            [label]="'Edit Lesson: ' + lesson.title"
                             title="Edit"
-                          >
-                            <span class="material-icons">edit</span>
-                          </button>
+                          ></button>
                           <button
-                            class="icon-btn icon-btn--danger"
+                            lib-icon-button
+                            icon="delete"
+                            variant="danger"
                             (click)="confirmDeleteLesson(lesson)"
-                            [attr.aria-label]="'Delete Lesson: ' + lesson.title"
+                            [label]="'Delete Lesson: ' + lesson.title"
                             title="Delete"
-                          >
-                            <span class="material-icons">delete</span>
-                          </button>
+                          ></button>
                         </div>
                       }
                     </div>
@@ -210,8 +212,9 @@
               @if (addingLessonModuleId() === mwl.module.id) {
                 <div class="inline-form lesson-add-form">
                   <input
-                    class="inline-input"
+                    lib-small-input
                     [value]="newLessonTitle()"
+                    aria-label="Lesson title"
                     (input)="newLessonTitle.set($any($event.target).value)"
                     placeholder="Lesson title"
                     (keydown.enter)="submitAddLesson(mwl.module.id)"

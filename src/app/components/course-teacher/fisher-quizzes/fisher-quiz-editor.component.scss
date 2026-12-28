@@ -16,7 +16,7 @@
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
   border-radius: var(--radius-full); color: var(--text-primary-color); text-decoration: none;
   &:hover { background: var(--neutral-color-2) }
-  &:focus-visible { outline: none; box-shadow: 0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset), 0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color) }
+  &:focus-visible { outline: none; box-shadow: var(--focus-ring) }
 }
 .bar__title { flex: 1; min-width: 0; display: flex; flex-direction: column }
 .bar__input {
@@ -25,14 +25,14 @@
   text-overflow: ellipsis;
   &:hover { border-color: var(--neutral-color-4) }
   &:focus { outline: none; border-color: var(--input-border-color-focus) }
-  &:focus-visible { box-shadow: 0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset), 0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color) }
+  &:focus-visible { box-shadow: var(--focus-ring) }
   &[aria-invalid='true'] { border-color: var(--error-color) }
 }
 .bar__error-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-xxs) var(--spacing-sm); margin: var(--spacing-xxs) 0 0 var(--spacing-sm) }
 .bar__error { margin: 0; color: var(--error-color) }
 .bar__meta { flex: none; display: flex; align-items: center; gap: var(--spacing-md) }
 .bar__state { flex: none; display: inline-flex; align-items: center; gap: var(--spacing-xs); margin: 0; color: var(--text-secondary-color); .material-icons { font-size: 18px } }
-.bar__state--warn { color: var(--warning-color) }
+.bar__state--warn { color: var(--warning-text-color) }
 .bar__count { flex: none; margin: 0; padding: var(--spacing-xxs) var(--spacing-sm); border-radius: var(--radius-full); background: var(--neutral-color-2); color: var(--text-primary-color) }
 
 .notice { flex: none; display: flex; align-items: center; gap: var(--spacing-md); margin: var(--spacing-sm) var(--spacing-lg) 0 }
@@ -61,18 +61,18 @@
 
 @media (max-width: bp.$mobile-large-breakpoint) {
   // Every touch target is at least 44 by 44 here, the shared buttons included.
-  :host ::ng-deep lib-button button { min-height: 44px }
+  :host ::ng-deep lib-button button { &.sm, &.md { min-height: 44px } }
   :host ::ng-deep .side-sheet__close { min-width: 44px; min-height: 44px }
   .bar__back { width: 44px; height: 44px }
   .bar__input { height: 44px }
-  .picker__row label { min-height: 44px; align-items: center }
+  .picker__row label { min-height: 44px }
   .body { display: flex; flex-direction: column; gap: 0; padding: 0 }
   .work { order: 1; flex: 1; display: flex; flex-direction: column; padding: var(--spacing-md) }
   .settings { width: 100% }
   .notice { margin: var(--spacing-xs) var(--spacing-md) 0 }
   .list {
     order: 2; flex: none; min-height: 112px; padding: var(--spacing-sm) var(--spacing-md);
-    background: var(--neutral-color-0); box-shadow: 0 -2px 8px rgba(0, 40, 35, 0.08);
+    background: var(--neutral-color-0); box-shadow: var(--shadow-up);
   }
 }
 
@@ -88,9 +88,9 @@
 .picker__muted { color: var(--text-secondary-color) }
 .picker__list { list-style: none; margin: 0; padding: 0 }
 .picker__row { padding: var(--spacing-xs) 0; border-bottom: 1px solid var(--neutral-color-2) }
-.picker__row label { display: flex; gap: var(--spacing-xs); align-items: flex-start }
+.picker__row label { display: flex; gap: 6px; align-items: flex-start }
+.picker__box { margin-top: 3px }
 .picker__text { overflow-wrap: anywhere; white-space: pre-line }
 .picker__row--grey { opacity: var(--opacity-disabled) }
+.picker__row--grey .picker__box { opacity: 1 }
 .picker__why { margin: var(--spacing-xxs) 0 0 var(--spacing-lg); color: var(--text-secondary-color) }
-
-:host ::ng-deep .warning-icon { color: var(--warning-color) }

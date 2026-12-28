@@ -6,27 +6,27 @@
   white-space: nowrap;
 
   &.primary {
-    background-color: var(--surface-primary-subtle, #e0f2f1);
-    color: var(--primary-color-700, #00796b);
+    background-color: var(--surface-primary-subtle);
+    color: var(--primary-color-700);
   }
 
   &.success {
-    background-color: var(--surface-success-subtle, #e8f5e9);
+    background-color: var(--surface-success-subtle);
     color: var(--success-text-color);
   }
 
   &.warning {
-    background-color: var(--surface-warning-subtle, #fff8e1);
+    background-color: var(--surface-warning-subtle);
     color: var(--warning-text-color);
   }
 
   &.error {
-    background-color: var(--surface-error-subtle, #ffebee);
-    color: var(--error-color-8, #c62828);
+    background-color: var(--surface-error-subtle);
+    color: var(--error-text-color);
   }
 
   &.neutral {
-    background-color: var(--neutral-color-2, #f2f2f2);
-    color: var(--neutral-color-7, #646464);
+    background-color: var(--neutral-color-2);
+    color: var(--neutral-color-7);
   }
 }

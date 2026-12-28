@@ -19,9 +19,7 @@ section { margin-bottom: var(--spacing-2xl) }
   &:hover { box-shadow: var(--shadow-md) }
 
   &:has(a:focus-visible) {
-    box-shadow:
-      0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
-      0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+    box-shadow: var(--focus-ring);
   }
 }
 

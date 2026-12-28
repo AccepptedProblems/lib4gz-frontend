@@ -7,8 +7,7 @@
   min-height: 44px;
   padding: 0 var(--spacing-sm);
   border-radius: var(--radius-md);
-  background: none;
   color: var(--text-secondary-color);
 
-  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+  &:hover:not(:disabled) { background: var(--surface-hover) }
 }

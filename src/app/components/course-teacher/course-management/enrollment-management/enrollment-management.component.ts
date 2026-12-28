@@ -16,6 +16,8 @@ import {
 } from '../../../../shared/models';
 import {
   ButtonComponent,
+  IconButtonComponent,
+  SmallInputComponent,
   BadgeComponent,
   DialogComponent,
   ChipComponent,
@@ -31,6 +33,8 @@ import { CursorPager } from '../../../../shared/utils/cursor-pager';
   imports: [
     DatePipe,
     ButtonComponent,
+    IconButtonComponent,
+    SmallInputComponent,
     BadgeComponent,
     DialogComponent,
     ChipComponent,

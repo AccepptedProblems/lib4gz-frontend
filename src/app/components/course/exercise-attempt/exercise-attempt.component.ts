@@ -35,6 +35,8 @@ import {
   DialogComponent,
   SideSheetComponent,
   SkeletonComponent,
+  TabItem,
+  TabsComponent,
   TextareaComponent,
 } from '../../../shared/components';
 
@@ -68,6 +70,7 @@ export interface PhotoTile {
     DialogComponent,
     SideSheetComponent,
     SkeletonComponent,
+    TabsComponent,
     TextareaComponent,
     NgTemplateOutlet,
   ],
@@ -103,6 +106,8 @@ export class ExerciseAttemptComponent implements OnInit {
   // Data
   exercises = signal<ExerciseResponse[]>([]);
   activeExerciseIndex = signal(0);
+  tabs = computed<TabItem[]>(() => this.exercises().map((_, i) => ({ id: `${i}`, label: `Exercise ${i + 1}` })));
+  activeTab = computed(() => `${this.activeExerciseIndex()}`);
   questionsMap = signal<Map<string, QuestionResponse[]>>(new Map());
   answersMap = signal<Map<string, Map<string, string>>>(new Map());
   submissionIds = signal<Map<string, string>>(new Map());

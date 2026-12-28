@@ -27,14 +27,11 @@ lib-photo-viewer { display: contents }
   width: 160px;
   height: 160px;
   max-width: 100%;
-  min-height: 0;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--neutral-color-3);
   border-radius: var(--radius-md);
   background: var(--neutral-color-2);
-
-  &:hover:not(:disabled) { transform: none }
 
   img {
     display: block;
@@ -59,14 +56,11 @@ lib-photo-viewer { display: contents }
 .review-answer__mark {
   width: var(--icon-btn-size-sm);
   height: var(--icon-btn-size-sm);
-  min-height: 0;
   padding: 0;
   border: 1px solid var(--neutral-color-5);
   border-radius: var(--radius-full);
   background: var(--neutral-color-0);
   color: var(--text-secondary-color);
-
-  &:hover:not(:disabled) { transform: none }
 
   &[aria-pressed='false']:hover { background: var(--surface-hover) }
 

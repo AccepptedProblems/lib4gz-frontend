@@ -70,7 +70,7 @@ describe('notificationLine', () => {
       item({ type, params: { courseTitle: 'Course', lessonTitle: 'Lesson', noteId: 'bnt_1', commentId: 'bcm_1' }, ...over });
     const NOTE = '/course/crs_1/lesson/les_1/summary?note=bnt_1';
     const kinds: [NotificationType, string, string][] = [
-      ['BOARD_NOTE_COMMENTED', 'commented on your note in Lesson.', 'comment'],
+      ['BOARD_NOTE_COMMENTED', 'commented on your note in Lesson.', 'chat_bubble_outline'],
       ['BOARD_COMMENT_REPLIED', 'replied to your comment in Lesson.', 'reply'],
       ['BOARD_MENTIONED', 'mentioned you in Lesson.', 'alternate_email'],
     ];
@@ -118,10 +118,10 @@ describe('notificationLine', () => {
     const types: NotificationType[] = ['ENROLLMENT_REQUESTED', 'ENROLLMENT_APPROVED', 'SUBMISSION_HANDED_IN',
       'SUBMISSION_APPROVED', 'REVISION_REQUESTED', 'ANSWERS_REVIEWED', 'LESSON_REVIEWED'];
     const icons = types.map(type => notificationIcon(item({ type })));
-    expect(icons).toEqual(['person_add', 'how_to_reg', 'assignment_turned_in', 'task_alt', 'edit_note', 'fact_check',
+    expect(icons).toEqual(['person_add_alt', 'how_to_reg', 'assignment_turned_in', 'task_alt', 'edit_note', 'fact_check',
       'rate_review']);
     expect(notificationIcon(item({ kind: 'ANNOUNCEMENT', type: null }))).toBe('campaign');
-    expect(notificationIcon(item({ type: 'BILL_DUE' }))).toBe('notifications');
-    expect(notificationIcon(item({ type: 'LATER_TYPE' as NotificationType }))).toBe('notifications');
+    expect(notificationIcon(item({ type: 'BILL_DUE' }))).toBe('notifications_none');
+    expect(notificationIcon(item({ type: 'LATER_TYPE' as NotificationType }))).toBe('notifications_none');
   });
 });

@@ -1145,9 +1145,9 @@ describe('FisherQuizEditorComponent', () => {
           .map(r => `${sel}: ${Math.round(r.width)} by ${Math.round(r.height)}`);
       });
       expect(small(['.bar__back', '#quiz-title', '.card__handle', '.card__pick', '.add__toggle', '.add__fast', '.add__item', '.answer__mark',
-        '.answer__input', '.answer .icon-btn', '.answers__add', '.kind', '.pick', '#q-seconds', '.delete button', '.failed__retry button', 'lib-button button'])).toEqual([]);
+        '.answer__input', '.answer .answer__remove', '.answers__add', '.kind', '.pick', '#q-seconds', '.delete button', '.failed__retry button', 'lib-button button'])).toEqual([]);
       pick(1);
-      expect(small(['.accepted__input', '.accepted__add', '.icon-btn'])).toEqual([]);
+      expect(small(['.accepted__input', '.accepted__add', '.accepted__remove'])).toEqual([]);
     }));
   });
 

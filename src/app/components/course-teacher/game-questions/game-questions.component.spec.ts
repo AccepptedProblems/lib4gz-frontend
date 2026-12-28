@@ -367,7 +367,7 @@ describe('GameQuestionsComponent', () => {
 
     it('reads the counts again after a delete, and the next page still follows the cursor', () => {
       openWithMore();
-      el.querySelector<HTMLButtonElement>('button.icon-btn--danger')!.click();
+      el.querySelector<HTMLButtonElement>('button.question-list__delete')!.click();
       fixture.detectChanges();
       buttonNamed('Delete', document).click();
       httpMock.expectOne(r => r.method === 'DELETE').flush(null, { status: 204, statusText: 'No Content' });
@@ -414,7 +414,7 @@ describe('GameQuestionsComponent', () => {
 
       it(`Delete goes through, and the row stays gone when the answers land ${order}`, () => {
         const more = openWithMoreOut();
-        el.querySelector<HTMLButtonElement>('button.icon-btn--danger')!.click();
+        el.querySelector<HTMLButtonElement>('button.question-list__delete')!.click();
         fixture.detectChanges();
         buttonNamed('Delete', document).click();
         const del = httpMock.expectOne(r => r.method === 'DELETE' && r.url === `${BANK_URL}/mod_a_0`);
@@ -663,14 +663,14 @@ c) three`);
       const row = el.querySelector('button.question-list__open')!;
       expect(row.getAttribute('aria-label')).toBeNull();
       expect(row.textContent).toContain('Capital of France?');
-      expect(el.querySelector('.icon-btn--danger')!.getAttribute('aria-label')).toBe('Delete: Capital of France?');
+      expect(el.querySelector('.question-list__delete')!.getAttribute('aria-label')).toBe('Delete: Capital of France?');
       expect(el.querySelector('select.row-module')).toBeNull();
     });
 
     it('names the delete button by the start of a long question', () => {
       open();
       load([question('q1', 'mod_a', 'x'.repeat(100))]);
-      expect(el.querySelector('.icon-btn--danger')!.getAttribute('aria-label')).toBe(`Delete: ${'x'.repeat(40)}…`);
+      expect(el.querySelector('.question-list__delete')!.getAttribute('aria-label')).toBe(`Delete: ${'x'.repeat(40)}…`);
     });
 
     it('has no Save, no header Cancel and nothing unsaved', () => {
@@ -711,7 +711,7 @@ c) three`);
       open();
       load([{ ...question('q1', 'mod_a', 'One', ['x', 'y', 'z']), correctIndex: 2 }]);
       openRow(0);
-      document.querySelectorAll<HTMLButtonElement>('button.icon-btn--small')[2].click();
+      document.querySelectorAll<HTMLButtonElement>('button.options__remove')[2].click();
       fixture.detectChanges();
       expect(component.draft()?.options).toEqual(['x', 'y']);
       expect(component.draft()?.correctIndex).toBe(0);
@@ -803,8 +803,8 @@ c) three`);
       fixture.detectChanges();
       expect(document.querySelector('.drawer [role="alert"]')?.textContent?.trim()).toBe('A question has at most 4 options. Remove 2.');
 
-      document.querySelectorAll<HTMLButtonElement>('button.icon-btn--small')[5].click();
-      document.querySelectorAll<HTMLButtonElement>('button.icon-btn--small')[4].click();
+      document.querySelectorAll<HTMLButtonElement>('button.options__remove')[5].click();
+      document.querySelectorAll<HTMLButtonElement>('button.options__remove')[4].click();
       fixture.detectChanges();
       buttonNamed('Done').click();
       const put = httpMock.expectOne(r => r.method === 'PUT');
@@ -914,7 +914,7 @@ c) three`);
 
   describe('delete', () => {
     function pressDelete(index = 0): void {
-      el.querySelectorAll<HTMLButtonElement>('.icon-btn--danger')[index].click();
+      el.querySelectorAll<HTMLButtonElement>('.question-list__delete')[index].click();
       fixture.detectChanges();
     }
 

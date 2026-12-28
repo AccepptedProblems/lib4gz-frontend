@@ -55,23 +55,18 @@
 }
 
 .navbar-icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
   color: var(--nav-bar-text-color);
-  cursor: pointer;
   padding: var(--spacing-sm);
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--icon-btn-size-lg);
+  min-height: var(--icon-btn-size-lg);
   border-radius: var(--radius-md);
+  transition: background-color var(--duration-normal) var(--easing-ease);
 
   &:hover {
     background-color: var(--nav-bar-hover-bg-color);
   }
 
-  .material-symbols-outlined {
+  .material-icons {
     font-size: 24px;
   }
 }
@@ -81,9 +76,6 @@
 }
 
 .navbar-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   gap: var(--spacing-xxs);
   min-width: var(--icon-btn-size-lg);
   height: var(--icon-btn-size-lg);
@@ -91,8 +83,6 @@
   border-radius: var(--radius-full);
   background-color: var(--nav-bar-button-bg-color);
   color: var(--nav-bar-button-text-color);
-  border: none;
-  cursor: pointer;
 }
 
 .avatar-initials {
@@ -129,13 +119,11 @@
 
 .avatar-menu-item {
   display: flex;
+  justify-content: flex-start;
   align-items: center;
   gap: var(--spacing-sm);
   width: 100%;
   padding: var(--spacing-sm) var(--spacing-md);
-  background: none;
-  border: none;
-  cursor: pointer;
   color: var(--text-primary-color);
   font-size: var(--title-small-size);
   line-height: var(--title-small-height);
@@ -147,7 +135,7 @@
     background-color: var(--surface-hover);
   }
 
-  .material-symbols-outlined {
+  .material-icons {
     font-size: 20px;
   }
 }

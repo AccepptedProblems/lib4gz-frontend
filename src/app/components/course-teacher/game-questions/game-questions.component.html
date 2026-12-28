@@ -21,15 +21,12 @@
     } @else {
       <div class="picker">
         <label class="text-title-medium" for="module-picker">Module</label>
-        <div class="select-box-container select-box-container--compact">
-          <select id="module-picker" class="select-box small-input" [value]="moduleId()" [disabled]="busy()"
-            (change)="pickModule($any($event.target).value)">
-            @for (c of choices(); track c.id) {
-              <option [value]="c.id" [selected]="c.id === moduleId()">{{ c.label }}</option>
-            }
-          </select>
-          <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>
-        </div>
+        <select lib-select size="small" id="module-picker" class="module-select" [value]="moduleId()" [disabled]="busy()"
+          (change)="pickModule($any($event.target).value)">
+          @for (c of choices(); track c.id) {
+            <option [value]="c.id" [selected]="c.id === moduleId()">{{ c.label }}</option>
+          }
+        </select>
       </div>
 
       <section class="bulk-add">
@@ -46,7 +43,7 @@
             Add
           </lib-button>
           <lib-button variant="secondary" size="md" (buttonClick)="copyAiPrompt()">
-            <span class="material-icons btn-icon">content_copy</span>
+            <span class="material-icons btn-icon" aria-hidden="true">content_copy</span>
             Copy AI prompt
           </lib-button>
         </div>
@@ -81,10 +78,8 @@
                 <span class="question-list__content text-body-large">{{ row.content }}</span>
                 <span class="question-list__answer text-body-medium">{{ row.options[row.correctIndex] }}</span>
               </button>
-              <button class="icon-btn icon-btn--danger" type="button" [attr.aria-label]="'Delete: ' + shortName(row.content)"
-                [disabled]="busy()" (click)="askDelete(row)">
-                <span class="material-icons">delete</span>
-              </button>
+              <button lib-icon-button class="question-list__delete" icon="delete" variant="danger" [label]="'Delete: ' + shortName(row.content)"
+                [disabled]="busy()" (click)="askDelete(row)"></button>
             </li>
           }
         </ul>
@@ -102,15 +97,12 @@
   @if (draft(); as d) {
     <div class="drawer">
       <label class="text-title-medium" for="draft-module">Module</label>
-      <div class="select-box-container select-box-container--compact">
-        <select id="draft-module" class="select-box small-input" [value]="d.moduleId"
-          (change)="setDraftModule($any($event.target).value)">
-          @for (m of modules(); track m.id) {
-            <option [value]="m.id" [selected]="m.id === d.moduleId">{{ m.title }}</option>
-          }
-        </select>
-        <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>
-      </div>
+      <select lib-select size="small" id="draft-module" class="module-select" [value]="d.moduleId"
+        (change)="setDraftModule($any($event.target).value)">
+        @for (m of modules(); track m.id) {
+          <option [value]="m.id" [selected]="m.id === d.moduleId">{{ m.title }}</option>
+        }
+      </select>
       <lib-textarea class="drawer__text" label="Question" [minRows]="3" [maxRows]="12" [value]="d.content"
         (valueChange)="setDraftContent($event)" />
       <p class="text-title-medium drawer__label">Options <span class="text-body-medium drawer__hint">(tick the correct one)</span></p>
@@ -119,13 +111,11 @@
           <div class="options__row">
             <input type="radio" class="options__radio" name="draft-correct" [checked]="oi === d.correctIndex"
               [attr.aria-label]="'Mark option ' + (oi + 1) + ' as correct'" (change)="setDraftCorrect(oi)" />
-            <input type="text" class="small-input options__input" placeholder="Answer option" [value]="opt"
+            <input lib-small-input type="text" class="options__input" placeholder="Answer option" [value]="opt"
               [attr.aria-label]="'Option ' + (oi + 1)" (input)="setDraftOption(oi, $any($event.target).value)" />
             @if (d.options.length > minOptions) {
-              <button class="icon-btn icon-btn--small" type="button" [attr.aria-label]="'Remove option ' + (oi + 1)"
-                (click)="removeDraftOption(oi)">
-                <span class="material-icons">close</span>
-              </button>
+              <button lib-icon-button class="options__remove" icon="close" size="sm" [label]="'Remove option ' + (oi + 1)"
+                (click)="removeDraftOption(oi)"></button>
             }
           </div>
         }
@@ -148,7 +138,7 @@
   [open]="deleteTarget() !== null"
   title="Delete this question?"
   icon="warning"
-  iconClass="warning-icon"
+  iconClass="warning"
   confirmLabel="Delete"
   cancelLabel="Cancel"
   confirmVariant="destructive"

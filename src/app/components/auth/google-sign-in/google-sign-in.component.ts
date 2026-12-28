@@ -61,8 +61,8 @@ const BUTTON_HEIGHT_PX = 40;
       padding: 0 var(--spacing-md);
       border: 1px solid var(--neutral-color-4);
       border-radius: var(--radius-sm);
-      background: var(--surface-color, #fff);
-      color: var(--text-color);
+      background: var(--surface-default);
+      color: var(--text-primary-color);
       white-space: nowrap;
       overflow: hidden;
       /* Every click must reach Google's button underneath the pointer, above in the stack. */

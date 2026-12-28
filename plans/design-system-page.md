@@ -82,17 +82,8 @@ Spec runs take the lock `/tmp/lib4gz-karma.lock`; `CHROME_BIN` points at Brave.
 
 ## Out of scope
 
-Found while reading the styles. The page does not change them.
+A dark theme.
 
-1. Unused styles: `--button-border-radius` and its padding tokens, and the classes `medium-input`, `checkbox-primary`,
-   `page-title`, `screen-title` and `group-title` appear in no screen.
-2. 112 lines of component styles write a colour as a raw hex value, not a token.
-3. Two icon fonts are loaded, Material Icons and Material Symbols, and screens mix them.
-4. A dark theme.
-5. `assets/design-system/_color.scss` is imported nowhere, so `--success-color-0..9`, `--warning-color-0..9` and
-   `--error-color-0..9` have no value in the running app. Everything that uses them has a fallback. The Color page says so.
-6. `lib-spinner` draws nothing with its default color, `primary`, nor with `accent`, because the app loads no Angular
-   Material theme. Only `inherit` shows. Measured: the line's stroke is `none`.
-   Invite, Profile and Enrollment use it that way, so nothing shows there while they load.
-7. The number on a chosen `lib-chip` is white on white, as on Enrollment's Pending filter.
-8. A focused checkbox shows no focus ring, and the select box's container clips its ring away.
+The faults found while reading the styles (unused styles, raw colours, two icon fonts, tokens with no value, the spinner that
+drew nothing, the white number on a chosen chip, faint text and weak focus rings) were fixed on 2026-12-28.
+`npm run check:styles` runs before the specs and fails on a token that does not exist, a raw colour or the second icon font.

@@ -7,7 +7,7 @@ import { Subject, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { FisherService } from '../../../services';
 import { CursorPage, FisherQuizSummary } from '../../../shared/models';
-import { ButtonComponent, DialogComponent, SkeletonComponent } from '../../../shared/components';
+import { ButtonComponent, DialogComponent, IconButtonComponent, SkeletonComponent, SmallInputComponent } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { CursorPager } from '../../../shared/utils/cursor-pager';
 import { MAX_TITLE_LENGTH, titleFault } from './fisher-quiz-limits';
@@ -22,7 +22,7 @@ type ScreenState = 'loading' | 'loaded' | 'error';
  */
 @Component({
   selector: 'app-fisher-quizzes',
-  imports: [ButtonComponent, DatePipe, DialogComponent, RouterLink, SkeletonComponent],
+  imports: [ButtonComponent, DatePipe, DialogComponent, IconButtonComponent, RouterLink, SkeletonComponent, SmallInputComponent],
   templateUrl: './fisher-quizzes.component.html',
   styleUrl: './fisher-quizzes.component.scss',
 })

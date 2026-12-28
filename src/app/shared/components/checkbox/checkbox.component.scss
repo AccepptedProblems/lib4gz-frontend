@@ -1,0 +1,43 @@
+:host {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--input-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--surface-default);
+  cursor: pointer;
+}
+
+:host(:checked) {
+  background: var(--primary-color-700);
+  border-color: var(--primary-color-700);
+}
+
+:host(:checked)::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 5px;
+  width: 4px;
+  height: 9px;
+  border: solid var(--neutral-color-0);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+:host(:hover:not(:disabled)) {
+  border-color: var(--primary-color-700);
+}
+
+:host(:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+:host(:disabled) {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}

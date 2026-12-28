@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withRouterConfig } from '@angular/router';
@@ -22,6 +23,7 @@ describe('CourseLessonComponent landing', () => {
   let get: jasmine.Spy;
   let answers: Record<string, Subject<LessonResponse>>;
   let progress: jasmine.SpyObj<ProgressService>;
+  const teacher = signal(false);
 
   const lessons: Record<string, LessonResponse> = {
     a: lesson('a', false, 2), // no summary text, exercises
@@ -29,9 +31,10 @@ describe('CourseLessonComponent landing', () => {
   };
 
   beforeEach(async () => {
+    teacher.set(false);
     const layout = {
       courseId: signal('crs_1'),
-      isTeacher: signal(false),
+      isTeacher: teacher,
       course: signal({ id: 'crs_1', title: 'T' }),
       modulesWithLessons: signal([]),
     };
@@ -49,6 +52,7 @@ describe('CourseLessonComponent landing', () => {
                 { path: '', redirectTo: 'summary', pathMatch: 'full' },
                 { path: 'summary', component: StubTabComponent },
                 { path: 'exercises', component: StubTabComponent },
+                { path: 'submissions', component: StubTabComponent },
               ],
             },
             { path: 'games', component: StubTabComponent },
@@ -74,6 +78,7 @@ describe('CourseLessonComponent landing', () => {
     await harness.navigateByUrl(url, CourseLessonComponent);
     await harness.fixture.whenStable();
     await answer(url.split('/')[2].split('?')[0]);
+    harness.detectChanges();
   }
 
   it('a lesson with exercises and no summary text stays on Summary and keeps the query', async () => {
@@ -103,5 +108,54 @@ describe('CourseLessonComponent landing', () => {
     expect(router.url).toBe('/games');
     expect(get).toHaveBeenCalledTimes(1);
     expect(progress.recordVisit).toHaveBeenCalledTimes(1);
+  });
+
+  const root = () => harness.routeNativeElement!;
+  const tabs = () => Array.from(root().querySelectorAll<HTMLElement>('[role="tab"]'));
+
+  function expectOpenTab(id: string) {
+    expect(tabs().filter(tab => tab.getAttribute('aria-selected') === 'true').map(tab => tab.id)).toEqual([`tab-${id}`]);
+    const panel = root().querySelector('[role="tabpanel"]')!;
+    expect(panel.id).toBe(`tabpanel-${id}`);
+    expect(panel.getAttribute('aria-labelledby')).toBe(`tab-${id}`);
+  }
+
+  it('opened straight on Exercises, that tab is the active one', async () => {
+    await open('/lesson/a/exercises?prefix=1.1');
+    expectOpenTab('exercises');
+  });
+
+  it('the active tab follows a click, Back and Forward, and a click keeps the query', async () => {
+    router.setUpLocationChangeListener();
+    const location = TestBed.inject(Location);
+    const settle = async () => {
+      await new Promise(resolve => setTimeout(resolve));
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+    await open('/lesson/a/summary?prefix=1.1');
+    expectOpenTab('summary');
+
+    tabs()[1].click();
+    await settle();
+    expect(router.url).toBe('/lesson/a/exercises?prefix=1.1');
+    expectOpenTab('exercises');
+
+    location.back();
+    await settle();
+    expectOpenTab('summary');
+
+    location.forward();
+    await settle();
+    expectOpenTab('exercises');
+  });
+
+  it('only a teacher gets the Submissions tab, and the exercises are counted in their tab', async () => {
+    const labels = () => tabs().map(tab => tab.textContent!.trim());
+    await open('/lesson/a/summary?prefix=1.1');
+    expect(labels()).toEqual(['Summary', 'Exercises (2)']);
+    teacher.set(true);
+    harness.detectChanges();
+    expect(labels()).toEqual(['Summary', 'Exercises (2)', 'Submissions']);
   });
 });

@@ -71,8 +71,8 @@ export class TypographyPageComponent {
     ['h5', '.text-title-medium'], ['h6', '.text-title-small'], ['p', '.text-body-large'],
   ];
   readonly tokens = [
-    ...['xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl', 'xxxxl'].map(step => ({ name: `--font-size-${step}` })),
-    ...['light', 'regular', 'medium', 'semibold', 'bold'].map(step => ({ name: `--font-weight-${step}` })),
+    ...['xxs', 'xs', 's', 'm', 'l', 'xl', 'xxl', 'xxxl'].map(step => ({ name: `--font-size-${step}` })),
+    ...['regular', 'semibold', 'bold'].map(step => ({ name: `--font-weight-${step}` })),
     { name: '--font-family' },
   ];
 }

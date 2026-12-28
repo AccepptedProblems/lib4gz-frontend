@@ -5,7 +5,7 @@
   // Typography
   --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  // Primary Colors (Mint/Teal) — overrides base blue in _color.scss
+  // Primary Colors (Mint/Teal)
   --primary-color-900: #004d40;
   --primary-color-800: #00695c;
   --primary-color-700: #00796b;
@@ -29,20 +29,19 @@
   --neutral-color-8: #484848;
   --neutral-color-9: #333333;
 
-  // Semantic Colors. Only --error-color passes 4.5:1 as text on white; the other two
-  // are for fills, borders and icons. Use the -text tokens for status text.
+  // Semantic Colors. These three are for fills, borders and icons. Only
+  // --error-color also passes 4.5:1 as text on white. Use the -text tokens for text on a status surface.
   --warning-color: #e65100;
   --success-color: #388e3c;
   --error-color: #d32f2f;
   --success-text-color: #2e7d32;
   --warning-text-color: #bf360c;
+  --error-text-color: #c62828;
 
   // Apply token configurations
   @include token.default-configuration;
   @include token.interaction-tokens;
-  // The teal bar is navigation-bar-theme-by-primary-color-reverse.
-  @include token.navigation-bar-theme-by-page-color;
-  @include token.footer-theme-by-primary-color;
+  @include token.navigation-bar-tokens;
 
   // Text colors
   --text-color-on-primary-bg: var(--neutral-color-0);

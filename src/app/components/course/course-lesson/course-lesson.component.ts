@@ -1,9 +1,10 @@
 import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 import { LessonService, ProgressService } from '../../../services';
 import { LessonResponse } from '../../../shared/models';
-import { ButtonComponent, SkeletonComponent } from '../../../shared/components';
+import { ButtonComponent, SkeletonComponent, TabItem, TabsComponent } from '../../../shared/components';
 import { CourseLayoutComponent } from '../course-layout/course-layout.component';
 
 /** Flattened syllabus entry used for linear Previous/Next navigation. */
@@ -15,11 +16,10 @@ interface LessonNavEntry {
 @Component({
   selector: 'app-course-lesson',
   imports: [
-    RouterLink,
-    RouterLinkActive,
     RouterOutlet,
     ButtonComponent,
     SkeletonComponent,
+    TabsComponent,
   ],
   templateUrl: './course-lesson.component.html',
   styleUrl: './course-lesson.component.scss',
@@ -41,6 +41,17 @@ export class CourseLessonComponent implements OnInit {
   lessonPrefix = signal('');
 
   exerciseCount = computed(() => this.lesson()?.exerciseCount ?? 0);
+
+  tabs = computed<TabItem[]>(() => [
+    { id: 'summary', label: 'Summary', link: 'summary' },
+    { id: 'exercises', label: `Exercises (${this.exerciseCount()})`, link: 'exercises' },
+    ...(this.isTeacher() ? [{ id: 'submissions', label: 'Submissions', link: 'submissions' }] : []),
+  ]);
+
+  activeTab = toSignal(
+    this.router.events.pipe(filter(event => event instanceof NavigationEnd), map(() => this.openTab())),
+    { initialValue: this.openTab() },
+  );
 
   /** Syllabus flattened to module order → lesson order; the linear learn path. */
   private flattenedLessons = computed<LessonNavEntry[]>(() => {
@@ -87,6 +98,10 @@ export class CourseLessonComponent implements OnInit {
     this.router.navigate(['/course', this.courseId(), 'lesson', entry.lesson.id], {
       queryParams: { prefix: entry.prefix },
     });
+  }
+
+  private openTab(): string {
+    return this.route.snapshot.firstChild?.routeConfig?.path ?? 'summary';
   }
 
   private loadLesson(lessonId: string): void {

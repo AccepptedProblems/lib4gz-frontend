@@ -143,6 +143,31 @@ describe('Design system', () => {
     expect(el.querySelector('[data-token="--spacing-md"] [data-value]')!.textContent).toBe('17px');
   });
 
+  const ratio = (front: string, back: string) => {
+    const light = (name: string) => {
+      const probe = document.createElement('i');
+      probe.style.color = `var(${name})`;
+      document.body.appendChild(probe);
+      const [r, g, b] = getComputedStyle(probe).color.match(/\d+/g)!.map(Number).map(c => c / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      probe.remove();
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [high, low] = [light(front), light(back)].sort((x, y) => y - x);
+    return (high + 0.05) / (low + 0.05);
+  };
+
+  for (const [front, back, least] of [
+    ['--button-text-color', '--button-bg-color', 4.5], ['--button-text-color', '--button-destructive-bg-color', 4.5],
+    ['--text-secondary-color', '--surface-page', 4.5], ['--text-secondary-color', '--surface-hover', 4.5],
+    ['--primary-color-800', '--surface-primary-subtle', 4.5], ['--success-text-color', '--surface-success-subtle', 4.5],
+    ['--warning-text-color', '--surface-warning-subtle', 4.5], ['--error-text-color', '--surface-error-subtle', 4.5],
+    ['--focus-ring-color', '--surface-page', 3], ['--input-border-color', '--surface-default', 3],
+  ] as const) {
+    it(`${front} stands out enough on ${back}`, () => {
+      expect(ratio(front, back)).toBeGreaterThanOrEqual(least);
+    });
+  }
+
   it('shows the breakpoints the Sass file holds', async () => {
     await show('/design-system/styles/layout');
     const cells = Array.from(el.querySelectorAll('#breakpoints tbody td:nth-child(2)')).map(td => td.textContent!.trim());
@@ -166,7 +191,7 @@ describe('Design system', () => {
   it('measures the button heights from the examples', async () => {
     await show('/design-system/components/button');
     const heights = Array.from(el.querySelectorAll('app-ds-table[label="Sizes"] tbody td:nth-child(2)')).map(td => td.textContent!.trim());
-    expect(heights).toEqual(['30px', '36px', '44px']);
+    expect(heights).toEqual(['32px', '36px', '44px']);
   });
 
   it('opens and closes the dialog', async () => {

@@ -11,39 +11,9 @@
     <div class="lesson-detail">
       <h2 class="text-headline-medium text-primary">{{ lessonPrefix() }} {{ lesson()!.title }}</h2>
 
-      <nav class="tab-bar" role="tablist">
-        <a
-          class="tab-button"
-          routerLink="summary"
-          routerLinkActive="tab-button--active"
-          queryParamsHandling="preserve"
-          role="tab"
-        >
-          Summary
-        </a>
-        <a
-          class="tab-button"
-          routerLink="exercises"
-          routerLinkActive="tab-button--active"
-          queryParamsHandling="preserve"
-          role="tab"
-        >
-          Exercises ({{ exerciseCount() }})
-        </a>
-        @if (isTeacher()) {
-          <a
-            class="tab-button"
-            routerLink="submissions"
-            routerLinkActive="tab-button--active"
-            queryParamsHandling="preserve"
-            role="tab"
-          >
-            Submissions
-          </a>
-        }
-      </nav>
+      <lib-tabs [tabs]="tabs()" [activeTab]="activeTab()" ariaLabel="Lesson sections" />
 
-      <div class="tab-content" role="tabpanel">
+      <div class="tab-content" role="tabpanel" [id]="'tabpanel-' + activeTab()" [attr.aria-labelledby]="'tab-' + activeTab()">
         <router-outlet />
       </div>
 
@@ -52,6 +22,7 @@
         <nav class="lesson-nav" aria-label="Lesson navigation">
           @if (previousLesson(); as prev) {
             <button
+              type="button"
               class="lesson-nav__prev"
               (click)="navigateToEntry(prev)"
               [title]="prev.prefix + ' ' + prev.lesson.title"

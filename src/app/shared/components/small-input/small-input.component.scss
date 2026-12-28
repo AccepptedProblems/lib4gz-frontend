@@ -1,0 +1,21 @@
+:host {
+  height: var(--control-height-md);
+  padding: 0 10px;
+  border: 1px solid var(--input-border-color);
+  border-radius: var(--control-radius);
+  background: var(--surface-default);
+}
+
+:host(:focus) {
+  outline: none;
+  border-color: var(--input-border-color-focus);
+}
+
+:host(:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+:host(:disabled) {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}

@@ -80,7 +80,7 @@ describe('FisherQuizzesComponent', () => {
   }
 
   function askDelete(index: number): void {
-    el.querySelectorAll<HTMLButtonElement>('.quiz-list__item .icon-btn')[index].click();
+    el.querySelectorAll<HTMLButtonElement>('.quiz-list__item .quiz-list__delete')[index].click();
     fixture.detectChanges();
   }
 

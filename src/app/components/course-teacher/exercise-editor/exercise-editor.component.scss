@@ -84,27 +84,6 @@
 
 .question-card__actions { display: flex; gap: var(--spacing-xs); flex-shrink: 0; }
 
-// ── Icon buttons ────────────────────────────────────────────────
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: none;
-  background: transparent;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  color: var(--text-secondary-color);
-  transition: all var(--duration-normal) var(--easing-ease);
-  .material-icons { font-size: 18px; }
-  &:hover { background: var(--primary-color-50); color: var(--primary-color-700); }
-  &:disabled { opacity: 0.4; cursor: not-allowed; &:hover { background: transparent; color: var(--text-secondary-color); } }
-}
-
-.icon-btn--delete:hover { background: var(--error-bg, var(--surface-hover)); color: var(--error-color); }
-.icon-btn--small { width: 36px; height: 36px; min-width: 44px; min-height: 44px; .material-icons { font-size: 16px; } }
-
 // ── Answer preview (view) ───────────────────────────────────────
 .answer-preview {
   display: flex;
@@ -127,7 +106,7 @@
 .text-answer-label {
   margin: var(--spacing-xs) 0 0;
   padding-left: var(--spacing-xl);
-  color: var(--neutral-color-5);
+  color: var(--text-secondary-color);
   font-style: italic;
 }
 
@@ -141,7 +120,6 @@
 
 .answer-radio { flex-shrink: 0; width: 18px; height: 18px; accent-color: var(--primary-color-600); cursor: pointer; }
 
-// flex override only — .small-input provides border/height/padding
 .answer-input { flex: 1; }
 
 .add-answer-btn {
@@ -149,17 +127,16 @@
   align-items: center;
   gap: var(--spacing-xs);
   margin-top: var(--spacing-sm);
+  min-height: var(--control-height-md);
   padding: var(--spacing-xs) var(--spacing-sm);
-  border: none;
-  background: transparent;
   color: var(--primary-color-700);
-  cursor: pointer;
   border-radius: var(--radius-sm);
+  transition: background-color var(--duration-normal) var(--easing-ease-in-out);
   .material-icons { font-size: 18px; }
   &:hover { background: var(--primary-color-100); }
 }
 
-.text-answer-hint { margin: var(--spacing-md) 0 0; color: var(--neutral-color-5); font-style: italic; }
+.text-answer-hint { margin: var(--spacing-md) 0 0; color: var(--text-secondary-color); font-style: italic; }
 
 .question-card__footer {
   display: flex;
@@ -171,7 +148,10 @@
 }
 
 // ── Compact select ──────────────────────────────────────────────
-.select-box-container--compact { max-width: 280px; }
+.type-select { width: 100%; max-width: 280px; }
+
+// ── Open answer ─────────────────────────────────────────────────
+.photos-check { display: flex; align-items: center; gap: 12px; }
 
 // ── Default answers (exercise-level placeholders) ───────────────
 .default-answers-section { margin-top: var(--spacing-xs); }
@@ -195,12 +175,10 @@
 
 // ── Fast Create ─────────────────────────────────────────────────
 .fast-create-content { display: flex; flex-direction: column; gap: var(--spacing-md); }
-.fast-create-hint { color: var(--warning-color); margin: 0; }
+.fast-create-hint { color: var(--warning-text-color); margin: 0; }
 .ai-prompt { display: flex; flex-direction: column; gap: var(--spacing-sm); align-items: flex-start; }
 .ai-prompt__title { margin: 0; }
 .ai-prompt__text { color: var(--text-secondary-color); margin: 0; }
-
-:host ::ng-deep .warning-icon { color: var(--warning-color); }
 
 // ── Responsive ──────────────────────────────────────────────────
 @media (max-width: bp.$mobile-large-breakpoint) {
@@ -209,5 +187,5 @@
   .question-card--edit { padding: var(--spacing-md); }
   .answer-preview { flex-direction: column; padding-left: var(--spacing-lg); }
   .question-actions { flex-direction: column; lib-button { width: 100%; } }
-  .select-box-container--compact { max-width: 100%; }
+  .type-select { max-width: 100%; }
 }

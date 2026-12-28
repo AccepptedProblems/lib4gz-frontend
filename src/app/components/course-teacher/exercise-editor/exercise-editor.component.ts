@@ -13,8 +13,8 @@ import {
   ExerciseType, QuestionAction
 } from '../../../shared/models';
 import {
-  BreadcrumbComponent, BreadcrumbItem, ButtonComponent, DialogComponent,
-  SideSheetComponent, SkeletonComponent, TextareaComponent,
+  BreadcrumbComponent, BreadcrumbItem, ButtonComponent, CheckboxComponent, DialogComponent,
+  IconButtonComponent, SelectComponent, SideSheetComponent, SkeletonComponent, SmallInputComponent, TextareaComponent,
 } from '../../../shared/components';
 import { parseFastCreate, ParsedQuestion } from '../../../shared/utils/fast-create';
 import { fastCreatePlaceholder, fastCreatePrompt } from '../../../shared/utils/fast-create-prompts';
@@ -50,9 +50,13 @@ const DEFAULT_MC_OPTIONS: AnswerOption[] = [
     FormsModule,
     BreadcrumbComponent,
     ButtonComponent,
+    CheckboxComponent,
     DialogComponent,
+    IconButtonComponent,
+    SelectComponent,
     SideSheetComponent,
     SkeletonComponent,
+    SmallInputComponent,
     TextareaComponent,
   ],
   templateUrl: './exercise-editor.component.html',

@@ -7,15 +7,20 @@
 <div class="lesson-detail" role="region" aria-label="Lesson detail">
   <!-- Lesson Header -->
   <div class="lesson-detail__header">
-    <button class="icon-btn" (click)="onBack()" aria-label="Back to modules" title="Back to modules">
-      <span class="material-icons">arrow_back</span>
-    </button>
+    <button
+      lib-icon-button
+      icon="arrow_back"
+      (click)="onBack()"
+      label="Back to modules"
+      title="Back to modules"
+    ></button>
 
     @if (editingTitle()) {
       <div class="inline-form inline-form--row">
         <input
-          class="inline-input inline-input--large"
+          lib-small-input
           [value]="editTitleValue()"
+          aria-label="Lesson title"
           (input)="editTitleValue.set($any($event.target).value)"
           (keydown.enter)="saveTitle()"
           (keydown.escape)="cancelEditTitle()"
@@ -32,13 +37,12 @@
         {{ lesson()!.title }}
       </h2>
       <button
-        class="icon-btn"
+        lib-icon-button
+        icon="edit"
         (click)="startEditTitle()"
-        aria-label="Edit lesson title"
+        label="Edit lesson title"
         title="Edit lesson title"
-      >
-        <span class="material-icons">edit</span>
-      </button>
+      ></button>
       @if (moduleTitle()) {
         <span class="text-body-medium lesson-detail__module-badge">
           {{ moduleTitle() }}
@@ -109,21 +113,20 @@
             }
             <div class="exercise-item__actions">
               <button
-                class="icon-btn"
+                lib-icon-button
+                icon="edit"
                 (click)="navigateToExerciseEditor(exercise.id)"
-                [attr.aria-label]="'Edit Exercise: ' + exercise.title"
+                [label]="'Edit Exercise: ' + exercise.title"
                 title="Edit"
-              >
-                <span class="material-icons">edit</span>
-              </button>
+              ></button>
               <button
-                class="icon-btn icon-btn--danger"
+                lib-icon-button
+                icon="delete"
+                variant="danger"
                 (click)="confirmDeleteExercise(exercise)"
-                [attr.aria-label]="'Delete Exercise: ' + exercise.title"
+                [label]="'Delete Exercise: ' + exercise.title"
                 title="Delete"
-              >
-                <span class="material-icons">delete</span>
-              </button>
+              ></button>
             </div>
           </div>
         }

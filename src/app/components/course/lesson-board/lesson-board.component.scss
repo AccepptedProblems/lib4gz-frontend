@@ -45,7 +45,7 @@
   position: relative;
   aspect-ratio: 4 / 3;
   container-type: inline-size;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   // Faint eraser smudges on green slate.
   background:
     radial-gradient(ellipse 30% 12% at 22% 30%, var(--board-smudge), transparent 100%),
@@ -155,26 +155,13 @@
   font-size: calc(var(--unit) * 100);
 }
 
-// Resets the global button style: the sheet is the whole button.
+// The sheet is the whole button.
 .note {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 0;
   padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
   cursor: inherit;
-
-  &:hover { transform: none; background: none }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
-      0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
-  }
 }
 
 // The lines under the board, on the page.
@@ -189,10 +176,8 @@
 
 .board-message__cancel {
   display: inline;
-  min-height: 0;
   margin-left: var(--spacing-sm);
   padding: 0;
-  background: none;
   color: var(--primary-color-700);
   text-decoration: underline;
 }
@@ -219,7 +204,7 @@
   top: max(0px, min(var(--top), 100% - var(--height)));
   width: var(--width);
   height: var(--height);
-  padding: 4px;
+  padding: var(--spacing-xs);
   border-radius: var(--radius-md);
   background: var(--neutral-color-0);
   box-shadow: var(--shadow-lg);
@@ -230,10 +215,8 @@
   width: 100%;
   height: 100%;
   border-radius: var(--radius-md);
-  background: none;
   color: var(--text-primary-color);
 
-  &:hover:not(:disabled) { transform: none }
   &:hover, &:focus-visible { background: var(--surface-hover) }
 
   .material-icons { font-size: 18px }

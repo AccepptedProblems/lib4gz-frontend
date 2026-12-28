@@ -7,7 +7,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, forkJoin, tap } from 'rxjs';
 import { FisherService, ModuleService, RaceService } from '../../../services';
 import { FisherQuestionKind, GameQuestionCounts, ModuleResponse, RaceQuestionResponse } from '../../../shared/models';
-import { ButtonComponent, DialogComponent, SideSheetComponent, SkeletonComponent } from '../../../shared/components';
+import { ButtonComponent, CheckboxComponent, DialogComponent, SelectComponent, SideSheetComponent, SkeletonComponent } from '../../../shared/components';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 import { MAX_CHOICE_OPTIONS, MAX_QUESTIONS, MIN_CHOICE_OPTIONS, titleFault } from './fisher-quiz-limits';
 import {
@@ -79,8 +79,8 @@ function same(a: string[], b: string[]): boolean {
 @Component({
   selector: 'app-fisher-quiz-editor',
   imports: [
-    ButtonComponent, DialogComponent, FisherFastCreateComponent, FisherQuestionCanvasComponent, FisherQuestionListComponent,
-    FisherQuestionSettingsComponent, RouterLink, SideSheetComponent, SkeletonComponent,
+    ButtonComponent, CheckboxComponent, DialogComponent, FisherFastCreateComponent, FisherQuestionCanvasComponent, FisherQuestionListComponent,
+    FisherQuestionSettingsComponent, RouterLink, SelectComponent, SideSheetComponent, SkeletonComponent,
   ],
   templateUrl: './fisher-quiz-editor.component.html',
   styleUrl: './fisher-quiz-editor.component.scss',

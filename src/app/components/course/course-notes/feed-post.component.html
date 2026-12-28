@@ -79,7 +79,7 @@
       [attr.aria-label]="'Comments, ' + note().commentCount"
       (click)="opened.emit()"
     >
-      <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+      <span class="material-icons" aria-hidden="true">chat_bubble_outline</span>
       @if (note().commentCount) {
         <span class="text-label-large">{{ note().commentCount }}</span>
       }

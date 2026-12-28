@@ -9,7 +9,7 @@ import { AuthService } from '../../../services/auth.service';
 import { MeService } from '../../../services/me.service';
 import { ProgressService, LastVisitedLesson } from '../../../services/progress.service';
 import { CourseResponse, EnrollmentStatus, Visibility, UserRole } from '../../../shared/models';
-import { ButtonComponent, CardComponent, EmptyStateComponent, InputComponent, ProgressBarComponent, SideSheetComponent, SkeletonComponent, TextareaComponent } from '../../../shared/components';
+import { ButtonComponent, CardComponent, EmptyStateComponent, InputComponent, ProgressBarComponent, SelectComponent, SideSheetComponent, SkeletonComponent, TabItem, TabsComponent, TextareaComponent } from '../../../shared/components';
 import { ToastService } from '../../../shared/components/toast/toast.component';
 import { apiErrorMessage } from '../../../shared/utils/api-error';
 
@@ -17,7 +17,7 @@ type Tab = 'enrolled' | 'created';
 
 @Component({
   selector: 'app-user-dashboard',
-  imports: [ReactiveFormsModule, ButtonComponent, CardComponent, EmptyStateComponent, InputComponent, ProgressBarComponent, SideSheetComponent, SkeletonComponent, TextareaComponent],
+  imports: [ReactiveFormsModule, ButtonComponent, CardComponent, EmptyStateComponent, InputComponent, ProgressBarComponent, SelectComponent, SideSheetComponent, SkeletonComponent, TabsComponent, TextareaComponent],
   templateUrl: './user-dashboard.component.html',
   styleUrl: './user-dashboard.component.scss'
 })
@@ -78,6 +78,11 @@ export class UserDashboardComponent implements OnInit {
     if (!input) return [];
     return this.enrolledCourses().filter(c => c.code.startsWith(input));
   });
+
+  tabs = computed<TabItem[]>(() => [
+    { id: 'enrolled', label: 'My Courses', count: this.enrolledCourses().length },
+    { id: 'created', label: 'Teaching', count: this.createdCourses().length },
+  ]);
 
   filteredCourses = computed(() => {
     return this.activeTab() === 'enrolled'
@@ -248,8 +253,8 @@ export class UserDashboardComponent implements OnInit {
     setTimeout(() => this.showDropdown.set(false), 150);
   }
 
-  switchTab(tab: Tab): void {
-    this.activeTab.set(tab);
+  switchTab(tab: string): void {
+    this.activeTab.set(tab as Tab);
   }
 
   navigateToCourse(course: CourseResponse): void {

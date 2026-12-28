@@ -1,0 +1,29 @@
+:host {
+  appearance: none;
+  height: var(--control-height-lg);
+  max-width: 100%;
+  padding: 0 36px 0 10px;
+  border: 1px solid var(--input-border-color);
+  border-radius: var(--control-radius);
+  background: var(--surface-default) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23646464'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") no-repeat right 8px center / 20px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+:host(.small) {
+  height: var(--control-height-md);
+}
+
+:host(:focus) {
+  outline: none;
+  border-color: var(--input-border-color-focus);
+}
+
+:host(:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+:host(:disabled) {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}

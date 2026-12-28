@@ -1,7 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { FormField, FormFault, QuestionForm } from './fisher-question-form';
 import { MAX_ACCEPTED, MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from './fisher-quiz-limits';
-import { ButtonComponent } from '../../../shared/components';
+import { ButtonComponent, IconButtonComponent, SmallInputComponent } from '../../../shared/components';
 
 /**
  * The chosen question, typed in place: its text large, then two to four answer boxes, two by two, with the
@@ -9,7 +9,7 @@ import { ButtonComponent } from '../../../shared/components';
  */
 @Component({
   selector: 'app-fisher-question-canvas',
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, IconButtonComponent, SmallInputComponent],
   templateUrl: './fisher-question-canvas.component.html',
   styleUrl: './fisher-question-canvas.component.scss',
 })

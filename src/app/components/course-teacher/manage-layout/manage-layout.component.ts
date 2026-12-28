@@ -8,9 +8,11 @@ import { CourseService, InviteService, ReviewService } from '../../../services';
 import { CourseResponse } from '../../../shared/models';
 import {
   ButtonComponent,
+  IconButtonComponent,
   PageColumnComponent,
   SidebarToggleComponent,
   SkeletonComponent,
+  SmallInputComponent,
   TextareaComponent,
 } from '../../../shared/components';
 import { ToastService } from '../../../shared/components/toast/toast.component';
@@ -34,9 +36,11 @@ interface SidebarNavItem {
     RouterOutlet,
     FormsModule,
     ButtonComponent,
+    IconButtonComponent,
     PageColumnComponent,
     SidebarToggleComponent,
     SkeletonComponent,
+    SmallInputComponent,
     TextareaComponent,
   ],
   templateUrl: './manage-layout.component.html',

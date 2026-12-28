@@ -1,15 +1,15 @@
 import {
-  AvatarComponent, BadgeComponent, BreadcrumbComponent, ButtonComponent, CardComponent, ChipComponent, DialogComponent, EmptyStateComponent,
-  InputComponent, OtpInputComponent, PageColumnComponent, PhotoViewerComponent, ProgressBarComponent, SideSheetComponent,
-  SidebarToggleComponent, SkeletonComponent, SpinnerComponent, TabsComponent, TextareaComponent, ToastComponent,
+  AvatarComponent, BadgeComponent, BreadcrumbComponent, ButtonComponent, CardComponent, CheckboxComponent, ChipComponent, DialogComponent, EmptyStateComponent,
+  IconButtonComponent, InputComponent, OtpInputComponent, PageColumnComponent, PhotoViewerComponent, ProgressBarComponent, SelectComponent, SideSheetComponent,
+  SidebarToggleComponent, SkeletonComponent, SmallInputComponent, SpinnerComponent, TabsComponent, TextareaComponent, ToastComponent,
 } from '../../shared/components';
 import { ComponentDoc } from './doc-types';
-import { ButtonExamples } from './examples/actions';
+import { ButtonExamples, IconButtonExamples } from './examples/actions';
 import { BadgeExamples, EmptyStateExamples, ProgressBarExamples, SkeletonExamples, SpinnerExamples, ToastExamples } from './examples/communication';
 import { CardExamples, DialogExamples, SideSheetExamples } from './examples/containment';
 import { AvatarExamples, PageColumnExamples, PhotoViewerExamples } from './examples/media-and-layout';
 import { BreadcrumbExamples, SidebarToggleExamples, TabsExamples } from './examples/navigation';
-import { CheckboxExamples, ChipExamples, SelectBoxExamples } from './examples/selection';
+import { CheckboxExamples, ChipExamples, SelectExamples } from './examples/selection';
 import { InputExamples, OtpInputExamples, SmallInputExamples, TextareaExamples } from './examples/text-input';
 
 export const COMPONENT_DOCS: ComponentDoc[] = [
@@ -31,12 +31,31 @@ export const COMPONENT_DOCS: ComponentDoc[] = [
     ],
     outputs: [{ name: 'buttonClick', type: 'MouseEvent', use: 'It is pressed and is neither off nor loading.' }],
     states: ['Pointer over it: lifts 2 px and darkens. Tertiary gets a tint and does not lift.', 'Focus: the double ring.', 'Disabled: gray and see-through.', 'Loading: gray too, with a spinner in place of the label and the same width.'],
-    tokens: ['--button-bg-color', '--button-bg-color-hover', '--button-text-color', '--button-secondary-border-color', '--button-destructive-bg-color', '--button-disabled-bg-color', '--radius-sm', '--radius-md', '--radius-lg'],
+    tokens: ['--button-bg-color', '--button-bg-color-hover', '--button-text-color', '--button-secondary-border-color', '--button-destructive-bg-color', '--button-disabled-bg-color', '--control-height-sm', '--control-height-md', '--control-height-lg', '--control-radius'],
     use: ['One primary button for the main action of a page, sheet or dialog.', 'Secondary beside it, for Cancel, Retry and Load more.', 'Small in rows and toolbars, large on sign-in and invite screens.', 'Set isLoading while the server answers, so a second press does nothing.'],
-    avoid: ['For a plain link inside text, use a link.', 'For choosing one of several views, use Tabs.', 'For filtering a list, use Chip.'],
-    today: ['Secondary is the most used variant, then primary. Tertiary appears for quiet actions such as Mark all as read.', 'Destructive appears once outside dialogs, on the Enrollment page.', 'Icon-only buttons are not this component. Screens draw their own on a plain button.'],
+    avoid: ['For a plain link inside text, use a link.', 'For choosing one of several views, use Tabs.', 'For filtering a list, use Chip.', 'For an icon with no words, use Icon button.'],
+    today: ['Secondary is the most used variant, then primary. Tertiary appears for quiet actions such as Mark all as read.', 'Destructive appears once outside dialogs, on the Enrollment page.'],
     keys: [['Enter or Space', 'Presses the button']],
     accessibility: ['It is a native button.', 'aria-busy is true while it loads.', 'With routerLink it is still a button, not a link, so it cannot be opened in a new tab.'],
+  },
+  {
+    slug: 'icon-button', name: 'Icon button', group: 'Actions', type: IconButtonComponent, examples: IconButtonExamples,
+    summary: 'A button that is only an icon, for rows and toolbars.',
+    usage: `<button lib-icon-button icon="delete" variant="danger"
+  [label]="'Delete quiz: ' + quiz.title" (click)="askDelete(quiz)"></button>`,
+    inputs: [
+      { name: 'icon', type: 'string', use: 'A Material Icons name.' },
+      { name: 'label', type: 'string', use: 'What a screen reader says. Name the thing it acts on.' },
+      { name: 'variant', type: `'default' | 'danger'`, default: `'default'`, use: 'Danger turns red under the pointer.' },
+      { name: 'size', type: `'sm' | 'md' | 'lg'`, default: `'md'`, use: 'Its width and height.' },
+    ],
+    states: ['Pointer over it: gray, or light red for danger.', 'Focus: the double ring.', 'Disabled: see-through.', 'On a phone every size is 44 px, so a finger can hit it.'],
+    tokens: ['--control-height-sm', '--control-height-md', '--control-height-lg', '--control-radius', '--text-secondary-color', '--surface-hover', '--surface-error-subtle', '--error-text-color'],
+    use: ['For edit, delete, close and back beside the thing they act on.', 'Add a title too, when the icon alone may not be clear.'],
+    avoid: ['For the main action of a page, use Button with words.'],
+    today: ['Used in the rows of every teacher list and editor.'],
+    keys: [['Enter or Space', 'Presses the button']],
+    accessibility: ['It is an attribute on a native button, so click, disabled and title work as usual.', 'The label is required, and the icon\'s own name is hidden from screen readers.'],
   },
   {
     slug: 'input', name: 'Input', group: 'Text input', type: InputComponent, examples: InputExamples,
@@ -54,7 +73,7 @@ export const COMPONENT_DOCS: ComponentDoc[] = [
     tokens: ['--input-border-color', '--primary-color', '--error-color', '--neutral-color-7', '--opacity-disabled'],
     use: ['In a form built with Angular forms: it works with formControl and formControlName.', 'When the reader needs to see the field\'s name after typing.'],
     avoid: ['For more than one line, use Textarea.', 'For a one-time code, use OTP input.', 'In a tight row with no label, use Small input.'],
-    today: ['Used on sign-in, registration, Profile and the Create Course sheet.', 'Screens disagree here. Teacher pages rename courses, modules and lessons in plain inputs with styles of their own.'],
+    today: ['Used on sign-in, registration, Profile and the Create Course sheet.'],
     accessibility: ['The label is tied to the field.', 'The error is read out when it appears, and the field points to it.', 'A value is set through Angular forms only. There is no value input.'],
   },
   {
@@ -100,15 +119,15 @@ export const COMPONENT_DOCS: ComponentDoc[] = [
     accessibility: ['The boxes form a group named One-time code, and each says which digit it is.', 'A phone can offer the code from a message.'],
   },
   {
-    slug: 'small-input', name: 'Small input', group: 'Text input', examples: SmallInputExamples,
-    summary: 'A class for a plain, short field in a tight row.',
-    usage: `<input class="small-input" type="text" placeholder="Answer option" aria-label="Answer option" />`,
-    states: ['Focus: dark edge, and the double ring.', 'Disabled: the browser\'s own look.'],
-    tokens: ['--input-border-color', '--input-border-color-focus', '--focus-ring-color'],
-    use: ['In a row of answers or settings, where a floating label has no room.'],
+    slug: 'small-input', name: 'Small input', group: 'Text input', type: SmallInputComponent, examples: SmallInputExamples,
+    summary: 'A plain, short field for a tight row.',
+    usage: `<input lib-small-input type="text" placeholder="Answer option" aria-label="Answer option" />`,
+    states: ['Focus: dark edge, and the double ring.', 'Disabled: see-through.'],
+    tokens: ['--control-height-md', '--control-radius', '--input-border-color', '--input-border-color-focus', '--focus-ring-color'],
+    use: ['In a row of answers or settings, where a floating label has no room.', 'Beside a medium button: the two are the same height.'],
     avoid: ['In a normal form, use Input: it brings a label and an error.'],
-    today: ['Used for answer options, quiz titles and seconds in the teacher\'s editors.'],
-    accessibility: ['It has no label of its own. Add a label element or an aria-label.'],
+    today: ['Used for answer options, quiz titles and seconds in the teacher\'s editors, and to rename modules and lessons.'],
+    accessibility: ['It is an attribute on a native input.', 'It has no label of its own. Add a label element or an aria-label.'],
   },
   {
     slug: 'chip', name: 'Chip', group: 'Selection', type: ChipComponent, examples: ChipExamples,
@@ -129,43 +148,41 @@ export const COMPONENT_DOCS: ComponentDoc[] = [
     tokens: ['--primary-color-100', '--primary-color-700', '--success-text-color', '--warning-text-color', '--surface-hover', '--radius-full'],
     use: ['For a handful of filters over one list.', 'Give a chip the same color as the badge of that status.'],
     avoid: ['For a status that cannot be pressed, use Badge.', 'For switching between two views, use Tabs.'],
-    today: ['Used once, to filter members on the Enrollment page.', 'The number on a chosen chip cannot be read today: it is white on white.'],
+    today: ['Used once, to filter members on the Enrollment page.'],
     keys: [['Enter or Space', 'Chooses the chip']],
     accessibility: ['Each chip is an option, so the row around it needs role="listbox" and a name.', 'Arrow keys do not move between chips. Tab does.'],
   },
   {
-    slug: 'checkbox', name: 'Checkbox', group: 'Selection', examples: CheckboxExamples,
-    summary: 'Classes for turning one setting on or off.',
-    usage: `<div class="checkbox-container">
-  <label class="checkbox text-body-large">
-    <input type="checkbox" [checked]="allowed()" (change)="toggle()" />
-    Students can attach photos
-  </label>
-</div>`,
-    states: ['Off: white with an edge.', 'On: filled with the brand color, and a white tick.', 'Pointer over it: the edge takes the brand color.', 'Disabled: looks the same as off or on today.'],
-    tokens: ['--input-border-color', '--primary-color-600'],
-    use: ['For a setting that is on or off by itself.'],
-    avoid: ['For choosing exactly one of several, use radio buttons or Select box.'],
-    today: ['Used once, in the exercise editor.', 'Screens disagree here. The quiz editor lists questions with the browser\'s own checkbox.'],
+    slug: 'checkbox', name: 'Checkbox', group: 'Selection', type: CheckboxComponent, examples: CheckboxExamples,
+    summary: 'Turns one setting on or off.',
+    usage: `<label>
+  <input type="checkbox" lib-checkbox [checked]="allowed()" (change)="toggle()" />
+  Students can attach photos
+</label>`,
+    states: ['Off: white with an edge.', 'On: filled with the brand color, and a white tick.', 'Pointer over it: the edge takes the brand color.', 'Focus: the double ring.', 'Disabled: see-through.'],
+    tokens: ['--input-border-color', '--primary-color-700', '--radius-sm', '--focus-ring-color', '--opacity-disabled'],
+    use: ['For a setting that is on or off by itself.', 'For picking several rows of a list.'],
+    avoid: ['For choosing exactly one of several, use radio buttons or Select.'],
+    today: ['Used in the exercise editor, and to pick questions in the quiz editor.'],
     keys: [['Space', 'Turns it on or off']],
-    accessibility: ['It is a native checkbox inside its label, so pressing the words works too.', 'It shows no focus ring today, so someone on a keyboard cannot see where they are.'],
+    accessibility: ['It is an attribute on a native checkbox. Put it inside its label, so pressing the words works too.'],
   },
   {
-    slug: 'select-box', name: 'Select box', group: 'Selection', examples: SelectBoxExamples,
-    summary: 'Classes for picking one item from a list.',
-    usage: `<div class="select-box-container">
-  <select class="select-box small-input" (change)="pick($event)">
-    <option value="u1">Unit 1: Stories</option>
-  </select>
-  <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>
-</div>`,
-    states: ['Closed and open. The open list is drawn by the browser.'],
-    tokens: ['--neutral-color-0', '--neutral-color-4', '--neutral-color-6'],
-    use: ['For one choice out of about five or more.'],
+    slug: 'select', name: 'Select', group: 'Selection', type: SelectComponent, examples: SelectExamples,
+    summary: 'Picks one item from a list.',
+    usage: `<select lib-select size="small" aria-label="Module" (change)="pick($event)">
+  @for (m of modules(); track m.id) {
+    <option [value]="m.id" [selected]="m.id === moduleId()">{{ m.title }}</option>
+  }
+</select>`,
+    inputs: [{ name: 'size', type: `'normal' | 'small'`, default: `'normal'`, use: 'Its height, the same as Input\'s.' }],
+    states: ['Closed and open. The open list is drawn by the browser.', 'Focus: dark edge, and the double ring.', 'Disabled: see-through.'],
+    tokens: ['--control-height-md', '--control-height-lg', '--control-radius', '--surface-default', '--input-border-color', '--input-border-color-focus', '--focus-ring-color'],
+    use: ['For one choice out of about five or more.', 'Set selected on the option, not value on the select: the select is bound before its options exist.'],
     avoid: ['For two or three choices that should all be seen, use Tabs, Chip or radio buttons.'],
-    today: ['Used in the exercise editor, Game questions and the quiz editor, always in a narrower version each screen defines.', 'Screens disagree here. The Create Course sheet draws its own select.'],
+    today: ['Used in the exercise editor, Game questions, the quiz editor and the Create Course sheet.'],
     keys: [['Space', 'Opens the list'], ['Up, Down', 'Moves through it'], ['A letter', 'Jumps to an item']],
-    accessibility: ['It is a native select. Give it a label element or an aria-label.', 'The box cuts off the focus ring, so keyboard focus is hard to see today.'],
+    accessibility: ['It is an attribute on a native select. Give it a label element or an aria-label.'],
   },
   {
     slug: 'badge', name: 'Badge', group: 'Communication', type: BadgeComponent, examples: BadgeExamples,
@@ -201,7 +218,7 @@ export const COMPONENT_DOCS: ComponentDoc[] = [
     use: ['For an empty list, a failed load, or a page someone may not see.', 'Put the next step inside it as a button, when there is one.'],
     avoid: ['While data is still loading, use Skeleton.', 'For the result of an action, use Toast.'],
     today: ['Failed loads use error_outline, the error tone and a Retry button.', 'Retry is primary on some screens and secondary on others.'],
-    accessibility: ['Set role="alert" when it replaces content after a failure.', 'The icon has no aria-hidden today, so some screen readers say its name.'],
+    accessibility: ['Set role="alert" when it replaces content after a failure.', 'The icon is hidden from screen readers.'],
   },
   {
     slug: 'progress-bar', name: 'Progress bar', group: 'Communication', type: ProgressBarComponent, examples: ProgressBarExamples,
@@ -230,7 +247,7 @@ export const COMPONENT_DOCS: ComponentDoc[] = [
       { name: 'height', type: 'string', default: `'16px'`, use: 'Any CSS height.' },
     ],
     states: ['A light band passes over it every 1.5 seconds. With reduced motion it stands still.'],
-    tokens: ['--neutral-color-1', '--neutral-color-2', '--radius-sm', '--radius-md', '--radius-full'],
+    tokens: ['--neutral-color-2', '--neutral-color-3', '--radius-sm', '--radius-md', '--radius-full'],
     use: ['While a page or list loads for the first time.', 'In the shape and size of what comes, so nothing jumps.'],
     avoid: ['For a wait inside a button, use the button\'s isLoading.', 'When the layout is not known, use Spinner.'],
     today: ['The usual loading look: dashboard, course frame, lessons, notes and submissions.'],
@@ -244,14 +261,14 @@ export const COMPONENT_DOCS: ComponentDoc[] = [
       { name: 'type', type: `'inline' | 'screen' | 'overlay'`, default: `'inline'`, use: 'In the flow, the height of a page, or over the window.' },
       { name: 'diameter', type: 'number', default: '40', use: 'Its size in px.' },
       { name: 'strokeWidth', type: 'number', default: '4', use: 'How thick the line is.' },
-      { name: 'color', type: `'primary' | 'accent' | 'inherit'`, default: `'primary'`, use: 'Inherit takes the color of the text around it.' },
+      { name: 'color', type: `'primary' | 'inherit'`, default: `'primary'`, use: 'Inherit takes the color of the text around it.' },
       { name: 'label', type: 'string', default: `'Loading'`, use: 'What a screen reader says.' },
     ],
     states: ['It turns until it is removed.'],
-    tokens: ['--z-index-modal'],
+    tokens: ['--primary-color', '--z-index-modal'],
     use: ['In a small place: a panel, the foot of a list.', 'Overlay, when nothing on the page may be pressed.'],
     avoid: ['For a page whose shape is known, use Skeleton.', 'In a button, use its isLoading.'],
-    today: ['Used on Profile, the invite page, the notification panel and Enrollment.', 'No screen uses overlay yet.', 'With color primary or accent nothing is drawn today, because the app loads no Angular Material theme. Only inherit shows.'],
+    today: ['Used on Profile, the invite page, the notification panel and Enrollment.', 'No screen uses overlay yet.'],
     accessibility: ['It is a status with a name. Say what is loading in label.'],
   },
   {
@@ -269,7 +286,7 @@ this.toast.success('Request rejected', { label: 'Undo', run: () => this.undo() }
       { name: 'dismiss', type: 'id', use: 'Removes one message.' },
     ],
     states: ['Slides in from the right. New messages go below older ones.', 'Pressing anywhere on it dismisses it.'],
-    tokens: ['--primary-color-100', '--primary-color-800', '--warning-color', '--shadow-md', '--radius-md'],
+    tokens: ['--surface-primary-subtle', '--surface-success-subtle', '--surface-warning-subtle', '--surface-error-subtle', '--success-text-color', '--warning-text-color', '--error-text-color', '--shadow-md', '--radius-md', '--z-index-toast'],
     use: ['For the result of an action, in the past tense: "Lesson updated".', 'With an action, when it can be undone.'],
     avoid: ['For a wrong field in a form, use that field\'s error.', 'For a page that failed to load, use Empty state.', 'For a question, use Dialog.'],
     today: ['The app draws lib-toast once, in its root. Screens only call ToastService.', 'Errors start with "Could not" on newer screens and "Failed to" on older ones.'],
@@ -319,7 +336,7 @@ this.toast.success('Request rejected', { label: 'Undo', run: () => this.undo() }
     tokens: ['--neutral-color-0', '--opacity-backdrop', '--shadow-lg', '--radius-md', '--z-index-modal', '--duration-slow'],
     use: ['Before work is lost: delete, leave, discard.', 'Name the action on the button: Delete, Leave, Submit. Never OK.', 'Give the safe answer its own words when they help: Stay, Keep editing.'],
     avoid: ['For a form or a long text, use Side sheet.', 'For news that needs no answer, use Toast.'],
-    today: ['Used before deleting something and before leaving unsaved work.', 'Titles come in two styles: "Delete this quiz?" on newer screens, "Delete Exercise" on older ones.', 'Some screens pass their own warning-icon class. The dialog\'s built-in one is warning.'],
+    today: ['Used before deleting something and before leaving unsaved work.', 'Titles come in two styles: "Delete this quiz?" on newer screens, "Delete Exercise" on older ones.'],
     keys: [['Tab', 'Stays inside the dialog'], ['Escape', 'Cancels']],
     accessibility: ['It is a modal dialog named by its title.', 'Focus moves into it when it opens, and back when it closes.'],
   },
@@ -357,7 +374,7 @@ this.toast.success('Request rejected', { label: 'Undo', run: () => this.undo() }
 <div role="tabpanel" [id]="'tabpanel-' + view()"
   [attr.aria-labelledby]="'tab-' + view()">...</div>`,
     inputs: [
-      { name: 'tabs', type: 'TabItem[]', use: 'Each has an id, a label and an optional icon.' },
+      { name: 'tabs', type: 'TabItem[]', use: 'Each has an id and a label, and may have an icon, a count, or a link to an address.' },
       { name: 'activeTab', type: 'string', use: 'The id of the chosen tab.' },
       { name: 'ariaLabel', type: 'string', default: `'Tab navigation'`, use: 'What a screen reader calls the row.' },
     ],
@@ -366,8 +383,8 @@ this.toast.success('Request rejected', { label: 'Undo', run: () => this.undo() }
     tokens: ['--primary-color', '--primary-color-700', '--text-secondary-color', '--surface-hover'],
     use: ['For two to four views of one lesson or course.', 'Keep the chosen tab in the address, so a reload stays on it.'],
     avoid: ['For filtering one list, use Chip.', 'For moving between pages of the app, use the sidebar.'],
-    today: ['Used once, to review by student or by question.', 'Screens disagree here. The dashboard, a lesson and the exercise attempt each draw their own tabs.'],
-    keys: [['Tab', 'Moves to the next tab'], ['Enter or Space', 'Chooses it']],
+    today: ['Used on the dashboard, a lesson, the exercise attempt, and to review by student or by question.', 'A lesson gives each tab a link, so it can be opened in a new tab.'],
+    keys: [['Tab', 'Moves to the chosen tab, then on into the page'], ['Left, Right', 'Moves between tabs'], ['Home, End', 'Moves to the first or last tab'], ['Enter or Space', 'Chooses the tab']],
     accessibility: ['The panel must carry the matching id and label, as in the example.', 'Arrow keys do not move between tabs, which many screen reader users expect.'],
   },
   {

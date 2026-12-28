@@ -13,25 +13,25 @@
 .bulk-add__row { display: flex; align-items: center; gap: var(--spacing-sm); flex-wrap: wrap }
 // The live block stays in the page so a status is announced; with nothing to say it gives the row gap back.
 .bulk-add__live:not(:has(p:not(:empty))) { margin-top: calc(-1 * var(--spacing-sm)) }
-.add-warning { margin: 0; color: var(--warning-color) }
+.add-warning { margin: 0; color: var(--warning-text-color) }
 .btn-icon { font-size: 16px; margin-right: var(--spacing-xs); vertical-align: middle }
 
-.select-box-container--compact { height: 36px; min-width: 200px }
+.module-select { min-width: 200px }
 
 .question-list { list-style: none; margin: 0; padding: 0 }
-.game-questions__more { margin-top: 16px }
+.game-questions__more { margin-top: var(--spacing-md) }
 .question-list__item {
   display: flex; align-items: flex-start; gap: var(--spacing-xs);
   border-bottom: 1px solid var(--neutral-color-2);
 }
 .question-list__open {
   flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start;
-  gap: var(--spacing-xxs); padding: var(--spacing-sm); background: none; border: none; border-radius: var(--radius-sm);
-  color: inherit; text-align: left; font: inherit;
-  &, &:hover:not(:disabled), &:disabled { transform: none }
-  &:disabled { background: none; opacity: 1; color: inherit }
-  &:hover:not(:disabled) { background: var(--surface-hover) }
+  gap: var(--spacing-xxs); padding: var(--spacing-sm); border-radius: var(--radius-sm);
+  text-align: left; font: inherit;
+  transition: background-color var(--duration-normal) var(--easing-ease-in-out);
+  &:hover { background: var(--surface-hover) }
 }
+.question-list__delete { margin-top: var(--spacing-xs) }
 .question-list__content { white-space: pre-line; color: var(--text-primary-color) }
 .question-list__answer { color: var(--primary-color-700) }
 
@@ -43,24 +43,4 @@
 .options__row { display: flex; align-items: center; gap: var(--spacing-xs) }
 .options__radio { accent-color: var(--primary-color-600); flex-shrink: 0 }
 .options__input { flex: 1; min-width: 0 }
-.options__add {
-  align-self: flex-start; min-height: 0; background: none; border: none; padding: 0;
-  color: var(--primary-color-700); cursor: pointer;
-  &, &:hover:not(:disabled), &:disabled { transform: none }
-  &:disabled { background: none; opacity: 1; color: var(--primary-color-700) }
-}
-
-.icon-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; min-height: 36px; padding: 0; flex-shrink: 0;
-  background: none; border: none; border-radius: var(--radius-sm);
-  color: var(--text-secondary-color); cursor: pointer;
-  transition: all var(--duration-normal) var(--easing-ease);
-  .material-icons { font-size: 18px }
-  &:hover { background: var(--surface-hover); color: var(--text-primary-color); transform: none }
-}
-.icon-btn--small { width: 28px; height: 28px; min-height: 28px; .material-icons { font-size: 16px } }
-.icon-btn--danger { margin-top: var(--spacing-xs) }
-.icon-btn--danger:hover { color: var(--error-color); background: var(--surface-hover) }
-
-:host ::ng-deep .warning-icon { color: var(--warning-color) }
+.options__add { align-self: flex-start; padding: 0; color: var(--primary-color-700) }

@@ -11,7 +11,7 @@ import { ExampleComponent } from '../frame/example.component';
         {{ view() === 'student' ? 'One student, every question.' : 'One question, every student.' }}
       </p>
     </app-ds-example>
-    <app-ds-example heading="With icons" [column]="true">
+    <app-ds-example heading="With an icon and a count" [column]="true">
       <lib-tabs ariaLabel="Lesson parts" [tabs]="iconTabs" [activeTab]="part()" (tabChange)="part.set($event)" />
       <p role="tabpanel" class="panel" [id]="'tabpanel-' + part()" [attr.aria-labelledby]="'tab-' + part()">{{ part() }}</p>
     </app-ds-example>
@@ -22,7 +22,7 @@ export class TabsExamples {
   readonly tabs = [{ id: 'student', label: 'By student' }, { id: 'question', label: 'By question' }];
   readonly iconTabs = [
     { id: 'Summary', label: 'Summary', icon: 'description' },
-    { id: 'Exercises', label: 'Exercises', icon: 'quiz' },
+    { id: 'Exercises', label: 'Exercises', icon: 'quiz', count: 3 },
   ];
   readonly view = signal('student');
   readonly part = signal('Summary');

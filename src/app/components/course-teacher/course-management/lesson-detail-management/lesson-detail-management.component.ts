@@ -15,6 +15,8 @@ import {
 } from '../../../../shared/models';
 import {
   ButtonComponent,
+  IconButtonComponent,
+  SmallInputComponent,
   SkeletonComponent,
   BadgeComponent,
   DialogComponent,
@@ -42,6 +44,8 @@ import {
   selector: 'app-lesson-detail-management',
   imports: [
     ButtonComponent,
+    IconButtonComponent,
+    SmallInputComponent,
     SkeletonComponent,
     BadgeComponent,
     DialogComponent,

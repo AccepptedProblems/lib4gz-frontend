@@ -14,7 +14,6 @@ import { DialogComponent, OtpInputComponent } from '../../../shared/components';
       [open]="open()"
       [title]="title()"
       icon="mark_email_read"
-      iconClass="code-dialog__icon"
       width="440px"
       confirmLabel="Verify"
       cancelLabel="Cancel"
@@ -46,7 +45,7 @@ import { DialogComponent, OtpInputComponent } from '../../../shared/components';
   styles: `
     .code-dialog__hint {
       margin: 0 0 var(--spacing-lg);
-      color: var(--neutral-color-6);
+      color: var(--text-secondary-color);
 
       strong {
         color: var(--text-primary-color);
@@ -57,20 +56,18 @@ import { DialogComponent, OtpInputComponent } from '../../../shared/components';
     .code-dialog__resend {
       margin: var(--spacing-lg) 0 0;
       text-align: center;
-      color: var(--neutral-color-6);
+      color: var(--text-secondary-color);
     }
 
     .link-button {
-      background: none;
-      border: none;
+      min-height: var(--control-height-md);
       padding: 0;
-      cursor: pointer;
       color: var(--primary-color-700);
 
       &:hover:not(:disabled) { text-decoration: underline; }
 
       &:disabled {
-        color: var(--neutral-color-5);
+        color: var(--text-secondary-color);
         cursor: default;
       }
     }

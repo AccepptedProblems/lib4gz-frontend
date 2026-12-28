@@ -1,0 +1,51 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
+
+:host {
+  flex-shrink: 0;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  padding: 0;
+  border-radius: var(--control-radius);
+  color: var(--text-secondary-color);
+  transition: background-color var(--duration-normal) var(--easing-ease), color var(--duration-normal) var(--easing-ease);
+}
+
+:host(:hover:not(:disabled)) {
+  background: var(--surface-hover);
+  color: var(--text-primary-color);
+}
+
+:host(.danger:hover:not(:disabled)) {
+  background: var(--surface-error-subtle);
+  color: var(--error-text-color);
+}
+
+:host(.sm) {
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+}
+
+:host(.lg) {
+  width: var(--control-height-lg);
+  height: var(--control-height-lg);
+}
+
+.material-icons {
+  font-size: 20px;
+}
+
+:host(.sm) .material-icons {
+  font-size: 18px;
+}
+
+:host(.lg) .material-icons {
+  font-size: 24px;
+}
+
+@media (max-width: bp.$mobile-large-breakpoint) {
+  :host,
+  :host(.sm) {
+    width: var(--control-height-lg);
+    height: var(--control-height-lg);
+  }
+}

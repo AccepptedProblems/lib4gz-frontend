@@ -64,16 +64,16 @@ export function notificationLine(item: NotificationItem): NotificationLine {
   }
 }
 
-/** A Material Symbols name per type. BILL_DUE has no sentence yet, so it keeps the bell. */
+/** A Material Icons name per type, the outline one where the font has it. BILL_DUE has no sentence yet, so it keeps the bell. */
 const ICONS: Partial<Record<NotificationType, string>> = {
-  ENROLLMENT_REQUESTED: 'person_add',
+  ENROLLMENT_REQUESTED: 'person_add_alt',
   ENROLLMENT_APPROVED: 'how_to_reg',
   SUBMISSION_HANDED_IN: 'assignment_turned_in',
   SUBMISSION_APPROVED: 'task_alt',
   REVISION_REQUESTED: 'edit_note',
   ANSWERS_REVIEWED: 'fact_check',
   LESSON_REVIEWED: 'rate_review',
-  BOARD_NOTE_COMMENTED: 'comment',
+  BOARD_NOTE_COMMENTED: 'chat_bubble_outline',
   BOARD_COMMENT_REPLIED: 'reply',
   BOARD_MENTIONED: 'alternate_email',
 };
@@ -81,5 +81,5 @@ const ICONS: Partial<Record<NotificationType, string>> = {
 /** The icon beside a line: the type's own, a megaphone for an announcement, the bell for anything else. */
 export function notificationIcon(item: NotificationItem): string {
   if (item.kind === 'ANNOUNCEMENT') return 'campaign';
-  return (item.type && ICONS[item.type]) || 'notifications';
+  return (item.type && ICONS[item.type]) || 'notifications_none';
 }

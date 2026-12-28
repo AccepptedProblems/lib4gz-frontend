@@ -17,6 +17,8 @@ import {
 } from '../../../shared/models';
 import {
   ButtonComponent,
+  IconButtonComponent,
+  SmallInputComponent,
   SkeletonComponent,
   DialogComponent,
   EmptyStateComponent,
@@ -68,6 +70,8 @@ interface DeleteTarget {
     CdkDrag,
     CdkDragHandle,
     ButtonComponent,
+    IconButtonComponent,
+    SmallInputComponent,
     SkeletonComponent,
     DialogComponent,
     EmptyStateComponent,

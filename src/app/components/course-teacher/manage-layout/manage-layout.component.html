@@ -25,7 +25,7 @@
 <!-- Error State -->
 @if (screenState() === 'error') {
   <div class="error-container">
-    <span class="material-icons error-icon">error_outline</span>
+    <span class="material-icons error-icon" aria-hidden="true">error_outline</span>
     <p class="text-body-large text-secondary">{{ errorMessage() }}</p>
     @if (courseGone()) {
       <lib-button variant="primary" size="md" routerLink="/">
@@ -52,17 +52,16 @@
       role="navigation"
       aria-label="Course management navigation"
     >
-      <button class="sidebar__close" (click)="closeSidebar()" aria-label="Close sidebar">
-        <span class="material-icons">close</span>
-      </button>
+      <button lib-icon-button class="sidebar__close" icon="close" label="Close sidebar" (click)="closeSidebar()"></button>
 
       <!-- Course Heading -->
       <div class="sidebar__heading">
         @if (editingCourse()) {
           <div class="inline-form">
             <input
-              class="inline-input"
+              lib-small-input
               [value]="editCourseTitle()"
+              aria-label="Course title"
               (input)="editCourseTitle.set($any($event.target).value)"
               placeholder="Course title"
               (keydown.escape)="cancelEditCourse()"
@@ -95,17 +94,15 @@
             <div class="join-code">
               <span class="text-body-medium join-code__label">Join code</span>
               <span class="text-title-medium join-code__value">{{ course.code }}</span>
-              <button type="button" class="join-code__copy" aria-label="Copy join code" (click)="copyJoinCode(course.code)">
-                <span class="material-icons" aria-hidden="true">content_copy</span>
-              </button>
+              <button lib-icon-button icon="content_copy" label="Copy join code" (click)="copyJoinCode(course.code)"></button>
             </div>
           }
           <lib-button class="invite-link" variant="secondary" size="sm" [isLoading]="copyingLink()" (buttonClick)="copyInviteLink()">
-            <span class="material-icons btn-icon">link</span> Copy invite link
+            <span class="material-icons btn-icon" aria-hidden="true">link</span> Copy invite link
           </lib-button>
           <div class="sidebar__actions">
             <lib-button variant="secondary" size="sm" (buttonClick)="startEditCourse()">
-              <span class="material-icons btn-icon">edit</span> Edit
+              <span class="material-icons btn-icon" aria-hidden="true">edit</span> Edit
             </lib-button>
             <lib-button variant="secondary" size="sm" (buttonClick)="navigateBackToCourse()">
               Go to Course
@@ -120,12 +117,13 @@
       <nav class="sidebar__nav">
         @for (item of navItems(); track item.id) {
           <button
+            type="button"
             class="nav-item"
             [class.nav-item--active]="activeView() === item.id"
             [attr.aria-current]="activeView() === item.id ? 'page' : null"
             (click)="switchView(item)"
           >
-            <span class="material-icons nav-item__icon">{{ item.icon }}</span>
+            <span class="material-icons nav-item__icon" aria-hidden="true">{{ item.icon }}</span>
             <span class="text-title-medium nav-item__label">{{ item.label }}</span>
             @if (item.badge != null && item.badge > 0) {
               <span class="text-label-medium nav-item__badge">{{ item.badge }}</span>

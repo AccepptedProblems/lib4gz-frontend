@@ -15,7 +15,7 @@
 <!-- Error State -->
 @if (screenState() === 'error') {
   <div class="error-container">
-    <span class="material-icons error-icon">error_outline</span>
+    <span class="material-icons error-icon" aria-hidden="true">error_outline</span>
     <p class="text-body-large text-secondary">{{ errorMessage() }}</p>
     <lib-button variant="secondary" size="md" (buttonClick)="goBack()">
       Go Back
@@ -26,7 +26,7 @@
 <!-- No Exercises State -->
 @if (screenState() === 'no-exercises') {
   <div class="error-container">
-    <span class="material-icons placeholder-icon">assignment</span>
+    <span class="material-icons placeholder-icon" aria-hidden="true">assignment</span>
     <p class="text-body-large text-secondary">No exercises available for this lesson.</p>
     <lib-button variant="secondary" size="md" (buttonClick)="goBack()">
       Go Back
@@ -71,21 +71,9 @@
 
       <!-- Exercise Tab Bar -->
       <div class="exercise-tabs-bar">
-        <div class="exercise-tabs" role="tablist">
-          @for (exercise of exercises(); track exercise.id; let i = $index) {
-            <button
-              class="exercise-tab"
-              [class.exercise-tab--active]="activeExerciseIndex() === i"
-              role="tab"
-              [attr.aria-selected]="activeExerciseIndex() === i"
-              (click)="switchExerciseTab(i)"
-            >
-              Exercise {{ i + 1 }}
-            </button>
-          }
-        </div>
+        <lib-tabs class="exercise-tabs" [tabs]="tabs()" [activeTab]="activeTab()" ariaLabel="Exercises" (tabChange)="switchExerciseTab(+$event)" />
         @if (canFastFill() && !activeLocked() && !activeIsOpenAnswer()) {
-          <button class="fast-fill-btn" (click)="openFastFill()">
+          <button type="button" class="fast-fill-btn" (click)="openFastFill()">
             ⚡ Fast Fill Answer
           </button>
         }
@@ -94,7 +82,7 @@
 
     <!-- Exercise Content -->
     @if (activeExercise(); as exercise) {
-      <div class="exercise-content" role="tabpanel" [attr.aria-labelledby]="'tab-' + activeExerciseIndex()">
+      <div class="exercise-content" role="tabpanel" [id]="'tabpanel-' + activeTab()" [attr.aria-labelledby]="'tab-' + activeTab()">
         <h2 class="text-title-large exercise-title">{{ exercise.title }}</h2>
         @if (activeLocked()) {
           <p class="text-body-large exercise-status" role="status">Approved by your teacher. These answers can no longer be changed.</p>
@@ -244,7 +232,7 @@
       <ul class="unanswered-list">
         @for (item of unansweredByExercise(); track item.exerciseIndex) {
           <li class="unanswered-item">
-            <span class="material-icons unanswered-icon">warning_amber</span>
+            <span class="material-icons unanswered-icon" aria-hidden="true">warning_amber</span>
             <span class="text-body-large">
               Exercise {{ item.exerciseIndex }} &mdash; {{ item.unansweredCount }}
               {{ item.unansweredCount === 1 ? 'question' : 'questions' }} not answered

@@ -1,13 +1,13 @@
 import { Component, input, output } from '@angular/core';
 import { FisherQuestionKind } from '../../../shared/models';
-import { ButtonComponent } from '../../../shared/components';
+import { ButtonComponent, SmallInputComponent } from '../../../shared/components';
 import { FormFault, QuestionForm } from './fisher-question-form';
 import { MAX_SECONDS, MIN_SECONDS } from './fisher-quiz-limits';
 
 /** The chosen question's settings: its kind, its time, Duplicate and Delete. */
 @Component({
   selector: 'app-fisher-question-settings',
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, SmallInputComponent],
   templateUrl: './fisher-question-settings.component.html',
   styleUrl: './fisher-question-settings.component.scss',
 })

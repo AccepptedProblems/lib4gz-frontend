@@ -22,7 +22,7 @@
 @if (screenState() === 'error') {
   <div>
     <div class="error-state">
-      <span class="material-icons error-state__icon">error_outline</span>
+      <span class="material-icons error-state__icon" aria-hidden="true">error_outline</span>
       <p class="text-body-large">Failed to load exercise. Please try again.</p>
       <lib-button variant="secondary" (buttonClick)="goBack()">
         Go Back
@@ -75,35 +75,32 @@
         <label class="form-field-label text-title-medium" for="exercise-type">
           Exercise Type <span class="required">*</span>
         </label>
-        <div class="select-box-container select-box-container--compact">
-          <select
-            id="exercise-type"
-            class="select-box small-input"
-            (change)="onTypeChange($any($event.target).value)"
-            [disabled]="isSaving() || (isEditMode() && isOpenAnswer())"
-          >
-            <!-- [selected] on each option, not [value] on the select: the select's binding runs before its options exist. -->
-            @for (opt of typeOptions; track opt.value) {
-              <option [value]="opt.value" [selected]="opt.value === exerciseType()" [disabled]="isEditMode() && !isOpenAnswer() && opt.value === ExerciseType.OPEN_ANSWER">{{ opt.label }}</option>
-            }
-          </select>
-          <span class="material-symbols-outlined select-box-icon">keyboard_arrow_down</span>
-        </div>
+        <select
+          lib-select
+          id="exercise-type"
+          class="type-select"
+          (change)="onTypeChange($any($event.target).value)"
+          [disabled]="isSaving() || (isEditMode() && isOpenAnswer())"
+        >
+          <!-- [selected] on each option, not [value] on the select: the select's binding runs before its options exist. -->
+          @for (opt of typeOptions; track opt.value) {
+            <option [value]="opt.value" [selected]="opt.value === exerciseType()" [disabled]="isEditMode() && !isOpenAnswer() && opt.value === ExerciseType.OPEN_ANSWER">{{ opt.label }}</option>
+          }
+        </select>
       </div>
 
       <!-- Open answer: one switch, no question list -->
       @if (isOpenAnswer()) {
-        <div class="checkbox-container">
-          <label class="checkbox text-body-large">
-            <input
-              type="checkbox"
-              [checked]="allowPhotos()"
-              (change)="allowPhotos.set($any($event.target).checked)"
-              [disabled]="isSaving()"
-            />
-            Students can attach photos
-          </label>
-        </div>
+        <label class="photos-check text-body-large">
+          <input
+            lib-checkbox
+            type="checkbox"
+            [checked]="allowPhotos()"
+            (change)="allowPhotos.set($any($event.target).checked)"
+            [disabled]="isSaving()"
+          />
+          Students can attach photos
+        </label>
         <p class="text-body-medium text-secondary">No question list. The title is the question.</p>
       }
 
@@ -123,8 +120,9 @@
                   [attr.aria-label]="'Mark default answer ' + (oi + 1) + ' as correct'"
                 />
                 <input
+                  lib-small-input
                   type="text"
-                  class="small-input answer-input"
+                  class="answer-input"
                   placeholder="Answer option"
                   [value]="opt.text"
                   (input)="updateDefaultOptionText(oi, $any($event.target).value)"
@@ -132,19 +130,19 @@
                 />
                 @if (defaultOptions().length > 2) {
                   <button
-                    class="icon-btn icon-btn--delete icon-btn--small"
+                    lib-icon-button
+                    icon="close"
+                    variant="danger"
+                    [label]="'Remove default answer option ' + (oi + 1)"
                     (click)="removeDefaultOption(oi)"
-                    [attr.aria-label]="'Remove default answer option ' + (oi + 1)"
-                  >
-                    <span class="material-icons">close</span>
-                  </button>
+                  ></button>
                 }
               </div>
             }
           </div>
           @if (defaultOptions().length < 6) {
-            <button class="add-answer-btn" (click)="addDefaultOption()">
-              <span class="material-icons">add</span>
+            <button type="button" class="add-answer-btn" (click)="addDefaultOption()">
+              <span class="material-icons" aria-hidden="true">add</span>
               Add Answer
             </button>
           }
@@ -176,21 +174,20 @@
                 </div>
                 <div class="question-card__actions">
                   <button
-                    class="icon-btn"
+                    lib-icon-button
+                    icon="edit"
+                    [label]="'Edit question ' + (i + 1)"
+                    [disabled]="isSaving()"
                     (click)="editQuestion(i)"
-                    [attr.aria-label]="'Edit question ' + (i + 1)"
-                    [disabled]="isSaving()"
-                  >
-                    <span class="material-icons">edit</span>
-                  </button>
+                  ></button>
                   <button
-                    class="icon-btn icon-btn--delete"
-                    (click)="deleteQuestion(i)"
-                    [attr.aria-label]="'Delete question ' + (i + 1)"
+                    lib-icon-button
+                    icon="close"
+                    variant="danger"
+                    [label]="'Delete question ' + (i + 1)"
                     [disabled]="isSaving()"
-                  >
-                    <span class="material-icons">close</span>
-                  </button>
+                    (click)="deleteQuestion(i)"
+                  ></button>
                 </div>
               </div>
 
@@ -254,8 +251,9 @@
                           [attr.aria-label]="'Mark answer ' + (oi + 1) + ' as correct'"
                         />
                         <input
+                          lib-small-input
                           type="text"
-                          class="small-input answer-input"
+                          class="answer-input"
                           placeholder="Answer option"
                           [value]="opt.text"
                           (input)="updateOptionText(oi, $any($event.target).value)"
@@ -263,20 +261,20 @@
                         />
                         @if (tempOptions().length > 2) {
                           <button
-                            class="icon-btn icon-btn--delete icon-btn--small"
+                            lib-icon-button
+                            icon="close"
+                            variant="danger"
+                            [label]="'Remove answer option ' + (oi + 1)"
                             (click)="removeOption(oi)"
-                            [attr.aria-label]="'Remove answer option ' + (oi + 1)"
-                          >
-                            <span class="material-icons">close</span>
-                          </button>
+                          ></button>
                         }
                       </div>
                     }
                   </div>
 
                   @if (tempOptions().length < 6) {
-                    <button class="add-answer-btn" (click)="addOption()">
-                      <span class="material-icons">add</span>
+                    <button type="button" class="add-answer-btn" (click)="addOption()">
+                      <span class="material-icons" aria-hidden="true">add</span>
                       Add Answer
                     </button>
                   }
@@ -311,11 +309,11 @@
       <!-- Question action buttons -->
       <div class="question-actions">
         <lib-button variant="secondary" (buttonClick)="addQuestion()" [disabled]="isSaving()">
-          <span class="material-icons btn-icon">add</span>
+          <span class="material-icons btn-icon" aria-hidden="true">add</span>
           Add Question
         </lib-button>
         <lib-button variant="primary" (buttonClick)="openFastCreate()" [disabled]="isSaving()">
-          <span class="btn-icon">⚡</span>
+          <span class="btn-icon" aria-hidden="true">⚡</span>
           Fast Create
         </lib-button>
       </div>
@@ -340,7 +338,7 @@
         The reply comes back in the layout this box accepts. Paste it below.
       </p>
       <lib-button variant="secondary" size="sm" (buttonClick)="copyAiPrompt()">
-        <span class="material-icons btn-icon">content_copy</span>
+        <span class="material-icons btn-icon" aria-hidden="true">content_copy</span>
         Copy AI prompt
       </lib-button>
     </div>
@@ -371,7 +369,7 @@
   [open]="showUnsavedDialog()"
   title="Unsaved Changes"
   icon="warning"
-  iconClass="warning-icon"
+  iconClass="warning"
   confirmLabel="Leave"
   cancelLabel="Stay"
   confirmVariant="destructive"
@@ -386,7 +384,7 @@
   [open]="showTypeChangeDialog()"
   title="Change Exercise Type"
   icon="warning"
-  iconClass="warning-icon"
+  iconClass="warning"
   confirmLabel="Continue"
   cancelLabel="Cancel"
   confirmVariant="primary"

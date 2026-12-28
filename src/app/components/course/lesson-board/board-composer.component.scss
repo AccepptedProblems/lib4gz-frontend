@@ -37,9 +37,7 @@
 .color input:checked + .color__swatch { outline: 2px solid var(--text-primary-color); outline-offset: 2px }
 
 .color input:focus-visible + .color__swatch {
-  box-shadow:
-    0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
-    0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+  box-shadow: var(--focus-ring);
 }
 
 .count {

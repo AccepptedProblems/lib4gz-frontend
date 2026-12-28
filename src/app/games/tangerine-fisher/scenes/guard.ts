@@ -95,7 +95,7 @@ function stop(game: Phaser.Game): void {
   button.type = 'button';
   button.textContent = 'Reload';
   Object.assign(button.style, {
-    font: 'inherit', padding: '10px 28px', border: '0', background: `#${C.ui.colors.accent.toString(16).padStart(6, '0')}`, color: C.ui.colors.text,
+    font: 'inherit', minHeight: '36px', padding: '10px 28px', border: '0', background: `#${C.ui.colors.accent.toString(16).padStart(6, '0')}`, color: C.ui.colors.text,
     cursor: 'pointer',
   } satisfies Partial<CSSStyleDeclaration>);
   // An event's `timeStamp` and this page's `performance.now()` count from the same time origin, the document's.

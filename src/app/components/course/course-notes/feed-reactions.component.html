@@ -35,7 +35,7 @@
     (contextmenu)="onContextMenu($event)"
     (click)="onThumb()"
   >
-    <span class="act__icon" [class]="liked() ? 'material-icons' : 'material-symbols-outlined'" aria-hidden="true">thumb_up</span>
+    <span class="act__icon material-icons" aria-hidden="true">{{ liked() ? 'thumb_up' : 'thumb_up_off_alt' }}</span>
     @if (total()) {
       <span class="text-label-large">{{ total() }}</span>
     }

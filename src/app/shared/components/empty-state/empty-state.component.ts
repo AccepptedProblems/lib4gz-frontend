@@ -14,7 +14,7 @@ export type EmptyStateTone = 'default' | 'error';
     >
       <ng-content select="[emptyStateIcon]" />
       @if (icon()) {
-        <span class="material-icons empty-state__icon">{{ icon() }}</span>
+        <span class="material-icons empty-state__icon" aria-hidden="true">{{ icon() }}</span>
       }
 
       @if (title()) {

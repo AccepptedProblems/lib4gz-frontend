@@ -5,7 +5,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: var(--spacing-md);
   min-height: 300px;
   text-align: center;
 }
@@ -18,5 +18,5 @@
   lib-skeleton { align-self: flex-start; width: 100% }
 }
 
-.placeholder-icon { font-size: 48px; color: #c0c0c0 }
-.enroll-icon { font-size: 48px; color: var(--primary-color-400, #26a69a) }
+.placeholder-icon { font-size: 48px; color: var(--neutral-color-4) }
+.enroll-icon { font-size: 48px; color: var(--primary-color-400) }

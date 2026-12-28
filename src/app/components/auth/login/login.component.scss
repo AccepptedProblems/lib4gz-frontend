@@ -1,3 +1,4 @@
+@use '../../../../assets/design-system/breakpoint' as bp;
 
 .login-page {
   display: flex;
@@ -12,7 +13,7 @@
   align-items: center;
   justify-content: center;
 
-  @media (max-width: 768px) {
+  @media (max-width: bp.$mobile-large-breakpoint) {
     display: none;
   }
 }
@@ -25,7 +26,7 @@
   justify-content: center;
   padding: var(--spacing-xl);
 
-  @media (max-width: 768px) {
+  @media (max-width: bp.$mobile-large-breakpoint) {
     padding: var(--spacing-md);
   }
 }
@@ -46,7 +47,7 @@
 
 .login-caption {
   text-align: center;
-  color: var(--neutral-color-6);
+  color: var(--text-secondary-color);
   margin-bottom: var(--spacing-xl);
 }
 
@@ -58,7 +59,7 @@
 .login-register-link {
   text-align: center;
   margin-top: var(--spacing-lg);
-  color: var(--neutral-color-6);
+  color: var(--text-secondary-color);
 
   a {
     color: var(--primary-color-700);
@@ -76,7 +77,7 @@
   align-items: center;
   gap: var(--spacing-md);
   margin: var(--spacing-lg) 0;
-  color: var(--neutral-color-6);
+  color: var(--text-secondary-color);
 
   &::before,
   &::after {

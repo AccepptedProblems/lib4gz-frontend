@@ -54,8 +54,6 @@
   width: var(--icon-btn-size-lg);
   height: var(--icon-btn-size-lg);
   padding: 0;
-  background: none;
-  border: none;
   border-radius: var(--radius-md);
   cursor: pointer;
   color: var(--text-secondary-color);
@@ -69,9 +67,7 @@
 
   &:focus-visible {
     outline: none;
-    box-shadow:
-      0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
-      0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+    box-shadow: var(--focus-ring);
   }
 
   .material-icons { font-size: 22px; }

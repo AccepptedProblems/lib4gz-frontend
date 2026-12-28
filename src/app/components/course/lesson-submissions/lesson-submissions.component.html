@@ -22,6 +22,7 @@
         <div class="exercise-card__header">
           <span
             class="material-icons exercise-card__chevron"
+            aria-hidden="true"
             [class.exercise-card__chevron--expanded]="expandedExerciseId() === exercise.id"
           >chevron_right</span>
           <span class="text-title-medium exercise-card__title">{{ exercise.title }}</span>

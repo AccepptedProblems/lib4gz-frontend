@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { InputComponent, OtpInputComponent, TextareaComponent } from '../../../shared/components';
+import { InputComponent, OtpInputComponent, SmallInputComponent, TextareaComponent } from '../../../shared/components';
 import { ExampleComponent } from '../frame/example.component';
 
 @Component({
@@ -71,12 +71,12 @@ export class OtpInputExamples {
 }
 
 @Component({
-  imports: [ExampleComponent],
+  imports: [ExampleComponent, SmallInputComponent],
   template: `
-    <app-ds-example heading="Plain field" note="A class on a normal input. It has no label and no error text of its own." [column]="true">
-      <input class="small-input" type="text" placeholder="Answer option" aria-label="Answer option" data-measure="Small input" />
-      <input class="small-input" type="text" value="The old fisherman" aria-label="Answer option" />
-      <input class="small-input" type="text" value="The village mayor" aria-label="Answer option" disabled />
+    <app-ds-example heading="Plain field" note="An attribute on a normal input. It has no label and no error text of its own." [column]="true">
+      <input lib-small-input type="text" placeholder="Answer option" aria-label="Answer option" data-measure="Small input" />
+      <input lib-small-input type="text" value="The old fisherman" aria-label="Answer option" />
+      <input lib-small-input type="text" value="The village mayor" aria-label="Answer option" disabled />
     </app-ds-example>
   `,
 })

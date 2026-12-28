@@ -10,7 +10,7 @@
 
 .outline__ai { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-sm) }
 .outline__muted { color: var(--text-secondary-color) }
-.outline__icon { font-size: 16px; margin-right: 4px; vertical-align: middle }
+.outline__icon { font-size: 16px; margin-right: var(--spacing-xs); vertical-align: middle }
 .outline__summary { color: var(--text-primary-color); overflow-wrap: anywhere }
 .outline__summary.outline__problem,
 .outline__problem { color: var(--error-color) }

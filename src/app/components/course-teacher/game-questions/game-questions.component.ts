@@ -8,7 +8,8 @@ import {
   ExerciseType, GameQuestionCounts, ModuleResponse, NewGameQuestion, RaceQuestionItem, RaceQuestionResponse,
 } from '../../../shared/models';
 import {
-  ButtonComponent, DialogComponent, SideSheetComponent, SkeletonComponent, TextareaComponent, ToastService,
+  ButtonComponent, DialogComponent, IconButtonComponent, SelectComponent, SideSheetComponent, SkeletonComponent, SmallInputComponent,
+  TextareaComponent, ToastService,
 } from '../../../shared/components';
 import { MIN_OPTIONS, WARN_TOO_FEW_OPTIONS, parseFastCreate } from '../../../shared/utils/fast-create';
 import { gameQuestionsPrompt } from '../../../shared/utils/fast-create-prompts';
@@ -68,7 +69,10 @@ function asPaste(n: number, content: string, options: { text: string; isCorrect:
  */
 @Component({
   selector: 'app-game-questions',
-  imports: [ButtonComponent, DialogComponent, RouterLink, SideSheetComponent, SkeletonComponent, TextareaComponent],
+  imports: [
+    ButtonComponent, DialogComponent, IconButtonComponent, RouterLink, SelectComponent, SideSheetComponent, SkeletonComponent,
+    SmallInputComponent, TextareaComponent,
+  ],
   templateUrl: './game-questions.component.html',
   styleUrl: './game-questions.component.scss',
 })

@@ -57,17 +57,13 @@ export class MotionPageComponent {
   readonly durationsMoved = signal(false);
   readonly easingsMoved = signal(false);
   readonly durations = read([
-    ['--duration-instant', 'No screen uses it yet'],
     ['--duration-fast', 'Color under the pointer, a dark layer fading in'],
     ['--duration-normal', 'Buttons and fields'],
     ['--duration-slow', 'Dialogs, side sheets, progress bars'],
     ['--duration-slower', 'Course cards arriving, the celebration'],
-    ['--duration-slowest', 'No screen uses it yet'],
   ]);
   readonly easings = read([
-    ['--easing-linear', 'Same speed all the way. No screen uses it yet.'],
     ['--easing-ease', 'Color and shadow changes.'],
-    ['--easing-ease-in', 'Leaves slowly. No screen uses it yet.'],
     ['--easing-ease-out', 'Arrives slowly. Progress bars.'],
     ['--easing-ease-in-out', 'Buttons, dialogs, side sheets.'],
     ['--easing-spring', 'Goes a little too far, then back. The lesson check mark.'],

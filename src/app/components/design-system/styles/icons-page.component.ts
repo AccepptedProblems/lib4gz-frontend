@@ -7,20 +7,12 @@ import { SectionComponent } from '../frame/section.component';
   selector: 'app-ds-icons-page',
   imports: [ExampleComponent, PageComponent, SectionComponent],
   template: `
-    <app-ds-page kind="Styles" heading="Icons" lead="An icon is a word in an icon font. Most screens use the filled set.">
+    <app-ds-page kind="Styles" heading="Icons" lead="An icon is a word in the Material Icons font, the only icon font the app loads.">
       <app-ds-section anchor="material-icons" heading="Material Icons">
-        <p>Class <code>material-icons</code>. Filled shapes, used by most screens and every shared component.</p>
+        <p>Class <code>material-icons</code>. A name ending in <code>_none</code>, <code>_outline</code> or <code>_off_alt</code> is the outlined drawing of the same thing.</p>
         <div class="grid">
-          @for (icon of filled; track icon) {
+          @for (icon of icons; track icon) {
             <div class="tile"><span class="material-icons" aria-hidden="true">{{ icon }}</span><code>{{ icon }}</code></div>
-          }
-        </div>
-      </app-ds-section>
-      <app-ds-section anchor="material-symbols" heading="Material Symbols">
-        <p>Class <code>material-symbols-outlined</code>. Thin outlines, used by the top bar, the notifications, the Hall of notes and select boxes.</p>
-        <div class="grid">
-          @for (icon of outlined; track icon) {
-            <div class="tile"><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span><code>{{ icon }}</code></div>
           }
         </div>
       </app-ds-section>
@@ -44,10 +36,10 @@ import { SectionComponent } from '../frame/section.component';
   `,
 })
 export class IconsPageComponent {
-  readonly filled = [
+  readonly icons = [
     'close', 'edit', 'delete', 'add', 'error_outline', 'content_copy', 'arrow_back', 'arrow_forward', 'chevron_left', 'chevron_right',
     'expand_more', 'expand_less', 'check', 'check_circle', 'warning_amber', 'info', 'lock', 'menu', 'menu_book', 'more_horiz', 'more_vert',
     'quiz', 'assignment', 'description', 'school', 'add_a_photo', 'favorite_border', 'reply', 'link', 'sports_esports',
+    'notifications_none', 'person_outline', 'logout', 'chat_bubble_outline', 'thumb_up_off_alt', 'thumb_up',
   ];
-  readonly outlined = ['notifications', 'person', 'logout', 'chat_bubble', 'keyboard_arrow_down'];
 }

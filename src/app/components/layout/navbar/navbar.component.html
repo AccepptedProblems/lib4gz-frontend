@@ -11,7 +11,7 @@
         aria-haspopup="dialog"
         (click)="toggleBell($event)"
       >
-        <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
+        <span class="material-icons" aria-hidden="true">notifications_none</span>
         @if (unseenCount()) {
           <span class="bell-badge text-label-medium" aria-hidden="true">{{ badge() }}</span>
         }
@@ -33,10 +33,10 @@
       >
         <span class="avatar-initials">{{ userInitial() }}</span>
         <span
-          class="material-symbols-outlined avatar-caret"
+          class="material-icons avatar-caret"
           [class.avatar-caret--open]="avatarMenuOpen()"
           aria-hidden="true"
-        >expand_more</span>
+        >keyboard_arrow_down</span>
       </button>
 
       @if (avatarMenuOpen()) {
@@ -48,7 +48,7 @@
             routerLink="/profile"
             (click)="closeMenu()"
           >
-            <span class="material-symbols-outlined">person</span>
+            <span class="material-icons" aria-hidden="true">person_outline</span>
             Profile
           </a>
           <button
@@ -57,7 +57,7 @@
             role="menuitem"
             (click)="logout()"
           >
-            <span class="material-symbols-outlined">logout</span>
+            <span class="material-icons" aria-hidden="true">logout</span>
             Log out
           </button>
         </div>

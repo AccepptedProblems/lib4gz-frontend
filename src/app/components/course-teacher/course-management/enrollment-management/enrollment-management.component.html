@@ -7,10 +7,12 @@
   <!-- Search -->
   <div class="table-filters">
     <input
+      lib-small-input
       class="filter-input"
       type="text"
       placeholder="Search by name or email..."
       [value]="search()"
+      aria-label="Search members by name or email"
       (input)="onSearchChange($event)"
     />
   </div>
@@ -142,22 +144,21 @@
                       </lib-button>
                     }
                     <button
-                      class="icon-btn"
+                      lib-icon-button
+                      icon="swap_horiz"
                       (click)="confirmRoleChange(enrollment)"
-                      [attr.aria-label]="'Change role for ' + enrollment.user.name"
+                      [label]="'Change role for ' + enrollment.user.name"
                       title="Change role"
-                    >
-                      <span class="material-icons">swap_horiz</span>
-                    </button>
+                    ></button>
                     @if (enrollment.status !== EnrollmentStatus.INACTIVE) {
                       <button
-                        class="icon-btn icon-btn--danger"
+                        lib-icon-button
+                        icon="person_remove"
+                        variant="danger"
                         (click)="confirmRemove(enrollment.id, enrollment.user.name)"
-                        [attr.aria-label]="'Remove ' + enrollment.user.name"
+                        [label]="'Remove ' + enrollment.user.name"
                         title="Remove"
-                      >
-                        <span class="material-icons">person_remove</span>
-                      </button>
+                      ></button>
                     }
                   }
                 </div>
@@ -173,6 +174,7 @@
       <span class="text-body-medium text-secondary">Page {{ pageNumber() }}</span>
       <div class="pagination__controls">
         <button
+          type="button"
           class="pagination-btn"
           [disabled]="!hasPrevious()"
           (click)="previousPage()"
@@ -180,6 +182,7 @@
           title="Previous page"
         >&lt;</button>
         <button
+          type="button"
           class="pagination-btn"
           [disabled]="!hasNext()"
           (click)="nextPage()"

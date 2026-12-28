@@ -171,7 +171,7 @@ describe('ExerciseEditorComponent Open answer', () => {
   }
 
   function photoBox(): HTMLInputElement | null {
-    return el.querySelector<HTMLInputElement>('.checkbox-container input[type="checkbox"]');
+    return el.querySelector<HTMLInputElement>('.photos-check input[type="checkbox"]');
   }
 
   it('offers Open answer, and with it chosen shows the checkbox and hides the question list and Fast Create', () => {
@@ -514,7 +514,7 @@ describe('ExerciseEditorComponent leaving', () => {
     const editor = await openEdit(ExerciseType.OPEN_ANSWER, { allowPhotos: false });
     expect(editor.isDirty()).toBeFalse();
 
-    document.querySelector<HTMLInputElement>('.checkbox-container input[type="checkbox"]')!.click();
+    document.querySelector<HTMLInputElement>('.photos-check input[type="checkbox"]')!.click();
     harness.detectChanges();
     expect(editor.isDirty()).toBeTrue();
 
@@ -529,7 +529,7 @@ describe('ExerciseEditorComponent leaving', () => {
     const editor = await openEdit(ExerciseType.OPEN_ANSWER, { allowPhotos: false, other: 7 });
     expect(editor.allowPhotos()).toBeFalse();
     editor.onTitleInput('Planets, again');
-    document.querySelector<HTMLInputElement>('.checkbox-container input[type="checkbox"]')!.click();
+    document.querySelector<HTMLInputElement>('.photos-check input[type="checkbox"]')!.click();
 
     editor.saveExercise();
 

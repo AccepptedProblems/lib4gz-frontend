@@ -1,6 +1,8 @@
 export * from './button/button.component';
+export * from './icon-button/icon-button.component';
 export * from './spinner/spinner.component';
 export * from './input/input.component';
+export * from './small-input/small-input.component';
 export * from './otp-input/otp-input.component';
 export * from './badge/badge.component';
 export * from './avatar/avatar.component';
@@ -9,6 +11,8 @@ export * from './tabs/tabs.component';
 export * from './dialog/dialog.component';
 export * from './toast/toast.component';
 export * from './chip/chip.component';
+export * from './select/select.component';
+export * from './checkbox/checkbox.component';
 export * from './textarea/textarea.component';
 export * from './empty-state/empty-state.component';
 export * from './card/card.component';

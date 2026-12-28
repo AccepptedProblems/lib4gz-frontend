@@ -6,22 +6,22 @@ import { Component } from '@angular/core';
   template: `
     <div class="brand-panel">
       <div class="brand-mark">
-        <span class="material-icons">school</span>
+        <span class="material-icons" aria-hidden="true">school</span>
         <span class="brand-name">Lib4GZ</span>
       </div>
       <div class="mock-card">
         <div class="mock-line mock-line--title"></div>
         <div class="mock-progress"><div class="mock-progress-fill"></div></div>
         <div class="mock-lesson">
-          <span class="material-icons">check_circle</span>
+          <span class="material-icons" aria-hidden="true">check_circle</span>
           <div class="mock-line"></div>
         </div>
         <div class="mock-lesson">
-          <span class="material-icons">check_circle</span>
+          <span class="material-icons" aria-hidden="true">check_circle</span>
           <div class="mock-line"></div>
         </div>
         <div class="mock-lesson mock-lesson--pending">
-          <span class="material-icons">radio_button_unchecked</span>
+          <span class="material-icons" aria-hidden="true">radio_button_unchecked</span>
           <div class="mock-line"></div>
         </div>
       </div>

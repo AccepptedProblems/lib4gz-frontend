@@ -8,7 +8,7 @@
       @if (loading()) {
         <lib-spinner />
       } @else if (dead()) {
-        <span class="material-icons invite-icon">link_off</span>
+        <span class="material-icons invite-icon" aria-hidden="true">link_off</span>
         <p class="text-body-large invite-message" role="alert">{{ dead() }}</p>
         <lib-button size="lg" (buttonClick)="toDashboard()">Back to dashboard</lib-button>
       } @else if (failed()) {

@@ -1,5 +1,3 @@
-@use '../../../../assets/design-system/breakpoint' as bp;
-
 :host { display: block; height: 100% }
 
 .lesson-skeleton {
@@ -7,7 +5,7 @@
   flex-direction: column;
   gap: 12px;
 
-  lib-skeleton:nth-child(2) { margin-bottom: 8px }
+  lib-skeleton:nth-child(2) { margin-bottom: var(--spacing-sm) }
 }
 
 // Title + tab bar stay fixed; only .tab-content scrolls (lesson-nav pinned below).
@@ -23,38 +21,7 @@
   min-height: 0;
 }
 
-.tab-bar {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--neutral-color-3, #e4e4e4);
-  margin-top: 16px;
-}
-
-.tab-button {
-  padding: 10px 20px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-secondary-color, #646464);
-  font-size: var(--body-large-size);
-  line-height: var(--body-large-height);
-  font-weight: var(--body-large-weight);
-  border-bottom: 2px solid transparent;
-  transition: all 200ms ease;
-  white-space: nowrap;
-  text-decoration: none;
-
-  &:hover {
-    color: var(--text-primary-color, #333333);
-    background: var(--surface-hover);
-  }
-
-  &--active {
-    color: var(--primary-color-700);
-    border-bottom-color: var(--primary-color-600, #00897b);
-    font-weight: var(--title-medium-weight);
-  }
-}
+lib-tabs { margin-top: var(--spacing-md) }
 
 .tab-content {
   flex: 1;
@@ -62,7 +29,7 @@
   overflow-y: auto;
   // Symmetric padding + negative margin keep content aligned while giving
   // card hover shadows/focus rings room inside the scroll container.
-  padding: 20px 12px 24px;
+  padding: 20px 12px var(--spacing-lg);
   margin: 0 -12px;
 }
 
@@ -73,21 +40,16 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: var(--spacing-md);
   padding-top: 12px;
   border-top: 1px solid var(--neutral-color-2);
 }
 
 .lesson-nav__prev {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
-  padding: 8px 14px;
-  background: none;
-  border: none;
+  padding: var(--spacing-sm) 14px;
   border-radius: var(--radius-md);
   color: var(--text-secondary-color);
-  cursor: pointer;
   transition: color var(--duration-normal) var(--easing-ease), background var(--duration-normal) var(--easing-ease);
 
   .material-icons { font-size: 18px }
@@ -96,21 +58,10 @@
     color: var(--text-primary-color);
     background: var(--surface-hover);
   }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset),
-      0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
-  }
 }
 
 .lesson-nav__next { margin-left: auto }
 .lesson-nav__next-icon { font-size: 18px }
-
-@media (max-width: bp.$mobile-large-breakpoint) {
-  .tab-button { padding: 8px 14px }
-}
 
 // A window too short for a fixed title and tabs (a phone on its side): the whole screen scrolls instead.
 @media (max-height: 560px) {

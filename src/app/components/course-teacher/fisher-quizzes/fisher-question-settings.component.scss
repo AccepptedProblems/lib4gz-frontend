@@ -15,7 +15,7 @@
   input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0 }
   .material-icons { font-size: 20px; color: var(--text-secondary-color) }
   &:has(input:focus-visible) {
-    box-shadow: 0 0 0 var(--focus-ring-width-inner) var(--focus-ring-offset), 0 0 0 var(--focus-ring-width-outer) var(--focus-ring-color);
+    box-shadow: var(--focus-ring);
   }
 }
 .kind--on {
@@ -27,8 +27,9 @@
 .pick {
   min-height: 36px; padding: 0; border-radius: var(--radius-md); background: var(--neutral-color-0);
   box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--neutral-color-3); color: var(--text-primary-color);
-  &:hover:not(:disabled) { transform: none; background: var(--primary-color-50) }
-  &[aria-pressed='true'] { background: var(--primary-color-600); color: var(--text-color-on-primary-bg); box-shadow: none }
+  transition: background-color var(--duration-normal) var(--easing-ease-in-out);
+  &:hover { background: var(--primary-color-50) }
+  &[aria-pressed='true'] { background: var(--primary-color-700); color: var(--text-color-on-primary-bg); box-shadow: none }
 }
 
 .seconds { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-xxs) }

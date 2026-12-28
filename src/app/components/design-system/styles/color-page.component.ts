@@ -31,7 +31,8 @@ const TEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
         }
       </app-ds-section>
       <app-ds-section anchor="status" heading="Success, warning and error">
-        <p>These have the few role colors above and no scale. Ten steps of each are written in <code>_color.scss</code>, but the app does not load that file, so a token such as <code>--error-color-8</code> has no value. Badge, Chip, Toast and Dialog ask for some of them and get the fallback color written beside the name.</p>
+        <p>Text on one of the light surfaces takes the text color of the same name. All four pairs pass 4.5:1.</p>
+        <app-ds-token-table label="Status colors" [tokens]="status" />
       </app-ds-section>
       <app-ds-section anchor="parts" heading="Buttons, inputs and the top bar">
         <app-ds-token-table label="Component colors" [tokens]="parts" />
@@ -53,23 +54,34 @@ const TEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 })
 export class ColorPageComponent {
   readonly roles = [
-    { name: '--primary-color', use: 'The brand color: main buttons, the chosen tab, progress' },
+    { name: '--primary-color', use: 'The brand color: the chosen tab, progress, focus' },
     { name: '--surface-page', use: 'Behind every page' },
+    { name: '--surface-default', use: 'Cards, dialogs, fields' },
+    { name: '--surface-sunken', use: 'A quiet area inside a card' },
     { name: '--surface-hover', use: 'A row or quiet button under the pointer' },
     { name: '--border-color', use: 'Edges of boxes and controls' },
+    { name: '--border-color-subtle', use: 'Lines between rows, edges of cards' },
     { name: '--border-color-hover', use: 'The same edges under the pointer' },
     { name: '--text-primary-color', use: 'Main text' },
     { name: '--text-secondary-color', use: 'Supporting text' },
     { name: '--text-color-on-primary-bg', use: 'Text on the brand color' },
     { name: '--error-color', use: 'Errors, as text or as a fill' },
-    { name: '--success-color', use: 'Success fills, borders and icons. Not for text' },
-    { name: '--success-text-color', use: 'Success as text' },
-    { name: '--warning-color', use: 'Warning fills, borders and icons. Not for text' },
-    { name: '--warning-text-color', use: 'Warning as text' },
     { name: '--focus-ring-color', use: 'The ring around the control the keyboard is on' },
   ];
+  readonly status = [
+    { name: '--surface-primary-subtle', use: 'Behind news and a chosen status' },
+    { name: '--primary-color-800', use: 'Text on it' },
+    { name: '--surface-success-subtle', use: 'Behind success' },
+    { name: '--success-text-color', use: 'Text on it, and success as text anywhere' },
+    { name: '--surface-warning-subtle', use: 'Behind a warning' },
+    { name: '--warning-text-color', use: 'Text on it, and a warning as text anywhere' },
+    { name: '--surface-error-subtle', use: 'Behind an error' },
+    { name: '--error-text-color', use: 'Text on it' },
+    { name: '--success-color', use: 'Success fills, borders and icons. Not for text' },
+    { name: '--warning-color', use: 'Warning fills, borders and icons. Not for text' },
+  ];
   readonly scales = [
-    { name: 'Primary', note: 'Mint. 600 is the brand color, 700 and 800 are for text on light tints.', prefix: '--primary-color', steps: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] },
+    { name: 'Primary', note: 'Mint. 600 is the brand color. White text needs 700 or darker behind it, and so does brand-colored text on white.', prefix: '--primary-color', steps: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] },
     { name: 'Neutral', note: 'From white (0) to the darkest text (9).', prefix: '--neutral-color', steps: TEN },
   ].map(scale => ({
     name: scale.name,

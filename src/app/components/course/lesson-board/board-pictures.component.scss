@@ -40,13 +40,12 @@
   right: var(--spacing-xs);
   width: 28px;
   height: 28px;
-  min-height: 0;
   padding: 0;
   border-radius: var(--radius-full);
   background: var(--neutral-color-0);
   color: var(--text-primary-color);
 
-  &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+  &:hover:not(:disabled) { background: var(--surface-hover) }
 
   .material-icons { font-size: 18px }
 }

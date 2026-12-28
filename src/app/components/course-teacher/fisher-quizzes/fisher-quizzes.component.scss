@@ -22,14 +22,3 @@
 
 .pager { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm) }
 .pager__buttons { display: flex; gap: var(--spacing-sm) }
-
-.icon-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; min-height: 36px; padding: 0; flex-shrink: 0;
-  background: none; border: none; border-radius: var(--radius-sm);
-  color: var(--text-secondary-color); cursor: pointer;
-  .material-icons { font-size: 18px }
-  &:hover:not(:disabled) { background: var(--surface-hover); color: var(--error-color); transform: none }
-}
-
-:host ::ng-deep .warning-icon { color: var(--warning-color) }

@@ -41,7 +41,7 @@ import { ReactionPresses } from './reaction-presses';
       background: var(--neutral-color-0);
       color: var(--text-primary-color);
 
-      &:hover:not(:disabled) { background: var(--surface-hover); transform: none }
+      &:hover:not(:disabled) { background: var(--surface-hover) }
 
       &--mine,
       &--mine:hover:not(:disabled) {

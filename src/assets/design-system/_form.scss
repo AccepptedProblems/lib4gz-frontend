@@ -23,7 +23,6 @@
   .form-field-error {
     @extend .text-body-small;
     color: var(--error-color);
-    margin-left: var(--spacing-2);
   }
 }
 
