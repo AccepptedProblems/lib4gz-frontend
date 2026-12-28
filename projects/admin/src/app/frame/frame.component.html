@@ -1,0 +1,8 @@
+<header class="bar">
+  <span class="text-title-large">Lib4GZ Admin</span>
+  <span class="bar__user text-body-medium">{{ userName() }}</span>
+  <lib-button variant="secondary" size="sm" (buttonClick)="signOut()">Sign out</lib-button>
+</header>
+<main>
+  <lib-page-column><router-outlet /></lib-page-column>
+</main>

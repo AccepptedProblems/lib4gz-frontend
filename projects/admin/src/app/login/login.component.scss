@@ -1,0 +1,32 @@
+.login {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 432px;
+  margin: 0 auto;
+  padding: 15vh var(--spacing-md) var(--spacing-md);
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+
+  lib-button {
+    width: 100%;
+  }
+
+  &__heading,
+  &__caption {
+    text-align: center;
+  }
+
+  &__caption {
+    margin-bottom: var(--spacing-xl);
+    color: var(--text-secondary-color);
+  }
+
+  &__error {
+    margin: 0;
+    color: var(--error-color);
+  }
+}

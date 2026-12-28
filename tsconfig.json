@@ -16,6 +16,11 @@
     "declaration": false,
     "experimentalDecorators": true,
     "moduleResolution": "bundler",
+    "baseUrl": "./",
+    "paths": {
+      "@shared/*": ["./projects/shared/src/*"],
+      "@env": ["./projects/web/src/environments/environment.ts"]
+    },
     "importHelpers": true,
     "target": "ES2022",
     "module": "ES2022",

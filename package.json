@@ -3,14 +3,20 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "start:local": "ng serve --proxy-config proxy-conf/local-proxy.json",
-    "start:dev": "ng serve --proxy-config proxy-conf/dev-proxy.json",
-    "build": "ng build",
-    "watch": "ng build --watch --configuration development",
+    "start": "ng serve web",
+    "start:web:local": "ng serve web --proxy-config proxy-conf/local-proxy.json",
+    "start:web:dev": "ng serve web --proxy-config proxy-conf/dev-proxy.json",
+    "start:admin": "ng serve admin",
+    "start:admin:local": "ng serve admin --proxy-config proxy-conf/local-proxy.json",
+    "start:admin:dev": "ng serve admin --proxy-config proxy-conf/dev-proxy.json",
+    "build": "ng build web",
+    "build:admin": "ng build admin",
+    "watch": "ng build web --watch --configuration development",
     "check:styles": "node scripts/check-styles.mjs",
     "pretest": "node scripts/check-styles.mjs && ls -dt .angular/cache/*/angular-webpack/* 2>/dev/null | tail -n +4 | xargs rm -rf",
-    "test": "ng test"
+    "test": "ng test web",
+    "pretest:admin": "npm run check:styles",
+    "test:admin": "ng test admin"
   },
   "private": true,
   "dependencies": {

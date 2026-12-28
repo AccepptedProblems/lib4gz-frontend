@@ -1,5 +1,14 @@
 {
   "projects": {
     "default": "w4gz-b4867"
+  },
+  "targets": {
+    "w4gz-b4867": {
+      "hosting": {
+        "web": [
+          "w4gz-b4867"
+        ]
+      }
+    }
   }
 }

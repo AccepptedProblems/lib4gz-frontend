@@ -5,7 +5,7 @@
 //   npm run build
 //   node scripts/fisher-sheet.mjs <output.png> [1|2|3|4]
 //
-// It serves the existing build from dist/lib4gz-fe/browser on a local port, starts headless Brave
+// It serves the existing build from dist/web/browser on a local port, starts headless Brave
 // (CHROME_BIN overrides the path) with a throwaway profile, and drives it over the DevTools
 // Protocol: a fake signed-in session, every /api/ request answered here from small fixtures (the
 // real backend is never reached), the game opened at ?sheet=<screen>, its canvas saved when the sheet
@@ -23,7 +23,7 @@ if (!OUT || !['1', '2', '3', '4'].includes(SCREEN)) {
   console.error('usage: node scripts/fisher-sheet.mjs <output.png> [1|2|3|4]');
   process.exit(2);
 }
-const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
+const ROOT = fileURLToPath(new URL('../dist/web/browser', import.meta.url));
 const BRAVE = process.env.CHROME_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const PAGE = `/course/crs_sheet/games/tangerine-fisher?sheet=${SCREEN}`;

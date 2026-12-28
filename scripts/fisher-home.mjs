@@ -16,7 +16,7 @@
 // the wheel turned over the finished list, through the DevTools Protocol at their places on the stage (numbers of
 // `C.ui.home` in constants.ts).
 //
-// It serves the existing build from dist/lib4gz-fe/browser on a local port, starts headless Brave (CHROME_BIN
+// It serves the existing build from dist/web/browser on a local port, starts headless Brave (CHROME_BIN
 // overrides the path) with a throwaway profile, and drives it over the DevTools Protocol: a fake signed-in teacher,
 // every /api/ request answered here from small fixtures (the real backend is never reached; an /api/ call with no
 // fixture fails the run). It fails if a request leaves for any host but the two font hosts.
@@ -38,7 +38,7 @@ if (!OUT || ASKED.some(m => !MOMENTS.includes(m))) {
   console.error(`usage: node scripts/fisher-home.mjs <output folder> [${MOMENTS.join('|')} ...]`);
   process.exit(2);
 }
-const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
+const ROOT = fileURLToPath(new URL('../dist/web/browser', import.meta.url));
 const BRAVE = process.env.CHROME_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const COURSE = 'crs_home';

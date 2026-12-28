@@ -1,0 +1,29 @@
+<main class="login">
+  <h1 class="text-headline-medium login__heading">Lib4GZ Admin</h1>
+  <p class="text-body-large login__caption">Sign in with an admin account</p>
+
+  <form [formGroup]="form" (ngSubmit)="onSubmit()">
+    <lib-input
+      formControlName="username"
+      label="Email or username"
+      type="text"
+      [required]="true"
+      [error]="form.controls.username.touched && form.controls.username.invalid ? 'Email or username is required' : null"
+    />
+    <lib-input
+      formControlName="password"
+      label="Password"
+      type="password"
+      [required]="true"
+      [error]="form.controls.password.touched && form.controls.password.invalid ? 'Password is required' : null"
+    />
+
+    @if (errorMessage()) {
+      <p class="login__error text-body-medium" role="alert">{{ errorMessage() }}</p>
+    }
+
+    <lib-button type="submit" variant="primary" size="lg" [isLoading]="isLoading()" [disabled]="form.invalid">
+      Login
+    </lib-button>
+  </form>
+</main>

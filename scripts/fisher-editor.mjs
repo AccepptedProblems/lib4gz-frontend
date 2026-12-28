@@ -19,7 +19,7 @@
 // not a teacher of the course.
 // Sizes: 1440 by 900, 800 by 450 and a phone's 390 by 844. Files are named <moment>-<width>x<height>.png.
 //
-// It serves the existing build from dist/lib4gz-fe/browser on a local port, starts headless Brave (CHROME_BIN
+// It serves the existing build from dist/web/browser on a local port, starts headless Brave (CHROME_BIN
 // overrides the path) with a throwaway profile, and drives it over the DevTools Protocol: a fake signed-in session,
 // every /api/ request answered here from small fixtures (the real backend is never reached). It fails if a request
 // leaves for any host but the two font hosts. No npm dependency: Node's own fetch and WebSocket.
@@ -46,7 +46,7 @@ if (!OUT || ASKED.some(m => !MOMENTS.includes(m))) {
   console.error(`usage: node scripts/fisher-editor.mjs <output folder> [${MOMENTS.join('|')} ...] [--census] [--layout]`);
   process.exit(2);
 }
-const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
+const ROOT = fileURLToPath(new URL('../dist/web/browser', import.meta.url));
 const BRAVE = process.env.CHROME_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const COURSE = 'crs_editor';

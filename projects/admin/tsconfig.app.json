@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/admin",
+    "types": [],
+    "paths": {
+      "@shared/*": ["./projects/shared/src/*"],
+      "@env": ["./projects/admin/src/environments/environment.ts"]
+    }
+  },
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.d.ts"]
+}

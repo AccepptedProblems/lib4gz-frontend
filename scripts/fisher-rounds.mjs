@@ -6,7 +6,7 @@
 //   npm run build
 //   node scripts/fisher-rounds.mjs <output folder> [moment ...]
 //
-// It serves the existing build from dist/lib4gz-fe/browser on a local port, starts headless Brave (CHROME_BIN
+// It serves the existing build from dist/web/browser on a local port, starts headless Brave (CHROME_BIN
 // overrides the path) with a throwaway profile, and drives it over the DevTools Protocol: a fake signed-in session,
 // every /api/ request answered here from small fixtures (the real backend is never reached), no live server at all.
 // Each picture is the game's stage as the page shows it, the net round's typing bar included. Some moments press the
@@ -58,7 +58,7 @@ const SIZES = [
   { name: 'desktop', width: 1600, height: 900, deviceScaleFactor: 1.25, mobile: false, screenOrientation: { type: 'landscapePrimary', angle: 0 } },
   { name: 'phone', width: 800, height: 450, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } },
 ];
-const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
+const ROOT = fileURLToPath(new URL('../dist/web/browser', import.meta.url));
 const BRAVE = process.env.CHROME_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const page = moment => `/course/crs_sheet/games/tangerine-fisher?demo=rounds&moment=${moment}`;

@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/admin-spec",
+    "types": ["jasmine"],
+    "paths": {
+      "@shared/*": ["./projects/shared/src/*"],
+      "@env": ["./projects/admin/src/environments/environment.ts"]
+    }
+  },
+  "include": ["src/**/*.spec.ts", "src/**/*.d.ts"]
+}

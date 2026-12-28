@@ -1,0 +1,150 @@
+@use 'design-system/breakpoint' as bp;
+
+:host { display: block }
+
+.exercise-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.exercise-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.exercise-card {
+  padding: var(--spacing-md) 20px;
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-md);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  cursor: pointer;
+  transition: border-color var(--duration-normal) var(--easing-ease), background var(--duration-normal) var(--easing-ease);
+
+  &:hover {
+    border-color: var(--primary-color-300);
+  }
+}
+
+.exercise-card--selected {
+  border-color: var(--primary-color-600);
+  background: var(--primary-color-50);
+}
+
+.exercise-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exercise-card__title {
+  flex: 1;
+  white-space: pre-wrap; // a title keeps the line breaks its teacher typed
+}
+
+.exercise-card__meta {
+  margin: 0;
+  color: var(--text-secondary-color);
+}
+
+.exercise-card__chevron {
+  font-size: 20px;
+  color: var(--text-secondary-color);
+  transition: transform var(--duration-slow) var(--easing-ease);
+  flex-shrink: 0;
+}
+
+.exercise-card__chevron--expanded {
+  transform: rotate(90deg);
+}
+
+.exercise-card__questions {
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.question-item {
+  padding: var(--spacing-sm) 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--duration-normal) var(--easing-ease);
+  color: var(--text-primary-color);
+  white-space: pre-wrap;
+
+  &:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.question-item--active {
+  color: var(--primary-color-700);
+
+  span { font-weight: var(--title-medium-weight); }
+}
+
+.question-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) 0;
+}
+
+// Submission drawer body
+.submission-drawer__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.submission-drawer__question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  padding: 12px var(--spacing-md);
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+  box-shadow: var(--shadow-md);
+  flex-shrink: 0;
+}
+
+.submission-drawer__question-label {
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.submission-drawer__question-content {
+  margin: 0;
+  max-height: 9rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.submission-message {
+  background: var(--neutral-color-0);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-md);
+}
+
+.submission-message__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+@media (max-width: bp.$mobile-large-breakpoint) {
+  .exercise-card { padding: 12px var(--spacing-md) }
+}

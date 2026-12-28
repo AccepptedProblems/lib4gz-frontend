@@ -13,7 +13,7 @@
 // centre, starts on another line than the burger, lacks the page's gutter, is not the width its name says or names another than its moment's (WIDTHS), or when a
 // moment other than login, attempt and the design system's has no column.
 //
-// Moments (routes in src/app/app.routes.ts): login, dashboard, profile, lesson-summary, lesson-exercises,
+// Moments (routes in projects/web/src/app/app.routes.ts): login, dashboard, profile, lesson-summary, lesson-exercises,
 // lesson-submissions, lesson-submissions-sheet (the first exercise opened and its first question pressed, so the side
 // sheet of hand-ins is open), attempt (an exercise attempt whose first exercise is multiple choice), manage-material,
 // manage-material-empty (no module yet), manage-material-add (the title box of a new module), manage-material-outline (Fast Create with a paste),
@@ -41,7 +41,7 @@
 // one table of who answered what, so the screens agree. A moment is ready when a text of its fixtures shows on the page, plus a short
 // settle time.
 //
-// It serves the existing build from dist/lib4gz-fe/browser on a local port, starts headless Brave (CHROME_BIN
+// It serves the existing build from dist/web/browser on a local port, starts headless Brave (CHROME_BIN
 // overrides the path) with a throwaway profile, and drives it over the DevTools Protocol: a fake signed-in teacher or student,
 // every /api/ request answered here from small fixtures (the real backend is never reached; an /api/ call with no
 // fixture fails the run). It fails if a request leaves for any host but the two font hosts.
@@ -140,7 +140,7 @@ if (!OUT || ASKED.some(m => !(m in MOMENTS))) {
   console.error(`usage: node scripts/screens.mjs <output folder> [${Object.keys(MOMENTS).join('|')} ...] [--census] [--layout]`);
   process.exit(2);
 }
-const ROOT = fileURLToPath(new URL('../dist/lib4gz-fe/browser', import.meta.url));
+const ROOT = fileURLToPath(new URL('../dist/web/browser', import.meta.url));
 const BRAVE = process.env.CHROME_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ico': 'image/x-icon', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };

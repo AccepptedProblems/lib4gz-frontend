@@ -1,0 +1,69 @@
+@use 'design-system/breakpoint' as bp;
+
+pre {
+  margin: 0;
+  padding: var(--spacing-md);
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  background: var(--neutral-color-9);
+  color: var(--neutral-color-0);
+  font-size: 13px;
+  line-height: 20px;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+}
+
+h3 { margin-bottom: var(--spacing-sm) }
+
+ul {
+  font-family: var(--font-family);
+  font-size: var(--body-large-size);
+  line-height: var(--body-large-height);
+  margin: 0 0 var(--spacing-xl);
+  padding-left: var(--spacing-lg);
+}
+
+li + li { margin-top: var(--spacing-xs) }
+
+.hint {
+  margin-bottom: var(--spacing-sm);
+  color: var(--text-secondary-color);
+}
+
+.advice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-xl);
+
+  @media (max-width: bp.$mobile-large-breakpoint) { grid-template-columns: minmax(0, 1fr) }
+}
+
+.advice__card {
+  padding: var(--spacing-md);
+  border: 1px solid var(--neutral-color-3);
+  border-top-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--neutral-color-0);
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  ul { margin-bottom: 0 }
+
+  &--use {
+    border-top-color: var(--success-color);
+    .material-icons { color: var(--success-color) }
+  }
+
+  &--avoid {
+    border-top-color: var(--error-color);
+    .material-icons { color: var(--error-color) }
+  }
+}

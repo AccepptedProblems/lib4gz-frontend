@@ -1,0 +1,58 @@
+@use 'design-system/breakpoint' as bp;
+
+:host {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  min-height: 100dvh;
+
+  @media (max-width: bp.$mobile-large-breakpoint) { grid-template-columns: minmax(0, 1fr) }
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: var(--spacing-lg) var(--spacing-md);
+  overflow-y: auto;
+  border-right: 1px solid var(--neutral-color-3);
+  background: var(--neutral-color-0);
+
+  @media (max-width: bp.$mobile-large-breakpoint) { display: none }
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.menu__title { margin: var(--spacing-lg) var(--spacing-sm) var(--spacing-xs) }
+
+.menu__group {
+  margin: var(--spacing-sm) var(--spacing-sm) 0;
+  color: var(--text-secondary-color);
+}
+
+.menu__link {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-md);
+  color: var(--text-primary-color);
+  text-decoration: none;
+
+  &:hover { background: var(--surface-hover) }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  &--active {
+    background: var(--primary-color-100);
+    color: var(--primary-color-800);
+    font-weight: var(--font-weight-semibold);
+  }
+}

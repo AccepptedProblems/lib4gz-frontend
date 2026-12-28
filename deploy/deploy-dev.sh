@@ -26,7 +26,7 @@ git diff --cached --quiet || git commit -m "deploy: $(date '+%Y-%m-%d %H:%M:%S')
 git push origin production
 
 echo "[4/5] Firebase Hosting auto-deploys from production branch via GitHub Actions."
-firebase deploy --only hosting --project w4gz-b4867
+firebase deploy --only hosting:web --project w4gz-b4867
 
 echo "[5/5] Done!"
 echo "========================================="
