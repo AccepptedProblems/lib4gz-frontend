@@ -1,6 +1,7 @@
 # Two apps in one frontend repository: web and admin
 
-Status: DONE 2026-12-28 in `lib4gz-fe`, not committed, nothing deployed.
+Status: DONE 2026-12-28, commit `bc08914`. Both apps deployed the same day: `web` to the site it had, `admin` to
+https://w4gz-admin.web.app (Firebase site `w4gz-admin`, created on the owner's word).
 
 | Check | Before | After |
 | --- | --- | --- |
@@ -103,5 +104,4 @@ Two ties have to be cut first:
 ## Out of scope
 
 - Admin features such as a user list or granting the teacher role: a plan of their own.
-- Creating the Firebase site for `admin`, its address, and any deploy: on the owner's word.
 - Google sign-in in `admin`: it needs the new address added to the Google client.

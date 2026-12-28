@@ -18,5 +18,5 @@ The web apps for Lib4GZ, a learning platform for small teaching groups.
 | Test | `npm test` (covers `shared` too) | `npm run test:admin` |
 | Deploy the build | `firebase deploy --only hosting:web` | `firebase deploy --only hosting:admin` |
 
-The admin site has no Firebase site yet. Create one, then name it once with
-`firebase target:apply hosting admin <site>`. Until then, always deploy with `hosting:web`.
+`web` is live at https://library4gz.com and `admin` at https://w4gz-admin.web.app. Name the app when you deploy:
+plain `--only hosting` deploys both.

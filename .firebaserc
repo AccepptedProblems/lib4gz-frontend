@@ -7,6 +7,9 @@
       "hosting": {
         "web": [
           "w4gz-b4867"
+        ],
+        "admin": [
+          "w4gz-admin"
         ]
       }
     }
