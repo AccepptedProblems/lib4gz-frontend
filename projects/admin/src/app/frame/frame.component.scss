@@ -1,18 +1,103 @@
-.bar {
+@use 'design-system/breakpoint' as bp;
+
+$sidebar: 240px;
+
+:host { display: block }
+
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
   display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  width: $sidebar;
+  padding: var(--spacing-lg) var(--spacing-md);
+  overflow-y: auto;
+  border-right: 1px solid var(--neutral-color-3);
+  background: var(--surface-default);
+
+  &__name { padding-inline: var(--spacing-sm) }
+
+  .menu {
+    flex: 1 0 auto;
+    min-height: auto;
+  }
+}
+
+.content { margin-left: $sidebar }
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-index-sticky);
+  display: none;
   align-items: center;
-  gap: var(--spacing-md);
-  padding: var(--spacing-sm) var(--spacing-lg);
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
   border-bottom: 1px solid var(--neutral-color-3);
-  background: var(--neutral-color-0);
+  background: var(--surface-default);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--spacing-lg);
+  min-height: 100%;
+
+  &__links {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+
+  &__link {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm);
+    border-radius: var(--radius-md);
+    color: var(--text-primary-color);
+    text-decoration: none;
+
+    &:hover { background: var(--surface-hover) }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+
+    &--active, &--active:hover {
+      background: var(--primary-color-100);
+      color: var(--primary-color-700);
+      font-weight: 600;
+    }
+  }
+
+  &__icon {
+    width: 20px;
+    overflow: hidden;
+    font-size: 20px;
+  }
+
+  &__account {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-md) var(--spacing-sm) 0;
+    border-top: 1px solid var(--neutral-color-3);
+  }
 
   &__user {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-align: right;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     color: var(--text-secondary-color);
   }
+}
+
+@media (max-width: bp.$tablet-portrait-breakpoint) {
+  .sidebar { display: none }
+  .bar { display: flex }
+  .content { margin-left: 0 }
 }

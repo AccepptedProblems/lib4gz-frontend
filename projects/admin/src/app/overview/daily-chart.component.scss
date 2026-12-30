@@ -1,0 +1,107 @@
+@use '../table';
+
+:host { display: block }
+
+.chart {
+  display: flex;
+  gap: var(--spacing-sm);
+  height: 240px;
+  padding: var(--spacing-sm) 0 var(--spacing-xl);
+}
+
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: -0.6em;
+  color: var(--text-secondary-color);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-color);
+  background:
+    linear-gradient(var(--border-color-subtle), var(--border-color-subtle)) top / 100% 1px no-repeat,
+    linear-gradient(var(--border-color-subtle), var(--border-color-subtle)) center / 100% 1px no-repeat;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 4px;
+  }
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding-inline: 1px;
+
+  &--shown { background: var(--surface-primary-subtle) }
+
+  &__label {
+    position: absolute;
+    top: 100%;
+    padding-top: var(--spacing-xs);
+    color: var(--text-secondary-color);
+    white-space: nowrap;
+  }
+}
+
+.column {
+  width: 100%;
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: var(--primary-color);
+
+  &--rebuilt { background: var(--primary-color-300) }
+}
+
+.tip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  padding: var(--spacing-sm);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--surface-default);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+
+  &--start { left: 0; transform: none }
+  &--end { right: 0; left: auto; transform: none }
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--text-secondary-color);
+
+  &__key {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: var(--primary-color-300);
+  }
+}
+
+summary {
+  width: fit-content;
+  padding-block: var(--spacing-sm);
+  cursor: pointer;
+}
+
+.table-wrap { max-width: 480px }

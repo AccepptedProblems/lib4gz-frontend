@@ -8,6 +8,7 @@ import { jwtInterceptor } from '@shared/auth/jwt.interceptor';
 import { SERVER_ERROR, UNAUTHORIZED, clearSessionKeys, renewedSession, storeSession } from '@shared/auth/session.spec-helpers';
 import { UserRole } from '@shared/models';
 import { routes } from './app.routes';
+import { overviewOf } from './admin.spec-helpers';
 
 const HOUR = 3_600_000;
 
@@ -68,7 +69,8 @@ describe('admin app', () => {
 
   it('lets an admin sign in and out', async () => {
     await signIn(UserRole.ADMIN);
-    await text('Nothing here yet');
+    (await request('/v1/admin/overview')).flush(overviewOf());
+    await text('People who used the app each day');
     expect(url()).toBe('/');
     expect(page().textContent).toContain('Alice');
 
@@ -77,6 +79,29 @@ describe('admin app', () => {
     await text('Sign in with an admin account');
     expect(url()).toBe('/login');
     expect(localStorage.getItem('access_token')).toBeNull();
+  });
+
+  it('has every screen in the side bar, and the same menu behind a button on a small one', async () => {
+    await signIn(UserRole.ADMIN);
+    (await request('/v1/admin/overview')).flush(overviewOf());
+    await text('People who used the app each day');
+    const links = (root: string) => Array.from(page().querySelectorAll(`${root} nav a`));
+    const paths = ['/', '/users', '/teachers', '/announcements', '/history'];
+    expect(links('.sidebar').map(a => a.getAttribute('href'))).toEqual(paths);
+    expect(page().querySelector('.sidebar [aria-current=page]')!.getAttribute('href')).toBe('/');
+    const sidebar = page().querySelector<HTMLElement>('.sidebar')!;
+    sidebar.style.cssText = 'display: flex; height: 700px; bottom: auto; box-sizing: border-box';
+    expect(sidebar.scrollHeight).withContext('Sign out is in view').toBe(sidebar.clientHeight);
+
+    page().querySelector<HTMLElement>('.bar button')!.click();
+    harness.detectChanges();
+    expect(links('[role=dialog]').map(a => a.getAttribute('href'))).toEqual(paths);
+
+    (links('[role=dialog]')[4] as HTMLElement).click();
+    (await request('/v1/admin/actions')).flush({ items: [], nextCursor: null });
+    await until('the history screen', () => url() === '/history');
+    expect(page().querySelector('[role=dialog]')).toBeNull();
+    expect(page().querySelector('.sidebar [aria-current=page]')!.getAttribute('href')).toBe('/history');
   });
 
   for (const role of [UserRole.TEACHER, UserRole.USER]) {
@@ -108,6 +133,7 @@ describe('admin app', () => {
     expect(me.request.headers.get('access_token')).toBe('new-jwt');
     me.flush(userWith(UserRole.ADMIN));
     await arrived;
+    (await request('/v1/admin/overview')).flush(overviewOf());
     expect(url()).toBe('/');
   });
 

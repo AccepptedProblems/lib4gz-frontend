@@ -1,0 +1,93 @@
+<div class="page-head">
+  <div>
+    <h1 class="text-headline-medium">Announcements</h1>
+    <p class="hint text-body-medium">They appear under the bell in the app.</p>
+  </div>
+  <lib-button (buttonClick)="write()">New announcement</lib-button>
+</div>
+
+@if (list.items().length) {
+  <div class="table-wrap">
+    <table class="text-body-medium">
+      <thead>
+        <tr>
+          <th scope="col">Announcement</th>
+          <th scope="col">For</th>
+          <th scope="col">Status</th>
+          <th scope="col">Starts</th>
+          <th scope="col">Ends</th>
+          <th scope="col"><span class="hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of list.items(); track item.id) {
+          <tr>
+            <td class="main-cell">
+              <strong>{{ item.title }}</strong>
+              <span class="sub message">{{ item.body }}</span>
+              @if (item.link) { <span class="sub">{{ item.link }}</span> }
+            </td>
+            <td>{{ item.audience === 'ALL' ? 'Everyone' : 'Teachers' }}</td>
+            <td><lib-badge [variant]="STATE[item.state].variant">{{ STATE[item.state].label }}</lib-badge></td>
+            <td class="when">{{ item.publishAt | date: 'MMM d, y, h:mm a' }}</td>
+            <td class="when">{{ item.expiresAt ? (item.expiresAt | date: 'MMM d, y, h:mm a') : 'After 90 days' }}</td>
+            <td>
+              @if (item.state !== 'ENDED') {
+                <lib-button variant="secondary" size="sm" [ariaLabel]="'End ' + item.title" (buttonClick)="ending.set(item)">End</lib-button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+<app-list-foot [list]="list" icon="campaign" empty="No announcements yet." />
+
+<lib-side-sheet title="New announcement" [open]="writing()" [closeOnBackdrop]="false" (close)="stopWriting()">
+  <form id="announcement" class="form" [formGroup]="form" (ngSubmit)="publish()">
+    <label class="field text-body-medium">
+      Who sees it
+      <select lib-select formControlName="audience">
+        <option value="ALL">Everyone</option>
+        <option value="TEACHERS">Teachers only</option>
+      </select>
+    </label>
+    <lib-input formControlName="title" label="Title" [required]="true" [error]="problem('title')" />
+    <lib-textarea formControlName="body" label="Message" [required]="true" [minRows]="4" [error]="problem('body')" />
+    <lib-input formControlName="link" label="Link (optional)" [error]="problem('link')" />
+    <label class="field text-body-medium">
+      Starts (empty: now)
+      <input lib-small-input type="datetime-local" formControlName="start" />
+    </label>
+    <label class="field text-body-medium">
+      Ends (empty: after 90 days)
+      <input lib-small-input type="datetime-local" formControlName="end" />
+    </label>
+    @if (formError()) {
+      <p class="problem text-body-medium" role="alert">{{ formError() }}</p>
+    }
+  </form>
+  <div sideSheetFooter class="foot">
+    <lib-button variant="secondary" [disabled]="sending()" (buttonClick)="stopWriting()">Cancel</lib-button>
+    <lib-button [isLoading]="sending()" (buttonClick)="publish()">{{ form.controls.start.value ? 'Schedule' : 'Publish now' }}</lib-button>
+  </div>
+</lib-side-sheet>
+
+<lib-dialog
+  [open]="!!ending()"
+  title="End announcement"
+  confirmLabel="End it"
+  confirmVariant="destructive"
+  [loading]="stopping()"
+  (confirm)="end()"
+  (cancel)="stopEnding()"
+>
+  <p>
+    @if (ending()?.state === 'SCHEDULED') {
+      "{{ ending()?.title }}" will never be shown. You cannot start it again.
+    } @else {
+      "{{ ending()?.title }}" will leave everyone's bell. You cannot start it again.
+    }
+  </p>
+</lib-dialog>

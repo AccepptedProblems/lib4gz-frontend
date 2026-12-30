@@ -1,0 +1,65 @@
+<div class="page-head">
+  <h1 class="text-headline-medium">{{ teachers ? 'Teachers' : 'Users' }}</h1>
+  <input
+    lib-small-input
+    class="search"
+    type="search"
+    placeholder="Search by name, username or email"
+    aria-label="Search by name, username or email"
+    [value]="search()"
+    (input)="onSearch($event)"
+  />
+</div>
+
+<div class="filters" role="listbox" aria-label="Show">
+  @for (option of filters; track option.value) {
+    <lib-chip [label]="option.label" [value]="option.value" [selected]="filter() === option.value" (chipClick)="onFilter($event)" />
+  }
+</div>
+
+@if (list.items().length) {
+  <div class="table-wrap" [attr.aria-busy]="list.loading()">
+    <table class="text-body-medium">
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">{{ teachers ? 'Status' : 'Role' }}</th>
+          @if (teachers) {
+            <th scope="col" class="number">Courses</th>
+            <th scope="col" class="number">Students</th>
+            <th scope="col">Latest course</th>
+          } @else {
+            <th scope="col" class="number">Courses joined</th>
+          }
+          <th scope="col">Last active</th>
+          <th scope="col">Joined</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (person of list.items(); track person.id) {
+          <tr>
+            <td class="main-cell">
+              <a class="name" [routerLink]="['/users', person.id]">{{ person.name }}</a>
+              <span class="sub">{{ person.username }}@if (person.email) { · {{ person.email }} }</span>
+            </td>
+            <td><app-person-badges [person]="person" /></td>
+            @if (teachers) {
+              <td class="number">{{ person.coursesCreated | number }}</td>
+              <td class="number">{{ person.students | number }}</td>
+              <td class="when">{{ person.lastCourseAt ? (person.lastCourseAt | date: 'mediumDate') : 'None yet' }}</td>
+            } @else {
+              <td class="number">{{ person.coursesJoined | number }}</td>
+            }
+            <td class="when">{{ person.lastActiveDay ? (person.lastActiveDay | date: 'mediumDate') : 'Not known' }}</td>
+            <td class="when">{{ person.joinedAt | date: 'mediumDate' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+<app-list-foot
+  [list]="list"
+  icon="group"
+  [empty]="search().trim() || filter() !== 'ALL' ? 'Nobody matches this search and filter.' : teachers ? 'No teachers yet. Open a user to make them a teacher.' : 'No users yet.'"
+/>

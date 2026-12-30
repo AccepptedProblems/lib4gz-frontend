@@ -1,0 +1,125 @@
+@if (error()) {
+  <lib-empty-state icon="error_outline" tone="error" role="alert" [message]="error()">
+    <lib-button variant="secondary" (buttonClick)="retry()">Try again</lib-button>
+  </lib-empty-state>
+} @else if (detail()) {
+  @let all = detail()!;
+  <lib-breadcrumb [items]="[{ label: 'Users', routerLink: '/users' }, { label: all.user.name }]" />
+
+  <div class="page-head">
+    <div class="who">
+      <lib-avatar size="lg" [src]="all.user.avatarUrl" [name]="all.user.name" />
+      <div class="who__text">
+        <h1 class="text-headline-medium">{{ all.user.name }}</h1>
+        <app-person-badges [person]="all.user" />
+      </div>
+    </div>
+    <div class="actions">
+      @if (isTeacher()) {
+        <lib-button variant="secondary" (buttonClick)="asking.set('remove-teacher')">Remove teacher</lib-button>
+      } @else {
+        <lib-button (buttonClick)="asking.set('make-teacher')">Make a teacher</lib-button>
+      }
+      @if (all.user.blocked) {
+        <lib-button variant="secondary" (buttonClick)="asking.set('unblock')">Unblock</lib-button>
+      } @else if (!isAdmin()) {
+        <lib-button variant="destructive" (buttonClick)="asking.set('block')">Block</lib-button>
+      }
+    </div>
+  </div>
+
+  <dl class="facts text-body-large">
+    <div><dt class="text-body-medium">Username</dt><dd>{{ all.user.username }}</dd></div>
+    <div>
+      <dt class="text-body-medium">Email</dt>
+      <dd>{{ all.user.email ?? 'None' }}@if (all.user.email && !all.emailVerified) { (not verified) }</dd>
+    </div>
+    <div><dt class="text-body-medium">Google account</dt><dd>{{ all.googleConnected ? 'Connected' : 'Not connected' }}</dd></div>
+    <div><dt class="text-body-medium">Joined</dt><dd>{{ all.user.joinedAt | date: 'mediumDate' }}</dd></div>
+    <div><dt class="text-body-medium">Last active</dt><dd>{{ all.user.lastActiveDay ? (all.user.lastActiveDay | date: 'mediumDate') : 'Not known' }}</dd></div>
+    <div><dt class="text-body-medium">Days active in the last 30</dt><dd>{{ all.activeDays.length }}</dd></div>
+    @if (all.created.length) {
+      <div><dt class="text-body-medium">Students in their courses</dt><dd>{{ all.user.students | number }}</dd></div>
+    }
+  </dl>
+
+  @if (all.created.length || isTeacher()) {
+    <section aria-label="Courses they created">
+      <h2 class="text-title-large">Courses they created ({{ all.user.coursesCreated | number }})</h2>
+      @if (all.created.length) {
+        <div class="table-wrap">
+          <table class="text-body-medium">
+            <thead>
+              <tr>
+                <th scope="col">Course</th>
+                <th scope="col">Visibility</th>
+                <th scope="col" class="number">Lessons</th>
+                <th scope="col" class="number">Students</th>
+                <th scope="col">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (course of all.created; track course.id) {
+                <tr>
+                  <td class="main-cell">{{ course.title }}</td>
+                  <td>{{ VISIBILITY[course.visibility] }}</td>
+                  <td class="number">{{ course.lessons | number }}</td>
+                  <td class="number">{{ course.students | number }}</td>
+                  <td class="when">{{ course.createdAt | date: 'mediumDate' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="none text-body-large">No course yet.</p>
+      }
+    </section>
+  }
+
+  <section aria-label="Courses they joined">
+    <h2 class="text-title-large">Courses they joined</h2>
+    @if (all.joined.length) {
+      <div class="table-wrap">
+        <table class="text-body-medium">
+          <thead>
+            <tr>
+              <th scope="col">Course</th>
+              <th scope="col">As</th>
+              <th scope="col">Status</th>
+              <th scope="col">Asked to join</th>
+              <th scope="col">Last visit</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (course of all.joined; track course.id) {
+              <tr>
+                <td class="main-cell">{{ course.title }}</td>
+                <td>{{ course.role === EnrollmentRole.TEACHER ? 'Teacher' : 'Student' }}</td>
+                <td><lib-badge [variant]="STATUS[course.status].variant">{{ STATUS[course.status].label }}</lib-badge></td>
+                <td class="when">{{ course.requestedAt | date: 'mediumDate' }}</td>
+                <td class="when">{{ course.lastVisitedAt ? (course.lastVisitedAt | date: 'mediumDate') : 'Never' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="none text-body-large">None.</p>
+    }
+  </section>
+} @else {
+  <div class="center"><lib-spinner type="screen" [diameter]="32" label="Loading the user..." /></div>
+}
+
+<lib-dialog
+  [open]="!!question()"
+  [title]="question()?.title ?? ''"
+  [confirmLabel]="question()?.confirm ?? ''"
+  [confirmVariant]="question()?.danger ? 'destructive' : 'primary'"
+  [loading]="saving()"
+  (confirm)="confirm()"
+  (cancel)="cancel()"
+>
+  <p>{{ question()?.text }}</p>
+</lib-dialog>

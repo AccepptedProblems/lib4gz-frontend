@@ -1,0 +1,67 @@
+<div class="chart">
+  <div class="axis text-body-small" aria-hidden="true">
+    @for (tick of ticks(); track $index) {
+      <span>{{ tick | number }}</span>
+    }
+  </div>
+  <div
+    class="plot"
+    role="img"
+    tabindex="0"
+    aria-label="People who used the app on each of the last 30 days. The table below has every number."
+    (keydown)="onKeydown($event)"
+    (mouseleave)="shown.set(null)"
+    (blur)="shown.set(null)"
+  >
+    @for (day of days(); track day.day; let i = $index) {
+      <div class="slot" [class.slot--shown]="shown() === i" (mouseenter)="shown.set(i)" (click)="shown.set(i)">
+        <div class="column" [class.column--rebuilt]="isRebuilt(day)" [style.height.%]="height(day)"></div>
+        @if (hasLabel(i)) {
+          <span class="slot__label text-body-small">{{ day.day | date: 'MMM d' }}</span>
+        }
+        @if (shown() === i) {
+          <div class="tip" [class.tip--start]="i < 5" [class.tip--end]="i > days().length - 6">
+            <span class="text-body-small">{{ day.day | date: 'EEE, MMM d' }}</span>
+            <strong class="text-title-medium">{{ day.active | number }} active</strong>
+            <span class="text-body-small">{{ day.joined | number }} new</span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>
+
+@if (hasRebuilt()) {
+  <p class="note text-body-medium">
+    <span class="note__key" aria-hidden="true"></span>
+    @if (recordedFrom(); as from) {
+      Days before {{ from | date: 'mediumDate' }} were rebuilt from older data, so some people are missing.
+    } @else {
+      These days were rebuilt from older data, so some people are missing.
+    }
+  </p>
+}
+
+<details>
+  <summary class="text-body-medium">Show as a table</summary>
+  <div class="table-wrap">
+    <table class="text-body-medium">
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col" class="number">Active</th>
+          <th scope="col" class="number">New</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (day of days().slice().reverse(); track day.day) {
+          <tr>
+            <td>{{ day.day | date: 'mediumDate' }}</td>
+            <td class="number">{{ day.active | number }}</td>
+            <td class="number">{{ day.joined | number }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</details>

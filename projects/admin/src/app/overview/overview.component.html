@@ -1,0 +1,42 @@
+<h1 class="text-headline-medium">Overview</h1>
+
+@if (error()) {
+  <lib-empty-state icon="error_outline" tone="error" role="alert" [message]="error()">
+    <lib-button variant="secondary" (buttonClick)="load()">Try again</lib-button>
+  </lib-empty-state>
+} @else if (overview()) {
+  @let all = overview()!;
+  @for (group of groups(); track group.title) {
+    <section [attr.aria-label]="group.title">
+      <h2 class="text-title-large">{{ group.title }}</h2>
+      <div class="tiles">
+        @for (tile of group.tiles; track tile.label) {
+          @if (tile.path) {
+            <a class="tile tile--link" [routerLink]="tile.path" [queryParams]="tile.query">
+              <span class="tile__label text-body-medium">{{ tile.label }}</span>
+              <span class="text-headline-large">{{ tile.value | number }}</span>
+            </a>
+          } @else {
+            <div class="tile">
+              <span class="tile__label text-body-medium">{{ tile.label }}</span>
+              <span class="text-headline-large">{{ tile.value | number }}</span>
+            </div>
+          }
+        }
+      </div>
+    </section>
+  }
+
+  <lib-card variant="outlined" padding="lg">
+    <h2 class="text-title-large">People who used the app each day</h2>
+    <app-daily-chart [days]="all.daily" [recordedFrom]="all.recordedFrom" />
+  </lib-card>
+
+  <p class="facts text-body-medium">
+    {{ all.courses | number }} {{ all.courses === 1 ? 'course' : 'courses' }} in the app.
+    {{ all.users.blocked | number }} blocked {{ all.users.blocked === 1 ? 'user' : 'users' }}.
+    Days run from midnight to midnight in Vietnam, and "the last 7 days" includes today.
+  </p>
+} @else {
+  <div class="center"><lib-spinner type="screen" [diameter]="32" label="Loading the overview..." /></div>
+}

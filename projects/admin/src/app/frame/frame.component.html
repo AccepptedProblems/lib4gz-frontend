@@ -1,8 +1,43 @@
+<ng-template #menu>
+  <div class="menu">
+    <nav class="menu__links" aria-label="Main">
+      @for (link of links; track link.path) {
+        <a
+          class="menu__link text-body-large"
+          [routerLink]="link.path"
+          routerLinkActive="menu__link--active"
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: link.path === '/' }"
+          (click)="menuOpen.set(false)"
+        >
+          <span class="material-icons menu__icon" aria-hidden="true">{{ link.icon }}</span>
+          {{ link.label }}
+        </a>
+      }
+    </nav>
+    <div class="menu__account">
+      <span class="menu__user text-body-medium">{{ userName() }}</span>
+      <lib-button variant="secondary" size="sm" (buttonClick)="signOut()">Sign out</lib-button>
+    </div>
+  </div>
+</ng-template>
+
+<aside class="sidebar">
+  <span class="sidebar__name text-title-large">Lib4GZ Admin</span>
+  <ng-container [ngTemplateOutlet]="menu" />
+</aside>
+
 <header class="bar">
+  <button lib-icon-button size="lg" icon="menu" label="Open menu" (click)="menuOpen.set(true)"></button>
   <span class="text-title-large">Lib4GZ Admin</span>
-  <span class="bar__user text-body-medium">{{ userName() }}</span>
-  <lib-button variant="secondary" size="sm" (buttonClick)="signOut()">Sign out</lib-button>
 </header>
-<main>
+<lib-side-sheet title="Lib4GZ Admin" position="start" size="sm" [open]="menuOpen()" (close)="menuOpen.set(false)">
+  @if (menuOpen()) {
+    <ng-container [ngTemplateOutlet]="menu" />
+  }
+</lib-side-sheet>
+
+<main class="content">
   <lib-page-column><router-outlet /></lib-page-column>
 </main>
+<lib-toast />
